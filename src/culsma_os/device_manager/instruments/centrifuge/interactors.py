@@ -18,6 +18,8 @@ class CentrifugeExecutionPreparationInteractor(InstrumentExecutionPreparationInt
 
     def validate_intent(self, intent, capability):
         from math import isfinite
+        if intent.requires_coast and capability.get('supports_coast') is not True:
+            raise ValueError('PROCESSING_CENTRIFUGE_COAST_UNSUPPORTED: The selected centrifuge does not advertise a brake-off method.')
         super().validate_intent(intent, capability)
         if 'drive_ranges' not in capability:
             return
@@ -47,7 +49,7 @@ class CentrifugeMethodBindingInteractor:
                     or not isfinite(intent.duration_seconds) or intent.duration_seconds <= 0):
                 raise ValueError("PROCESSING_DURATION_INVALID")
             return CentrifugeIntent(intent.step_id, intent.targets, intent.drive_value, intent.drive_unit,
-                                    intent.duration_seconds, None, intent.program_kind, intent.environment_conditions)
+                                    intent.duration_seconds, None, intent.program_kind, intent.environment_conditions, intent.requires_coast)
         profiles = capability.get("method_profiles", {})
         if not isinstance(profiles, dict):
             raise ValueError("PROCESSING_METHOD_PROFILE_INVALID")
@@ -62,4 +64,4 @@ class CentrifugeMethodBindingInteractor:
             raise ValueError("PROCESSING_METHOD_PROFILE_INVALID")
         binding = ProcessingMethodProfile(profile["profile_id"], profile["revision"], float(profile["duration_seconds"]))
         return CentrifugeIntent(intent.step_id, intent.targets, intent.drive_value, intent.drive_unit,
-                                binding.duration_seconds, binding, intent.program_kind, intent.environment_conditions)
+                                binding.duration_seconds, binding, intent.program_kind, intent.environment_conditions, intent.requires_coast)

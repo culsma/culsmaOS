@@ -32,6 +32,6 @@ class ProgramPreviewScopeFactory:
         processing = ProcessingPreparationInteractor(space, device, None, snapshot.device_id,
             devices=InstrumentPreparationFactory.build_processing(motion=motion))
         preflight = ProgramPreflightInteractor(space, snapshot,
-            {'Mutation': transfer, 'env_hold': processing, 'agit': processing, 'sep': processing},
+            {'Mutation': transfer, 'env_hold': processing, 'agit': processing, 'sep': processing, 'frac': processing},
             motion=motion, conditions=ProcessingConditionProjectionInteractor(processing, space, snapshot, motion))
         return SimpleNamespace(preflight=preflight, close=connection.close)

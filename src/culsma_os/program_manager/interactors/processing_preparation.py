@@ -1,6 +1,6 @@
 """Bridge program steps to public device preparation services."""
 from .processing_intents import ThermalHoldPreparationInteractor
-from .separation_intents import AgitationPreparationInteractor, SeparationPreparationInteractor
+from .separation_intents import AgitationPreparationInteractor, DensityGradientPreparationInteractor, SeparationPreparationInteractor
 
 
 class ProcessingIntentInteractor:
@@ -10,6 +10,7 @@ class ProcessingIntentInteractor:
             'env_hold': ThermalHoldPreparationInteractor(),
             'agit': AgitationPreparationInteractor(),
             'sep': SeparationPreparationInteractor(),
+            'frac': DensityGradientPreparationInteractor(),
         } if planners is None else dict(planners))
 
     def resolve(self, pending):

@@ -93,6 +93,7 @@ class OpentronsExecutionAdapter:
                 intent.step_id, tuple(ResolvedContainerRef(t.container_id) for t in intent.targets),
                 intent.drive_value, DriveUnit(intent.drive_unit), intent.duration_seconds,
                 conditions[0].value if conditions else None,
+                **({"requires_coast": True} if intent.requires_coast else {}),
             )
         except ValueError as error:
             raise DevicePreparationError("OPENTRONS_CENTRIFUGE_REQUEST_INVALID", str(error)) from error

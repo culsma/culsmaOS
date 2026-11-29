@@ -250,10 +250,10 @@ class LabwareMotionInteractor:
         routes = self.space.routes(run_id, self.capabilities.get("before_steps", {}))
         steps = {s.step_id: s for p in plan.plans for s in PlanStepTree.leaves(p.steps)}
         # A group is a separate execution envelope. This slice does not attach moves inside one.
-        scalar = {s.step_id for p in plan.plans for s in p.steps if s.op in {"Mutation", "env_hold", "agit", "sep"}}
+        scalar = {s.step_id for p in plan.plans for s in p.steps if s.op in {"Mutation", "env_hold", "agit", "sep", "frac"}}
         if not isinstance(routes, dict) or set(routes) - scalar:
             raise ValueError("MOTION_ROUTE_STEP_UNSUPPORTED")
-        if any(steps[key].op not in {"Mutation", "env_hold", "agit", "sep"} for key in routes):
+        if any(steps[key].op not in {"Mutation", "env_hold", "agit", "sep", "frac"} for key in routes):
             raise ValueError("MOTION_ROUTE_STEP_UNSUPPORTED")
 
     def route_intents(self, pending, allocations, positions, revision, start=0):
@@ -484,7 +484,7 @@ class WorkspaceProfileInteractor:
             if value in addresses:
                 raise ValueError('WORKSPACE_LOCATION_CONFLICT')
             addresses.add(value)
-        scalar = {s.step_id for p in plan.plans for s in p.steps if s.op in {'Mutation', 'env_hold', 'agit', 'sep'}}
+        scalar = {s.step_id for p in plan.plans for s in p.steps if s.op in {'Mutation', 'env_hold', 'agit', 'sep', 'frac'}}
         if not isinstance(routes, dict) or set(routes) - scalar:
             raise ValueError('WORKSPACE_ROUTE_INVALID')
         labware = {address[0] for address in addresses}

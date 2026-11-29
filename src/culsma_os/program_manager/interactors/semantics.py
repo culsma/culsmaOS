@@ -37,6 +37,7 @@ class HostedRuntimeInteractor:
             "env_hold",
             "agit",
             "sep",
+            "frac",
             "assign_local",
             "assign_member",
             "append",
@@ -56,6 +57,12 @@ class HostedRuntimeInteractor:
                         and self.preflight is None
                         and self.processing_capabilities is not None
                         and not self.processing_capabilities.get("centrifuge"))))
+                if step.op == "frac":
+                    unsupported_separation = (
+                        not isinstance(program, dict) or program.get("name") != "density_gradient_program"
+                        or not any(field.get("name") == "drive" for field in program.get("args", ()))
+                        or (self.preflight is None and self.processing_capabilities is not None
+                            and not self.processing_capabilities.get("centrifuge")))
                 if step.op == "img" and step.step_id in (routes or {}) and routes[step.step_id]["operation"] == "img":
                     continue
                 if step.op not in allowed or unsupported_separation:

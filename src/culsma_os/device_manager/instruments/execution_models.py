@@ -68,13 +68,14 @@ class ProcessingMethodProfile:
 @dataclass(frozen=True)
 class CentrifugeSeparationIntent:
     capability: ClassVar[str] = "centrifuge"
-    program_kind: ClassVar[str] = "centrifuge_program"
     step_id: str
     targets: tuple[ResolvedContainerRef, ...]
     drive_value: float
     drive_unit: str
     duration_seconds: float | None = None
     environment_conditions: tuple[EnvironmentCondition, ...] = ()
+    program_kind: str = "centrifuge_program"
+    requires_coast: bool = False
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ class CentrifugeIntent:
     method_profile: ProcessingMethodProfile | None = None
     program_kind: str | None = None
     environment_conditions: tuple[EnvironmentCondition, ...] = ()
+    requires_coast: bool = False
 
 
 class ProcessingIntentPort(Protocol):

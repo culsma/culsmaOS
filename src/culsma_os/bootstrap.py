@@ -192,7 +192,7 @@ class OSApplicationFactory:
         from .scheduler.conditions import ProcessingConditionProjectionInteractor
         condition_projection = ProcessingConditionProjectionInteractor(processing, space, snapshot, motion)
         preflight = ProgramPreflightInteractor(space, snapshot,
-            {"Mutation": transfer, "env_hold": processing, "agit": processing, "sep": processing},
+            {"Mutation": transfer, "env_hold": processing, "agit": processing, "sep": processing, "frac": processing},
             motion=motion, conditions=condition_projection)
         host = HostedRuntimeInteractor(processing_capabilities=snapshot.processing_capabilities, preflight=preflight, execution_mode=snapshot.mode)
         preparation = PreparationInteractor(host, self.build_workspace_catalog(context), WorkspaceCheckpointInteractor(codec))
@@ -249,7 +249,7 @@ class OSApplicationFactory:
             state,
             groups,
             logical,
-            planners={"Mutation": transfer, "env_hold": processing, "agit": processing, "sep": processing},
+            planners={"Mutation": transfer, "env_hold": processing, "agit": processing, "sep": processing, "frac": processing},
             motions=motions,
             conditions=conditions,
         )

@@ -169,3 +169,37 @@ def test_cli_reports_reference_fault_at_program_step(example, tmp_path, monkeypa
         assert output.count(diagnostic["message"]) == 1
         assert f"line {diagnostic['span']['line']}" in output
         assert output.index(diagnostic["message"]) < output.index("partial results:")
+
+
+@pytest.mark.parametrize("requirement", ["PRESERVE_LAYERING", None, "GENTLE"])
+def test_density_gradient_stop_method(example, tmp_path, requirement):
+    source = (example / "protocol.culs").read_text().split("with env")[0]
+    clause = f" with constraint(ConstraintRequirement.{requirement})" if requirement else ""
+    source += ("with env(thermal=20C,duration=20min) {"
+               "frac(sample=sample[0],program=density_gradient_program("
+               "axis=DensityGradientAxis.DENSITY,order=DensityGradientOrder.TOP_TO_BOTTOM,"
+               f"bins=3,drive=400g)){clause};}}")
+    plan = TransferMatrixFixture().compile(source, tmp_path)
+    spin_step, = [step for proto in plan.plans for step in proto.steps if step.op == "frac"]
+    config = json.loads((example / "workstation.json").read_text())
+    config["labware_moves"] = {spin_step.step_id: [{"labware": "assay", "destination": "module:rotor"}]}
+    config_path = tmp_path / "workstation.json"
+    config_path.write_text(json.dumps(config))
+    app = OSApplicationFactory().build(HostBuildContext(tmp_path / "culsma-os.sqlite3",
+        "opentrons-simulator", config_path, tmp_path / "artifacts"))
+    try:
+        result = app.execute(plan, init_state(plan))
+        records = evidence(tmp_path)
+        if requirement == "GENTLE":
+            assert not result.ok and not records
+            assert any("REQUIREMENT_UNSUPPORTED" in d.message for d in result.diagnostics)
+            return
+        assert result.ok, result.diagnostics
+        assert kinds(records) == ["transfer", "labware_move", "centrifuge"]
+        spin = records[-1]["payload"]
+        assert spin["rotor_stopped"]
+        assert spin["brake_applied"] is (requirement is None)
+        assert spin["cycle_settings"]["drive_value"] == 400
+        assert spin["cycle_settings"]["duration_seconds"] == 1200
+    finally:
+        app.close()

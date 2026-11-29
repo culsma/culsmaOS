@@ -53,22 +53,39 @@ class AgitationPreparationInteractor:
 
 
 class CentrifugeSeparationPreparationInteractor:
+    program_name = "centrifuge_program"
+    operation = "sep"
+    fields = {"drive", "keep_source"}
+
+    def requires_coast(self, gate):
+        """Bind layer preservation to a coast stop only on density-gradient runs."""
+        constraint = gate.get("constraint")
+        if constraint is None:
+            return False
+        from culsma.domains.constraints import ConstraintRequirement
+        if (self.operation == "frac" and isinstance(constraint, dict)
+                and not (constraint.keys() - {"requirements", "options", "requirement_types"})
+                and not constraint.get("options") and not constraint.get("requirement_types")
+                and constraint.get("requirements") == [ConstraintRequirement.PRESERVE_LAYERING]):
+            return True
+        raise ValueError("PROCESSING_CENTRIFUGE_REQUIREMENT_UNSUPPORTED")
+
     def __init__(self, arguments=None):
         self.arguments = arguments or ProcessingArgumentsInteractor()
 
     def resolve_intent(self, pending):
         from culsma.runtime.material.args import arg_call, call_arg_value
         step = pending.prepared.runtime_step
-        if (step.op != "sep" or not {"sample", "program"} <= set(step.args)
+        if (step.op != self.operation or not {"sample", "program"} <= set(step.args)
                 or set(step.args) - {"sample", "program", "component_fates"}
-                or set(step.gate or {}) - {"entry", "entry_kind", "entry_name", "protocol_name", "separation_scopes", "separation_entry", "separation_scope_ends", "env", "env_layers", "env_targets"}):
+                or set(step.gate or {}) - {"entry", "entry_kind", "entry_name", "protocol_name", "constraint", "separation_scopes", "separation_entry", "separation_scope_ends", "env", "env_layers", "env_targets"}):
             raise ValueError("PROCESSING_CENTRIFUGE_SEPARATION_SCOPE_UNSUPPORTED")
         program = arg_call(step.args["program"])
-        if program is None or program.get("name") != "centrifuge_program":
+        if program is None or program.get("name") != self.program_name:
             raise ValueError("PROCESSING_CENTRIFUGE_PROGRAM_UNSUPPORTED")
         entries = program.get("args", [])
         names = [a.get("name") for a in entries]
-        if (set(names) - {"drive", "keep_source"} or "drive" not in names
+        if (set(names) - self.fields or "drive" not in names
                 or len(names) != len(set(names))):
             raise ValueError("PROCESSING_CENTRIFUGE_PROGRAM_UNSUPPORTED")
         quantity = call_arg_value(program, "drive")
@@ -78,8 +95,8 @@ class CentrifugeSeparationPreparationInteractor:
         targets = self.arguments.targets(pending.before_material_state, [step.args["sample"]])
         proposal = pending.prepared.material_result
         if (len(targets) != 1 or proposal is None or not proposal.ok
-                or proposal.delta.get("op") != "sep" or proposal.delta.get("mode") != "contents_state"
-                or proposal.delta.get("program_kind") != "centrifuge_program"
+                or proposal.delta.get("op") != self.operation or proposal.delta.get("mode") != "contents_state"
+                or proposal.delta.get("contents_state", {}).get("program_kind", proposal.delta.get("program_kind")) != self.program_name
                 or proposal.delta.get("source") != targets[0].container_id):
             raise ValueError("PROCESSING_CENTRIFUGE_PROPOSAL_UNSUPPORTED")
         gate = step.gate or {}
@@ -95,9 +112,13 @@ class CentrifugeSeparationPreparationInteractor:
                 raise ValueError("PROCESSING_DURATION_INVALID")
             conditions = ShakingPreparationInteractor(self.arguments).environment_conditions(pending, targets, duration)
         return CentrifugeSeparationIntent(step.step_id, self.arguments.physical_targets(pending, targets),
-                                          drive, quantity["unit"], duration, conditions)
+                                          drive, quantity["unit"], duration, conditions, self.program_name, self.requires_coast(gate))
 
 
+class DensityGradientPreparationInteractor(CentrifugeSeparationPreparationInteractor):
+    program_name = "density_gradient_program"
+    operation = "frac"
+    fields = {"axis", "order", "bins", "drive"}
 
 
 class SeparationPreparationInteractor:

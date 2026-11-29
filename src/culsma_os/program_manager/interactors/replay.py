@@ -39,7 +39,7 @@ class ReplayEffectInteractor:
 
     def check(self, step):
         route = WorkflowSimulationInteractor.routes(self.data).get(step.step_id)
-        allowed = (step.op in self.bootstrap_ops or step.op in {"Mutation", "env_hold", "agit", "sep"}
+        allowed = (step.op in self.bootstrap_ops or step.op in {"Mutation", "env_hold", "agit", "sep", "frac"}
                    or route is not None and route["operation"] == step.op)
         return DriverCapabilityResult(
             allowed, "HOST_SUPPORTED" if allowed else "HOST_OPERATION_UNSUPPORTED"
@@ -51,7 +51,7 @@ class ReplayEffectInteractor:
             return simulated
         if step.op in self.bootstrap_ops:
             return DriverResult(True, "HOST_LANGUAGE_DECLARATION", {"internal": True})
-        if step.op not in {"Mutation", "env_hold", "agit", "sep"}:
+        if step.op not in {"Mutation", "env_hold", "agit", "sep", "frac"}:
             raise HostContractError("HOST_OPERATION_UNSUPPORTED")
         pending = self.prepare_effect(step)
         prepared, before, effect_id = pending.prepared, pending.before_material_state, pending.effect_id
@@ -76,7 +76,7 @@ class ReplayEffectInteractor:
         runtime_step = self.values.resolve_step_args(
             self.steps[step.step_id], self.state
         )
-        if step.op == "env_hold":
+        if step.op in {"env_hold", "frac"}:
             runtime_step = self.resolve_environment(runtime_step)
         before = deepcopy(
             self.state.artifacts.get("material_state", {"containers": {}})
