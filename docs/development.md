@@ -1,5 +1,7 @@
 # Development and acceptance
 
+Commands, developer APIs and acceptance procedures are maintained here. Design and accepted behavior have one owner: [Culsma design](../../culsma-design/architecture/automation/README.md). Historical task reports are not current implementation requirements.
+
 Run commands from the repository root. User installation and the first simulator
 example are in the [README](../README.md#installation).
 
@@ -498,82 +500,7 @@ source scope, snapshot and request identity when a response is unknown.
 
 ### Native console window framework
 
-The product UI is the Flutter application in `frontend/console`. `culsma-os desktop`
-starts its local API with static pages and browser credential bootstrap disabled.
-Console and renderer credentials travel through the private child stdin pipe.
-The older embedded-page preview remains only as migration/reference material.
-
-`NativeConsoleInteractor` owns renderer-local window state; `ConsoleDesktop` and
-`ConsoleNativeWindow` render the workbar and windows. Four fixed application entries
-open or restore their own windows; only experiments add separate task entries.
-Closing a view never cancels a run. Unsaved settings cannot be closed or minimized.
-Files uses the existing Program Manager start operation and retains an unresolved
-request identity in application-support storage; it is not automatically resent.
-`NativeRendererInteractor` uses the existing renderer session protocol for MCP open
-and reveal requests. Display receipts remain presentation reports.
-
-Native views cover file browsing/preview/start, run results/history, direct imported-deck
-position editing, loading plans and confirmation, the existing layout editor and
-system facts and detailed resource accounting. Pause/resume/cancel actions retain exact request identities and read worker receipts; acknowledgement is not application. System Info reads saved active origins separately from editable proposals. System Settings also presents compatible rack replacements separately
-from Workstation container edits. Position choices come from the driver catalogue. One save prepares
-and applies a checked draft; the editor waits for its receipt and the visible
-active fingerprint. Loading windows show the deck, initial contents, supplies and
-placement preferences. A changed shared plan invalidates operator acknowledgement.
-Running and terminal windows keep the loading plan collapsed; outcome and material
-results stay first. A loading confirmation records preparation, not execution success.
-Pending mutation identities persist in application-support storage; status polling
-never repeats a write. Backend behavior and human-confirmation permissions are unchanged.
-
-Local checks: Flutter unit/widget tests and Golden comparisons; `tools/test_native_shell.py`
-starts a real macOS Flutter app against isolated OS/HTTP/MCP owners and a labelled
-device double. It verifies a nested protocol tree, pause/resume/cancel with applied
-receipts, results, window restoration and an MCP display receipt. No remote simulator or physical instrument is used by this test.
-
-`tools/test_native_operations.py` checks native diagram remove/place and explicit
-loading confirmation through the real OS/HTTP boundary with an isolated device
-double. It does not use or replenish the live preview inventory.
-
-
-Native accessibility remains enabled for screen readers and external AI clients.
-The pinned Flutter 3.47.7 tooltip overlay path can corrupt native AX trees during
-hover and view transitions (flutter/flutter#182444, #175041). The console-wide
-`NativeAccessibilityScope` suppresses hover tooltips while retaining explicit
-control labels and actions. Native file E2E includes pointer hover and rejects AX
-tree errors in the process log; revisit this guard after an SDK fix is verified.
-
-
-Run views use Program Manager's `RunGuidanceInteractor` through the existing HTTP
-and MCP observation paths. Verified preparation failures offer concrete next steps;
-unknown outcomes do not offer a simple restart. Tip replacement requires the existing
-acknowledged supply workflow and never restarts a protocol automatically. Historical
-run status and diagnostics are unchanged. Raw errors, run identifiers, semantic step
-counts and execution evidence remain available under Technical details.
-
-The native accessibility scope also retains an explicit semantic container above
-Navigator. Modal barriers may remove the exposed desktop subtree; the container
-prevents its children from merging into the engine root during dialog transitions.
-Keep native semantics enabled. `tools/test_native_accessibility.py` exercises 12
-supply-dialog cancellations and an acknowledged replacement against in-memory
-supplies, rejects AX-tree errors in native logs, and asserts that no run starts.
-This is a regression check, not a guarantee against every upstream engine defect.
-
-The native embedder owns the semantics lifecycle. Do not retain an independent
-Dart `ensureSemantics()` handle: after native accessibility detach/attach, the
-engine creates an empty bridge while that handle retains an incremental Dart tree.
-The real native inventory E2E now reconnects the bridge between runs and during
-tip replacement. Its test binding also uses platform-owned semantics. A debug-only,
-explicitly opted-in native notification probe is absent from release builds.
-The original App reproduced the crash under this regression; the corrected App
-passed the same sequence. This does not disable accessibility or clear run state.
-
-Normal console simulations use a fresh declared load for each run. The OS selects the run scope and counts that run's consumable receipts; the local Hamilton simulator stores each run independently. Reopening the same run retains its state. Persistent inventory and interruption scenarios remain backend tests. Normal Workstation pages do not expose simulated replenishment controls.
-
-Device faults use the OS `DeviceFault` contract. Plugin-owned mappers convert native diagnostics; the core validates generic categories and preserves original details. Preparation faults persist with run records, execution faults with identity-checked receipts. Guidance is observational and does not authorize replenishment, replay or vendor resume.
-
-Developer → Exception tests uses a driver-owned detached model probe and the production fault normalizer/guidance. Tests are not submitted as experiment runs and do not modify the active station. The protected endpoint reuses `programs:execute`; authentication grants are unchanged. No vendor resume or physical-loading acknowledgement is exposed here.
-
-Fault guidance now separates execution certainty, device-stop observation, operation/location and recovery availability. Operator checks follow preservation and safe-access prerequisites. Status refresh reads recorded facts and is not hardware inspection or confirmation of a manual correction. Experiment and Developer views share this presentation.
-
+The maintained [native console design](../../culsma-design/architecture/automation/native-console.md) lives in the design workspace. Run the native checks described above from this repository.
 
 ### Native experiment files
 
@@ -928,49 +855,6 @@ From outside the station network, verify that a request without an Access
 credential is rejected. Then verify that a valid Access credential without
 the OS grant is also rejected, and that both credentials together allow the
 three read tools. Check access again after rotating or revoking credentials.
-
-### Local Hamilton follow-up — 2026-11-16 (not deployed)
-
-The current working tree adds `run_logs(run_id, attempt_id, stream, offset, limit)`
-to MCP. Read the attempt ID from run status/evidence. OS resolves that attempt in
-its own journal; the Hamilton driver verifies the generated method identity before
-reading the Agent. `receipt` is UTF-8 JSON, `trace` is the driver-described vendor
-encoding, and both are base64 byte pages (maximum 65536 bytes). This is read-only
-and uses the existing authenticated station-service capability; it never submits
-or retries an experiment. Output can be incomplete while the method is running.
-
-Setup projection now reports `SETUP_WELL_DECLARATION_REQUIRED` for an unbound
-standalone `well(...)`. Declare a plate-bound well or use `container(...)` with
-an explicit loading binding. This is an OS loading limitation, not a new language
-restriction. Unexpected setup/request/control exceptions are reported without
-terminating the worker; cancellation still uses the existing finalization and
-reservation-release proof. A device that has not confirmed stopping is not
-released solely because a UI request failed.
-
-The whole-site deck renderer needs a new native desktop build. OS backend changes,
-Hamilton driver changes and the Agent progress collector must travel together in
-the next full Windows product. No VENUS upgrade is required by these changes.
-
-`tools/windows/prepare_maintenance_patch.py` now resolves source refs to full commit
-IDs, includes complete committed source trees, supports explicitly selected OS,
-driver and Agent Python overlays, and records packaged hashes. It rejects omitted
-working source changes. This backend-only maintenance utility retains the installed
-UI and does not remove obsolete installed modules; use the full Windows build for
-this delivery. Its CLI requires an explicit output directory. Nothing in it uploads
-to AWS. Current edits are intentionally stopped before upload/build/deployment.
-
-Local verification for this follow-up: the focused OS regression passed 139 tests
-(7 optional MCP subprocess cases skipped in that test selection); the separate
-HTTP MCP registration/authentication/log-read cases ran successfully with the
-existing SDK environment. Hamilton/Agent regression passed 145 tests, including
-saved physical trace replay (offline, not a new physical run). Flutter loading
-and whole-site golden tests passed 8 tests; static analysis of both changed Dart
-files passed.
-
-The previously reported reference CLI conflict was fixed in the subsequent local
-follow-up: OS now registers `os-opentrons-simulator`; the standalone driver owns
-`opentrons-simulator`. Both can be installed together. The reference CLI tests
-now pass. The following migration applies to source builds after this change.
 
 ### Explicit standalone and OS program executors
 

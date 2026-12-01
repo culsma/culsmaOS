@@ -2,6 +2,8 @@
   <img src="assets/culsma-os-wordmark.png" alt="CulsmaOS" width="720">
 </p>
 
+Developer design is maintained in the [Culsma design workspace](../culsma-design/architecture/automation/README.md); repository documentation describes use and validation of this package.
+
 **An operating-system framework for executing laboratory protocols.**
 
 [Culsma](https://culsma.dev/) defines the experiment. culsmaOS schedules its
@@ -20,7 +22,10 @@ outcomes remain explicit and block further execution of the affected run.
 Green arrows highlight the Transfer path. Shared runtime management serves all
 functional units. Measurement remains reserved.
 
-[Architecture overview](diagrams/readme-overview.svg) · [Implementation map](docs/reference/implementation-map.md)
+This public diagram is an exported overview. Its maintained
+[PlantUML source](../culsma-design/architecture/automation/os-overview.puml) lives in the design workspace.
+
+[Architecture overview](diagrams/readme-overview.svg) · [Implementation map](../culsma-design/architecture/automation/os-implementation.md)
 
 ## Design principles
 
@@ -224,16 +229,17 @@ culsma-os run examples/magnetic-buffer-exchange/protocol.culs \
 
 Transfer, temperature control, shaking, magnetic separation and plate movement
 are integrated for restricted device profiles. Plate centrifugation is validated
-through third-party protocol simulation. See the [capability map](docs/reference/instrument-capability-map.json)
-for exact coverage.
+through third-party protocol simulation. The [capability map](docs/reference/instrument-capability-map.json)
+records that simulator coverage; it is not the complete capability contract of every installed driver.
 
 The desktop application does not support parallel execution, general manual reconciliation or
 measurement/readout integration. Material quantities are modeled; device action
-completion does not establish a measured biological result. Hamilton physical
-execution and general cross-device compatibility remain outside the accepted
-baseline.
+completion does not establish a measured biological result. Hamilton provides
+explicit simulation and physical execution implementations. Compatibility and
+physical commissioning remain specific to the installed driver, station,
+method and recorded result; simulator acceptance does not qualify every device.
 
-- [Architecture and implementation map](docs/reference/implementation-map.md)
+- [Architecture and implementation map](../culsma-design/architecture/automation/os-implementation.md)
 - [Development and acceptance](docs/development.md) · [Test organization](tests/README.md)
 - [Station console (development checkout)](docs/development.md#station-console-development-checkout)
 - [Release notes](CHANGELOG.md) · [Compatible dependency versions](tools/distribution/manifest.json)

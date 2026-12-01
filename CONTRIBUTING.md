@@ -1,6 +1,6 @@
 # Contributing
 
-Start with the [architecture](docs/reference/implementation-map.md) and [development guide](docs/development.md).
+Start with the [architecture](../culsma-design/architecture/automation/os-implementation.md) and [development guide](docs/development.md).
 For a defect report, include the OS version, Python version, simulator/plugin
 version, a minimal protocol and configuration, and the expected and actual outcome.
 Remove credentials, personal data and private experimental inputs from reports.
