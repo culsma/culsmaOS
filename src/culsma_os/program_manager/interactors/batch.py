@@ -1,5 +1,6 @@
 """Collect typed operations in private language state, without execution claims."""
 from copy import deepcopy
+from culsma_os.scheduler.capacity import DeviceRounds
 from culsma.driver.base import DriverResult
 from culsma.driver.groups import GroupDriverResult
 from culsma.pipeline.plan_nodes import PlanStepTree
@@ -64,7 +65,9 @@ class BatchProjectionEffectInteractor(PreflightEffectInteractor):
         planner = preflight.planners[pending.prepared.runtime_step.op]
         intent = planner.preflight(pending, preflight.space, preflight.snapshot,
             self.data['scope_id'], self.allocations, physical_positions=positions)
-        if intent is not None:
+        if isinstance(intent, DeviceRounds):
+            self.operations.extend(intent.operations(pending.effect_id, layout.bindings))
+        elif intent is not None:
             description = self.batch_conditions.describe(pending,intent,layout,positions) if self.batch_conditions is not None else {}
             expected_material = ()
             if hasattr(intent, 'aliquots'):

@@ -1,5 +1,5 @@
 """Prepare the temperature instrument independently through the driver contract."""
-from ..execution import InstrumentExecutionPreparationInteractor
+from ..processing_rounds import LoadRoundPreparationInteractor
 from ..interactors import ModuleProfileResolutionInteractor
 from ..models import MethodResolutionRequest, ResolvedModuleMethod, ModuleProfileError
 
@@ -13,7 +13,7 @@ class TemperatureProfileInteractor(ModuleProfileResolutionInteractor):
         return self.selection.verify_selection_matches_request(request, profile, (), result)
 
 
-class TemperatureExecutionPreparationInteractor(InstrumentExecutionPreparationInteractor):
+class TemperatureExecutionPreparationInteractor(LoadRoundPreparationInteractor):
     capability = 'thermal_hold'
 
     def validate_intent(self, intent, capability):

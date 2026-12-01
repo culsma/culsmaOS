@@ -47,6 +47,10 @@ class InstrumentExecutionPreparationInteractor:
                     detail = f": Requested {condition.name}={condition.value:g} {condition.unit}."
                 raise ValueError(f'{prefix}_ENVIRONMENT_CONDITION_UNSUPPORTED{detail}')
 
+    @staticmethod
+    def plan_rounds(bound, layout, state, capability):
+        return bound, ()
+
     def select_module(self, intent, layout, device, physical_positions):
         available = device.processing_modules(intent)
         bindings = {b.reference: b for b in layout.bindings}
@@ -141,6 +145,15 @@ class InstrumentExecutionRouterInteractor:
         preparer = self.preparers.get(intent.capability)
         if preparer is None:
             raise ValueError('PROCESSING_INSTRUMENT_UNAVAILABLE')
+        # Select a specialized policy before checking a group's physical scope.
+        refs = {b.reference: b.labware for b in layout.bindings}
+        plates = {refs[t] for t in intent.targets if t in refs}
+        if len(plates) > 1:
+            policies = {self.preparer_for(intent.capability, cap)
+                        for cap in device.processing_modules(intent).values()
+                        if plates <= set(cap['labware']) and 'plates_per_round' in cap}
+            if len(policies) == 1:
+                preparer, = policies
         selection = preparer.select_module(intent, layout, device, physical_positions)
         return self.preparer_for(intent.capability, selection[3]), selection
 

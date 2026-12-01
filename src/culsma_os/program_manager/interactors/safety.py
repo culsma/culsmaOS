@@ -28,11 +28,15 @@ class RunSafetyInteractor:
                        if self.conditions is not None else set())
         evidence_ids = []
         mode = getattr(self.execution.host, "execution_mode", None) or "simulation"
-        for attempt in self.evidence.attempts_for_run(run_id):
+        attempts = self.evidence.attempts_for_run(run_id)
+        confirmed_rounds = self.confirmed_processing_rounds(attempts, run_id, mode)
+        if confirmed_rounds is None:
+            return None
+        for attempt in attempts:
             evidence = self.evidence.find_evidence(attempt.effect_id)
             if evidence is None or evidence.mode != mode or evidence.outcome not in {"completed", "rejected"}:
                 return None
-            if evidence.outcome == "completed" and attempt.effect_id not in release_ids:
+            if evidence.outcome == "completed" and attempt.effect_id not in release_ids and attempt.effect_id not in confirmed_rounds:
                 member_ids = attempt.context.get("member_effect_ids")
                 registered = (self.motions.registered(attempt, evidence)
                     if self.motions is not None and self.motions.is_move_attempt(attempt)
@@ -44,6 +48,24 @@ class RunSafetyInteractor:
                 "reason": "completed" if record.body_outcome == "succeeded" else "verified_safe_stop",
                 "body_outcome": record.body_outcome or "cancelled",
                 "evidence_ids": evidence_ids}
+
+    def confirmed_processing_rounds(self, attempts, run_id, mode):
+        """One material registration covers exactly the confirmed device rounds."""
+        covered = set()
+        for parent in attempts:
+            if parent.context.get("description", {}).get("processing_rounds") is not True:
+                continue
+            members = parent.context["member_effect_ids"]
+            aggregate = self.evidence.find_evidence(parent.effect_id)
+            if aggregate is None or aggregate.outcome != "completed" or not self.material.registered(parent.effect_id):
+                return None
+            receipts = [self.evidence.find_evidence(member) for member in members]
+            if (not receipts or any(r is None or r.run_id != run_id or r.outcome != "completed" or r.mode != mode
+                                    for r in receipts)
+                    or aggregate.payload.get("member_evidence_ids") != [r.evidence_id for r in receipts]):
+                return None
+            covered.update([parent.effect_id, *members])
+        return covered
 
     def cancellation_release_proof(self, run_id, record):
         identities = []

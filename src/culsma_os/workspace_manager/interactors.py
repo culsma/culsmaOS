@@ -292,6 +292,29 @@ class LabwareMotionInteractor:
             current[labware] = destination
         return tuple(intents), current
 
+    def round_routes(self, bindings, labwares, module, positions=None):
+        """Check each plate can visit and leave the same empty processing dock."""
+        from .models import CarrierRef
+        self.require_known()
+        self.snapshot.require_motion()
+        if positions is None:
+            _, positions = self.positions()
+        dock = f'module:{module}'
+        routes = {}
+        for plate in sorted(labwares):
+            home = positions.get(plate)
+            if home is None or home.startswith('module:'):
+                raise ValueError('PROCESSING_ROUND_HOME_REQUIRED')
+            identities = {(b.carrier_namespace, b.carrier_id, b.carrier_instance_id) for b in bindings if b.labware == plate}
+            if len(identities) != 1:
+                raise ValueError('MOTION_TYPED_CARRIER_REQUIRED')
+            self.project_move(plate, home, dock, (0, positions))
+            if home not in self.capabilities['destinations']:
+                raise ValueError('PROCESSING_ROUND_HOME_REQUIRED')
+            routes[plate] = (CarrierRef(*identities.pop()), home, dock)
+        return routes
+
+
     def select_module(self, labware, modules, positions=None):
         if not modules:
             raise ValueError("PROCESSING_MODULE_UNAVAILABLE")

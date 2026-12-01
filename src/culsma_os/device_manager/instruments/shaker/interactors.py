@@ -1,6 +1,6 @@
 """Prepare the shaker instrument independently through the driver contract."""
 from dataclasses import replace
-from ..execution import InstrumentExecutionPreparationInteractor
+from ..processing_rounds import LoadRoundPreparationInteractor
 from ..interactors import ModuleProfileResolutionInteractor
 from ..models import MethodResolutionRequest, ResolvedModuleMethod, ModuleProfileError
 
@@ -14,7 +14,7 @@ class ShakerProfileInteractor(ModuleProfileResolutionInteractor):
         return self.selection.verify_selection_matches_request(request, profile, (), result)
 
 
-class ShakerExecutionPreparationInteractor(InstrumentExecutionPreparationInteractor):
+class ShakerExecutionPreparationInteractor(LoadRoundPreparationInteractor):
     capability = 'orbital_shake'
     default_rate_range_rpm = (200, 3000)
 

@@ -216,3 +216,90 @@ def test_snapshot_capability_roundtrip_and_legacy_default():
     finally:
         connection.close()
 
+
+
+@pytest.mark.parametrize('spin', [SEP, 'agit(sample=s,mode=centrifuge,drive=500g,duration=1s);'])
+def test_unbound_counter_rejected_before_execution(tmp_path, spin):
+    fixture = SeparationContractFixture()
+    source = BASE.replace('code="BUFFER"', 'code="WATER"') + spin + 'd << [s:10uL];' + spin
+    plan, _, app = fixture.open(tmp_path, source)
+    try:
+        preflight = app.client.execution.host.preflight
+        preflight.snapshot.processing_capabilities['centrifuge']['rotor']['balance_labware'] = 'counter'
+        report, diagnostics = preflight.inspect(plan, init_state(plan), 'preview')
+        assert any('CENTRIFUGE_SAMPLE_LOAD_UNCONFIRMED' in d.message for d in diagnostics)
+        assert report['status'] == 'rejected'
+        assert not fixture.port.executions
+    finally:
+        app.close()
+
+
+@pytest.mark.parametrize('extra_uL', [0, 20])
+def test_preflight_projects_both_sample_plates(tmp_path, extra_uL):
+    from tests.support.common import TestAddress
+
+    class MatchedPlates(SeparationContractFixture):
+        def build(self, context):
+            port, device, _, _, receipts = super().build(context)
+            plates = ['first', 'second']
+            capability = {'labware': plates, 'sample_bucket_count': 2}
+            device = replace(device, processing_capabilities={'centrifuge': {'rotor': capability}},
+                             labware_geometries={plate: (8, 12) for plate in plates})
+            bindings = {'entry.s0::alloc': TestAddress('source', '1'),
+                        'entry.s2::well::A1::alloc': TestAddress('first', 'A1'),
+                        'entry.s5::well::A1::alloc': TestAddress('second', 'A1')}
+            limits = {(b.labware, b.well): 2200 for b in bindings.values()}
+            return port, device, bindings, limits, receipts
+
+    source = """
+        let water = tube(capacity=2mL, load=[content(kind=chemical,type=solvent,code="WATER"):500uL]);
+        let p = plate(format=PlateFormat.WELL_96, capacity=2200uL);
+        let a = p[A1];
+        let q = plate(format=PlateFormat.WELL_96, capacity=2200uL);
+        let b = q[A1];
+        a << [water:200uL];
+        b << [water:200uL];
+        agit(sample=a,mode=centrifuge,drive=1200g,duration=10s);
+        let both = group([b[0], a[0]]);
+        agit(sample=both,mode=centrifuge,drive=1200g,duration=10s);
+    """
+    if extra_uL:
+        source = source.replace('let both', f'a << [water:{extra_uL}uL]; let both')
+    plan, _, app = MatchedPlates().open(tmp_path, source)
+    try:
+        report, diagnostics = app.client.execution.host.preflight.inspect(plan, init_state(plan), 'preview')
+        if extra_uL:
+            assert len(diagnostics) == 1 and '20 mg exceeds 0 mg' in diagnostics[0].message
+            assert len(report['centrifuge_balance_estimates']) == 1
+            assert report['centrifuge_balance_estimates'][0]['step_id'] != diagnostics[0].node_id
+            return
+        assert not diagnostics
+        single, cycle = report['centrifuge_balance_estimates']
+        assert single['rotor_loading']['roles'] == {'0': 'sample', '1': 'counterbalance'}
+        assert single['rotor_loading']['buckets'] == cycle['rotor_loading']['buckets']
+        assert cycle['bucket_roles'] == ['sample', 'sample']
+        assert cycle['projected_difference_uL'] == {'A1': 0}
+    finally:
+        app.close()
+
+
+@pytest.mark.parametrize('spin', [SEP, 'agit(sample=s,mode=centrifuge,drive=500g,duration=1s);'])
+def test_each_spin_checks_the_material_state_at_its_own_entry(tmp_path, spin):
+    fixture = SeparationContractFixture()
+    liquid = 'load=[content(kind=chemical,type=solvent,code="WATER"):50uL]'
+    source = f'let s=tube(capacity=200uL,{liquid}); let d=tube(capacity=200uL,{liquid});'
+    plan, _, app = fixture.open(tmp_path, source + spin + 'd << [s:10uL];' + spin)
+    try:
+        preflight = app.client.execution.host.preflight
+        rotor = preflight.snapshot.processing_capabilities['centrifuge']['rotor']
+        rotor.update(labware=['loaded', 'receiver'], sample_bucket_count=2)
+        report, diagnostics = preflight.inspect(plan, init_state(plan), 'preview')
+        first, = report['centrifuge_balance_estimates']
+        assert first['target_water_mass_g'] == .050
+        assert first['projected_difference_mg'] == 0
+        error, = diagnostics
+        assert error.node_id != first['step_id']
+        assert '20 mg exceeds 0 mg' in error.message
+        assert not fixture.port.executions
+    finally:
+        app.close()

@@ -232,6 +232,12 @@ class EvidenceInteractor:
         context = {**deepcopy(parent.context), 'step_id': descriptor['step_id'],
                    'description': deepcopy(descriptor['description'])}
         context.pop('member_effect_ids', None)
+        owner = descriptor['description'].get('parent_effect_id')
+        if owner is not None:
+            if owner not in parent.context['member_effect_ids']:
+                raise ValueError('BATCH_ROUND_PARENT_UNKNOWN')
+            # Every round shares the one material registration of its CULS step.
+            context['member_effect_ids'] = [owner]
         child = AttemptRecord(child_id, parent.run_id, identity, parent.mode, context)
         self.repository.record_intent(child)
         payload = {**deepcopy(root.payload), 'operation_kind': descriptor['description']['operation_kind'],

@@ -1,4 +1,7 @@
 """Prepare the centrifuge instrument independently through the driver contract."""
+from dataclasses import replace
+from .rounds import plan_spin_rounds
+from .balance import estimate_spin_load
 from ..execution import InstrumentExecutionPreparationInteractor
 from ..interactors import ModuleProfileResolutionInteractor
 from ..models import MethodResolutionRequest, ResolvedModuleMethod, ModuleProfileError
@@ -15,6 +18,41 @@ class CentrifugeProfileInteractor(ModuleProfileResolutionInteractor):
 
 class CentrifugeExecutionPreparationInteractor(InstrumentExecutionPreparationInteractor):
     capability = 'centrifuge'
+
+    @staticmethod
+    def plan_rounds(bound, layout, state, capability):
+        plates = {b.labware for b in layout.bindings if b.reference in bound.targets}
+        if len(plates) > 2:
+            return plan_spin_rounds(bound, layout, state, capability)
+        checks = estimate_spin_load(bound, layout, state, capability)
+        if checks:
+            return replace(bound, rotor_loading=checks[0]['rotor_loading']), checks
+        return bound, ()
+
+    def select_module(self, intent, layout, device, physical_positions):
+        indexed = {b.reference: b for b in layout.bindings}
+        if not intent.targets or any(t not in indexed for t in intent.targets):
+            return super().select_module(intent, layout, device, physical_positions)
+        plates = {indexed[t].labware for t in intent.targets}
+        if len(plates) == 1:
+            return super().select_module(intent, layout, device, physical_positions)
+        if len(indexed) != len(layout.bindings):
+            raise ValueError('PROCESSING_TARGET_UNBOUND')
+        available = device.processing_modules(intent)
+        modules = tuple(name for name, cap in available.items()
+                        if cap.get('sample_bucket_count') == 2
+                        and plates <= set(cap['labware']))
+        if len(modules) != 1:
+            raise ValueError('PROCESSING_CENTRIFUGE_PAIR_UNAVAILABLE')
+        module = modules[0]
+        capability = available[module]
+        primary, *others = (plate for plate in capability['labware'] if plate in plates)
+        if any(b.labware in others and b.reference not in intent.targets for b in layout.bindings):
+            raise ValueError('PROCESSING_COLLATERAL_EXPOSURE')
+        if self.placement is not None:
+            for other in others:
+                self.placement.require_module(other, module, physical_positions)
+        return indexed, primary, module, capability
 
     def validate_intent(self, intent, capability):
         from math import isfinite

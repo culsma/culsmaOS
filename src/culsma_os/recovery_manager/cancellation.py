@@ -9,13 +9,17 @@ class RunCancellationInteractor:
         if not self.evidence.cancellation_requested(run_id):
             return
         attempts = self.evidence.attempts_for_run(run_id)
+        # These parents represent OS control flow. Only their children were sent to the device.
+        round_parents = [a for a in attempts if a.context.get('description', {}).get('processing_rounds') is True]
         for attempt in attempts:
+            if attempt in round_parents:
+                continue
             receipt = self.evidence.find_evidence(attempt.effect_id)
             if self.evidence.find_stop(attempt.attempt_id) or (receipt and receipt.outcome in ('completed', 'rejected')):
                 continue
             # Collective members share the actual parent's dispatch. Their stop
             # is derived only after that parent has a durable stop observation.
-            parent = next((a for a in attempts if attempt.effect_id in a.context.get('member_effect_ids', ())
+            parent = next((a for a in attempts if a not in round_parents and attempt.effect_id in a.context.get('member_effect_ids', ())
                            and self.evidence.find_stop(a.attempt_id)), None)
             if parent:
                 stopped = self.evidence.find_stop(parent.attempt_id)
@@ -29,6 +33,30 @@ class RunCancellationInteractor:
                         continue  # Existing synchronous devices may still finish this call.
                     raise
             self.evidence.record_stop(attempt, proof)
+
+        for parent in round_parents:
+            if self.evidence.find_evidence(parent.effect_id) or self.evidence.find_stop(parent.attempt_id):
+                continue
+            proof = self.processing_round_stop(parent, attempts)
+            if proof is not None:
+                self.evidence.record_stop(parent, proof)
+
+    def processing_round_stop(self, parent, attempts):
+        """Close the round envelope only after every dispatched motion or treatment settled."""
+        references = []
+        for child in attempts:
+            if not child.effect_id.startswith(parent.effect_id + '/round/'):
+                continue
+            receipt = self.evidence.find_evidence(child.effect_id)
+            stop = self.evidence.find_stop(child.attempt_id)
+            if stop:
+                references.append(stop['stop_id'])
+            elif receipt and receipt.outcome in ('completed', 'rejected'):
+                references.append(receipt.evidence_id)
+            else:
+                return None
+        return {'attempt_id': parent.attempt_id, 'mode': parent.mode, 'state': 'stopped',
+                'evidence_ref': parent.attempt_id + ':round-dispatch-closed', 'child_evidence_ids': references}
 
     def stopped_fault_requires_cancellation(self, run_id):
         """A stopped device fault ends dispatch; normal cancellation still verifies ownership."""

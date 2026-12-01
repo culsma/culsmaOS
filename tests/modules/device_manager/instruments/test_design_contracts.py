@@ -48,6 +48,8 @@ class InstrumentProfileDesignTests(unittest.TestCase):
         storage_imports = {'pathlib', 'contextlib', 'sqlite3'}
         for path in root.rglob('*.py'):
             path_allowed = allowed | (storage_imports if path.name == 'sqlite_repository.py' else set()) | ({'re'} if path.name == 'profile_api.py' else set()) | ({'hashlib', 're'} if path.name == 'station_settings.py' else set())
+            if path.relative_to(root).as_posix() == 'centrifuge/rounds.py':
+                path_allowed |= {'itertools'}
             for node in ast.walk(ast.parse(path.read_text())):
                 if isinstance(node, ast.Import):
                     for alias in node.names:

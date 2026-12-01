@@ -90,6 +90,7 @@ class CentrifugeIntent:
     program_kind: str | None = None
     environment_conditions: tuple[EnvironmentCondition, ...] = ()
     requires_coast: bool = False
+    rotor_loading: dict | None = None
 
 
 class ProcessingIntentPort(Protocol):

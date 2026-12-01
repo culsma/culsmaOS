@@ -59,6 +59,22 @@ class BatchOperation:
 
 
 @dataclass(frozen=True)
+class DeviceRounds:
+    intents: tuple
+    module_id: str | None = None
+
+    def operations(self, parent_effect, bindings):
+        """Keep the original effect for registration after all rounds complete."""
+        return tuple(
+            BatchOperation(parent_effect if index == len(self.intents) else f'{parent_effect}/round/{index}',
+                           intent, bindings, {'parent_effect_id': parent_effect, 'round': index,
+                                              'round_count': len(self.intents),
+                                              **({'module_id': self.module_id} if self.module_id else {})})
+            for index, intent in enumerate(self.intents, 1)
+        )
+
+
+@dataclass(frozen=True)
 class ExecutionBatchIntent:
     step_id: str
     operations: tuple[BatchOperation, ...]

@@ -48,6 +48,7 @@ class ProgramPreflightInteractor:
             "projected_path_complete": result.ok,
             "checked_effects": effects.checked_effects,
             "transfer_checks": effects.transfer_checks,
+            "centrifuge_balance_estimates": effects.centrifuge_balance_estimates,
             "diagnostics": [d.to_dict() for d in diagnostics],
             "deferred_checks": ["vendor preparation and unadvertised parameter bounds", "live readiness and consumables", "physical outcomes and non-projected paths"],
         }
@@ -77,6 +78,7 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
         self.diagnostics = []
         self.checked_effects = 0
         self.transfer_checks = []
+        self.centrifuge_balance_estimates = []
         self.retained_conditions = ()
 
     def validate(self, pending):
@@ -91,6 +93,9 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
             checks = self.preflight.validate_effect(pending, self.data["plan"], self.data["scope_id"],
                 self.motion_projection[1] if self.motion_projection is not None else None)
             for check in checks:
+                if check.get('check') == 'centrifuge_balance':
+                    self.centrifuge_balance_estimates.append(check)
+                    continue
                 self.transfer_checks.append(check)
                 if check['status'] == 'incompatible':
                     raise ValueError(check['message'])
