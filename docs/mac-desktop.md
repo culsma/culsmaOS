@@ -1,14 +1,31 @@
-# CulsmaOS for Apple Silicon Mac
+# CulsmaOS 0.2.4rc1 for Mac
 
-Requires macOS 15 or later. The app includes Python, an MCP bridge and the official Opentrons simulator. The Hamilton edition also includes the Hamilton local simulator.
+Apple Silicon Mac, macOS 15 or later. This application runs the official
+Opentrons simulator locally. It does not connect to physical instruments.
+Python, the simulator and an isolated MCP bridge are included; no developer tools
+or separate Python installation are needed.
 
-## Install and try the Hamilton pre-release
+## Install and try
 
-1. Quit the old console. For upgrades, stop its resident using the installed app’s `Contents/MacOS/culsma-stop` command.
-2. Open the DMG, drag **CulsmaOS.app** to **Applications**, eject the image and open the installed app. This pre-release has an ad-hoc signature. If Gatekeeper blocks launch, use **System Settings → Privacy & Security → Open Anyway** after verifying the download.
-3. A fresh Hamilton edition opens the Hamilton local simulator. An upgrade keeps the previous station. To select Hamilton on an upgrade, quit and stop the old resident, run `/Applications/CulsmaOS.app/Contents/MacOS/culsma-select-hamilton`, then reopen.
-4. Open **Files → Experiments → Transfer → transfer.culs**, double-click the file, select **Run simulation** and confirm the loading plan when prompted.
-5. The Hamilton example completes 13 steps and leaves 100 µL in each of A1, A2 and A3. The app saves the Hamilton workspace in `~/Culsma Hamilton`.
+1. Download the `.dmg` from the [Mac pre-release](https://github.com/culsma/culsmaOS/releases/tag/0.2.4rc1).
+2. Open it and drag **CulsmaOS.app** into **Applications**. Eject the disk image.
+3. Open **CulsmaOS**. The app is ad-hoc signed, not Apple notarized.
+   If macOS blocks it, review **System Settings → Privacy & Security → Open Anyway**.
+4. Open **Files → Experiments → Transfer → transfer.culs**. Double-click the file,
+   review the preparation, and choose the simulation action shown by the console.
+5. A completed transfer leaves 100 µL in each tube. Results are calculated from
+   simulated execution; no physical device is operated.
+
+The app creates `~/CulsmaOS/projects` and `~/CulsmaOS/results`.
+Configuration and logs are under `~/Library/Application Support/culsmaOS/desktop`.
+Upgrades reuse the earlier workspace and settings directories when present. Quit the old desktop and stop its resident before opening the new app. Update any existing MCP client command to the new application path.
+Closing the UI leaves its local resident running so that MCP can still inspect it.
+
+## Existing Hamilton workstations
+
+This build includes the corrected Hamilton driver. Quit the old console, stop its resident and replace the app. Reopen it with your existing Hamilton local workstation selected. Station files and user programs stay in their existing locations.
+
+When moving a Hamilton local station to another Mac, copy its `deck.json`, `loadout.json` and `transfer.culs` to `~/Library/Application Support/culsmaOS/addons/hamilton/defaults/` before selecting `hamilton-local`. Use the workstation selection procedure below and restart the app. Your existing Transfer program can then be opened from Files.
 
 ## Connect an external AI
 
