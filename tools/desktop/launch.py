@@ -16,13 +16,21 @@ class MacPreviewProduct:
         selection = self.base_state / 'station.json'
         if selection.is_symlink():
             raise ValueError('PRODUCT_STATION_SELECTION_IS_LINK')
-        selected = json.loads(selection.read_text()) if selection.exists() else {'profile':'opentrons-simulator'}
+        bundled = self.resources / 'hamilton'
+        local = support / 'addons/hamilton'
+        self.addon = local if (local/'defaults/deck.json').is_file() else bundled
+        if not bundled.is_dir():
+            self.addon = local
+        self.driver_packages = (bundled if bundled.is_dir() else self.addon) / 'packages'
+        # An existing Opentrons workspace predates the explicit station selection file.
+        self.default_profile = ('hamilton-local' if bundled.is_dir() and not
+                                (self.base_state/'deck.json').exists() else 'opentrons-simulator')
+        selected = json.loads(selection.read_text()) if selection.exists() else {'profile': self.default_profile}
         if not isinstance(selected,dict) or set(selected)!={'profile'}:
             raise ValueError('PRODUCT_STATION_PROFILE_INVALID')
         self.profile = os.environ.get('CULSMA_OS_PROFILE', selected.get('profile'))
         if self.profile not in {'opentrons-simulator','hamilton-local'}:
             raise ValueError('PRODUCT_STATION_PROFILE_INVALID')
-        self.addon = self.user_home / 'Library/Application Support/culsmaOS/addons/hamilton'
         self.state = self.base_state if self.profile=='opentrons-simulator' else self.base_state/'stations/hamilton-local'
         simulator_workspace = 'Culsma Preview' if (self.user_home / 'Culsma Preview').exists() else 'CulsmaOS'
         self.workspace = self.user_home / (simulator_workspace if self.profile=='opentrons-simulator' else 'Culsma Hamilton')
@@ -100,16 +108,20 @@ class MacPreviewProduct:
                 os.environ.pop(name)
         paths=[str(site)]
         if self.profile=='hamilton-local':
-            if not (self.addon/'packages').is_dir():
+            if not self.driver_packages.is_dir():
                 raise ValueError('HAMILTON_LOCAL_ADDON_NOT_INSTALLED')
-            paths.append(str(self.addon/'packages'))
+            paths.append(str(self.driver_packages))
             os.environ.pop('CULSMA_HAMILTON_LABWARE_ROOT', None)
             os.environ['CULSMA_HAMILTON_HEAD96_LAYOUT_DIR'] = str(self.addon / 'layouts')
             os.environ.pop('CULSMA_HAMILTON_PRIVATE_LABWARE', None)
+            magnetic = self.addon/'profiles/magnetic/loadout.json'
+            if magnetic.is_file():
+                os.environ['CULSMA_HAMILTON_LOCAL_MAGNETIC_LOADOUT'] = str(magnetic)
+            else:
+                os.environ.pop('CULSMA_HAMILTON_LOCAL_MAGNETIC_LOADOUT', None)
             os.environ.update(CULSMA_HAMILTON_LOCAL_LOADOUT=str(self.addon/'defaults/loadout.json'),
-                CULSMA_HAMILTON_LOCAL_MAGNETIC_LOADOUT=str(self.addon/'profiles/magnetic/loadout.json'),
                 CULSMA_HAMILTON_LOCAL_WORKSPACE=str(self.state/'local-model'))
-            sys.path.insert(0,str(self.addon/'packages'))
+            sys.path.insert(0,str(self.driver_packages))
         os.environ.update(CULSMA_OS_STATION_SELECTION_FILE=str(self.base_state/'station.json'),
             CULSMA_OS_PRODUCT_PROFILE=self.profile,
             CULSMA_OS_STATION_PROFILES=json.dumps(self.station_profiles()))
@@ -123,7 +135,7 @@ class MacPreviewProduct:
             {'id':'opentrons-simulator','label':'Opentrons official simulator','driver':'opentrons-simulator',
              'required_paths':[str(self.resources/'defaults/deck.json'),str(self.resources/'packages/simulator')]},
             {'id':'hamilton-local','label':'Hamilton local simulation','driver':'hamilton-local',
-             'required_paths':[str(self.addon/name) for name in ('packages','defaults/deck.json','defaults/loadout.json','defaults/transfer.culs')]},
+             'required_paths':[str(self.driver_packages), *(str(self.addon/name) for name in ('defaults/deck.json','defaults/loadout.json','defaults/transfer.culs'))]},
         ]
 
     def select_profile(self, profile):
@@ -133,7 +145,7 @@ class MacPreviewProduct:
         from culsma_os.lifecycle_manager.repository import FileStationSelectionRepository
         from culsma_os.lifecycle_manager.models import StationSelectionRequest
         tokens=TokenInteractor(SessionCredentialRepository())
-        repository=FileStationSelectionRepository(self.base_state/'station.json',self.station_profiles(),'opentrons-simulator')
+        repository=FileStationSelectionRepository(self.base_state/'station.json',self.station_profiles(),self.default_profile)
         owner=StationSelectionInteractor(tokens,repository,self.profile)
         credential='Bearer '+tokens.issue_console_session()
         current=owner.execute(credential,StationSelectionRequest('status'))

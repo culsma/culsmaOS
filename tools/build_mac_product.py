@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tomllib
+from zipfile import ZipFile
 
 
 class MacProductBuilder:
@@ -71,7 +72,7 @@ class MacProductBuilder:
         subprocess.run(['/usr/bin/codesign','--force','--deep','--sign','-',str(app)],check=True)
         subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True)
 
-    def build(self, runtime_archive, licenses_archive, packages, native, output):
+    def build(self, runtime_archive, licenses_archive, packages, native, output, hamilton_wheel=None, hamilton_defaults=None):
         if sys.platform!='darwin' or os.uname().machine!='arm64':raise ValueError('MAC_ARM64_BUILD_REQUIRED')
         root=Path(__file__).resolve().parents[1]
         version=tomllib.loads((root/'pyproject.toml').read_text())['project']['version']
@@ -124,6 +125,21 @@ class MacProductBuilder:
         product={'version':version,'platform':'macos-arm64','runtime':lock,'packages':inventory,
             'signing':'ad-hoc, not Developer ID notarized','hardware':'local simulation',
             'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()}
+        if hamilton_wheel is not None or hamilton_defaults is not None:
+            if not (hamilton_wheel and hamilton_defaults):
+                raise ValueError('HAMILTON_WHEEL_AND_DEFAULTS_REQUIRED')
+            addon = resources/'hamilton'
+            with ZipFile(hamilton_wheel) as wheel:
+                wheel.extractall(addon/'packages')
+            driver, = importlib.metadata.distributions(path=[str(addon/'packages')])
+            if driver.metadata['Name'] != 'culsma-driver-hamilton':
+                raise ValueError('HAMILTON_DRIVER_REQUIRED')
+            (addon/'defaults').mkdir()
+            for name in ('deck.json', 'loadout.json', 'transfer.culs'):
+                shutil.copyfile(hamilton_defaults/name, addon/'defaults'/name)
+            product['hamilton'] = {'name': driver.metadata['Name'], 'version': driver.version,
+                                  'wheel_sha256': self.digest(hamilton_wheel)}
+            self.write_shell(contents/'MacOS/culsma-select-hamilton', 'select-hamilton-local')
         (resources/'Product.json').write_text(json.dumps(product,indent=2)+'\n')
         self.write_shell(contents/'MacOS/culsma-mcp','mcp')
         self.write_shell(contents/'MacOS/culsma-status','status')
@@ -156,7 +172,9 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('runtime-archive','licenses-archive','packages','native','output'):
         parser.add_argument('--'+name,type=Path,required=True)
+    parser.add_argument('--hamilton-wheel', type=Path)
+    parser.add_argument('--hamilton-defaults', type=Path)
     parser.add_argument('--dmg',action='store_true')
     args=parser.parse_args();builder=MacProductBuilder()
-    app=builder.build(args.runtime_archive,args.licenses_archive,args.packages,args.native,args.output)
+    app=builder.build(args.runtime_archive,args.licenses_archive,args.packages,args.native,args.output,args.hamilton_wheel,args.hamilton_defaults)
     if args.dmg:print(builder.image(args.output,json.loads((app/'Contents/Resources/Product.json').read_text())['version']))

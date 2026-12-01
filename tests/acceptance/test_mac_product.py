@@ -160,3 +160,29 @@ def test_mac_upgrade_reuses_existing_workspace_and_station_state(tmp_path):
     upgraded = MacPreviewProduct(p.resources, p.user_home, tmp_path)
     assert upgraded.workspace == p.user_home / 'Culsma Preview'
     assert upgraded.base_state == legacy
+
+
+def test_bundled_hamilton_is_ready_on_first_start_and_keeps_user_defaults(tmp_path):
+    p = product(tmp_path)
+    bundled = p.resources / 'hamilton'
+    (bundled / 'packages').mkdir(parents=True)
+    defaults = bundled / 'defaults'
+    defaults.mkdir()
+    for name in ('deck.json', 'loadout.json', 'transfer.culs'):
+        (defaults / name).write_text('bundled')
+    fresh = MacPreviewProduct(p.resources, p.user_home, tmp_path)
+    assert fresh.profile == 'hamilton-local'
+    fresh.initialize()
+    assert (fresh.state / 'deck.json').read_text() == 'bundled'
+    fresh.select_profile('opentrons-simulator')
+    upgraded = MacPreviewProduct(p.resources, p.user_home, tmp_path)
+    assert upgraded.profile == 'opentrons-simulator'
+    upgraded.initialize()
+    (upgraded.base_state / 'station.json').unlink()
+    assert MacPreviewProduct(p.resources, p.user_home, tmp_path).profile == 'opentrons-simulator'
+    local = p.user_home / 'Library/Application Support/culsmaOS/addons/hamilton/defaults'
+    local.mkdir(parents=True)
+    (local / 'deck.json').write_text('custom')
+    custom = MacPreviewProduct(p.resources, p.user_home, tmp_path)
+    assert custom.addon == local.parent
+    assert custom.driver_packages == bundled / 'packages'
