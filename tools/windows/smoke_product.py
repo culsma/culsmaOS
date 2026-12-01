@@ -73,8 +73,14 @@ class WindowsProductSmoke:
                 thread.join(15)
             assert not thread.is_alive() and not errors, errors
             resident_result = 'Hamilton local simulation ready and controlled shutdown'
+            transfer_spec = importlib.util.spec_from_file_location(
+                'local_transfer_check', Path(__file__).resolve().parents[1] / 'check_local_transfer.py')
+            transfer_check = importlib.util.module_from_spec(transfer_spec)
+            transfer_spec.loader.exec_module(transfer_check)
+            transfer_result = transfer_check.run_transfer(product / 'defaults', base / 'transfer')
             self.venus_probe(base)
         print(json.dumps({'state':'passed','packages':expected,'resident':resident_result,
+                          'transfer': transfer_result,
                           'files':'UTF-8 CRLF edit preserved','venus':'direct driver loaded and station permission checked',
                           'hardware_dispatched':False,'native_ui_tested':False}))
 
