@@ -19,6 +19,17 @@ class EnvironmentCondition:
 
 
 @dataclass(frozen=True)
+class ProcessingWaveIntent:
+    """One host-selected set of independent loads from the same material effect."""
+    step_id: str
+    members: tuple
+
+    @property
+    def capability(self):
+        return self.members[0].capability
+
+
+@dataclass(frozen=True)
 class ThermalHoldIntent:
     capability: ClassVar[str] = "thermal_hold"
     step_id: str

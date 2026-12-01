@@ -136,7 +136,7 @@ class DriverGatewayInteractor:
         covered = group.description['member_effect_ids']
         parent_id, _, phase = member.effect_id.rpartition('/')
         is_move = (member.description.get('operation_kind') == 'labware_move'
-                   and parent_id in covered and phase in ('load', 'unload'))
+                   and parent_id in group.description.get('load_effect_ids', covered) and phase in ('load', 'unload'))
         with self.dispatch_guard(permit, group.context.run_id):
             if (permit.effect_id != group.effect_id or permit.attempt_id != group_attempt_id
                     or permit.resources != group.context.resource_ids or member.context != group.context

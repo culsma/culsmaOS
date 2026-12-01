@@ -110,6 +110,11 @@ class OpentronsExecutionAdapter:
 
     def prepare_processing(self, intent, bindings):
         try:
+            from culsma_os.device_manager.instruments.execution_models import ProcessingWaveIntent
+            if isinstance(intent, ProcessingWaveIntent):
+                # Reuse the scalar DTO conversion and preparation checks.
+                members = tuple(self.prepare_processing(i, bindings) for i in intent.members)
+                return self.session.processing_wave.from_members(intent.step_id, members, self.convert_bindings(bindings))
             if isinstance(intent, CentrifugeIntent):
                 return self.prepare_centrifuge(intent, bindings)
             if isinstance(intent, (MagneticSeparationIntent, MagneticReleaseIntent)):
@@ -141,6 +146,9 @@ class OpentronsExecutionAdapter:
             raise DevicePreparationError(error.code, str(error)) from error
 
     def describe_processing(self, plan):
+        from culsma_opentrons.modules.parallel import PreparedProcessingWave
+        if isinstance(plan, PreparedProcessingWave):
+            return self.session.processing_wave.describe(plan)
         if self.is_centrifuge_plan(plan):
             return self.session.describe_centrifuge(plan)
         if isinstance(plan, PreparedMagneticOperation):
@@ -160,6 +168,9 @@ class OpentronsExecutionAdapter:
         return self.session.describe_labware_move(plan)
 
     def execute(self, plan, attempt_id):
+        from culsma_opentrons.modules.parallel import PreparedProcessingWave
+        if isinstance(plan, PreparedProcessingWave):
+            return asdict(self.session.processing_wave.execute(plan))
         if self.is_centrifuge_plan(plan):
             return asdict(self.session.execute_centrifuge(plan))
         if getattr(self.session, "motion", None) is not None:

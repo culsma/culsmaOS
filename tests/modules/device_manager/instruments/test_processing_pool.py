@@ -120,9 +120,10 @@ def test_flex_pool_dispatches_to_real_module_id_and_stops_on_unknown(tmp_path, m
     try:
         backend = app.host.gateway.port.session.backend
         for name, module in backend.modules.items():
-            method = 'set_and_wait_for_temperature' if operation == 'heat' else 'set_and_wait_for_shake_speed'
+            method = 'set_target_temperature' if operation == 'heat' else 'set_and_wait_for_shake_speed'
             original = getattr(module, method)
-            def invoke(value, original=original, name=name):
+            def invoke(value=None, original=original, name=name, **kwargs):
+                value = value if value is not None else kwargs["celsius"]
                 calls.append((name,value))
                 if lost and name == 'second':
                     raise RuntimeError('Injected unknown result on second module')
@@ -133,10 +134,12 @@ def test_flex_pool_dispatches_to_real_module_id_and_stops_on_unknown(tmp_path, m
         order = ['first','second'] if lost else ['first','second','first']
         assert calls == [(name,37 if operation == 'heat' else 500) for name in order]
         revision, positions = app.client.lifecycle.operations.motions.motion.positions()
-        assert positions['assay']=='D1'
+        assert positions['assay']==('module:first' if lost else 'D1')
         assert positions['second']==('module:second' if lost else 'D2')
         assert positions['third']=='C2'
-        assert revision == (3 if lost else 6)
+        assert revision == (2 if lost else 6)
+        if not lost:
+            assert sum('Delaying' in command for command in backend.protocol.commands()) == 2
         if lost:
             assert app.client.run_until_settled(result.user_result['os']['run_id']).status == 'needs_reconciliation'
     finally:
@@ -207,3 +210,30 @@ def test_round_execution_matches_the_advertised_driver_path(mode,cap,error):
             owner.require_round_execution([cap],device)
     else:
         owner.require_round_execution([cap],device)
+
+
+def test_docked_wave_partition_uses_capability_and_effect_conditions():
+    from culsma_os.scheduler.rounds.docked import DockedProcessingRounds
+    intents=tuple(OrbitalShakeIntent(f's{i}',(str(i),),500,15) for i in range(5))
+    caps={'one':{'parallel_processing':True},'two':{'parallel_processing':True}}
+    modules=('one','two','one','two','one')
+    assert DockedProcessingRounds.waves(intents,modules,tuple('ABCDE'),caps)==((0,1),(2,3),(4,))
+    changed=(*intents[:1],replace(intents[1],duration_seconds=10),*intents[2:])
+    assert DockedProcessingRounds.waves(changed,modules,tuple('ABCDE'),caps)==((0,),(1,),(2,3),(4,))
+    assert DockedProcessingRounds.waves(intents,modules,tuple('AACDE'),caps)==((0,),(1,2),(3,4))
+    caps['two']={}
+    assert DockedProcessingRounds.waves(intents,modules,tuple('ABCDE'),caps)==tuple((i,) for i in range(5))
+
+
+def test_docked_dispatch_checks_cancellation_before_commands():
+    from unittest.mock import Mock
+    from culsma_os.scheduler.rounds.docked import DockedProcessingRounds
+    owner=SimpleNamespace(context=SimpleNamespace(run_id='r'),layout=SimpleNamespace(revision=3))
+    scheduler=Mock();scheduler.evidence.cancellation_requested.return_value=False
+    DockedProcessingRounds.check_dispatch(owner,scheduler,'permit')
+    scheduler.resource.validate_active_permit.assert_called_once_with('permit')
+    scheduler.space.validate_snapshot.assert_called_once_with('r',3)
+    scheduler.evidence.cancellation_requested.return_value=True
+    with pytest.raises(ValueError,match='PROCESSING_ROUNDS_CANCELLED'):
+        DockedProcessingRounds.check_dispatch(owner,scheduler,'permit')
+    scheduler.gateway.prepare_processing.assert_not_called()
