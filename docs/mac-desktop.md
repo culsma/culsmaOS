@@ -1,4 +1,4 @@
-# CulsmaOS 0.2.3 for Mac
+# CulsmaOS 0.2.4rc1 for Mac
 
 Apple Silicon Mac, macOS 15 or later. This application runs the official
 Opentrons simulator locally. It does not connect to physical instruments.
@@ -7,7 +7,7 @@ or separate Python installation are needed.
 
 ## Install and try
 
-1. Download the `.dmg` from the [0.2.3 release](https://github.com/culsma/culsmaOS/releases/tag/0.2.3).
+1. Download the `.dmg` from the [Mac pre-release](https://github.com/culsma/culsmaOS/releases/tag/0.2.4rc1).
 2. Open it and drag **CulsmaOS.app** into **Applications**. Eject the disk image.
 3. Open **CulsmaOS**. The app is ad-hoc signed, not Apple notarized.
    If macOS blocks it, review **System Settings → Privacy & Security → Open Anyway**.
@@ -20,6 +20,12 @@ The app creates `~/CulsmaOS/projects` and `~/CulsmaOS/results`.
 Configuration and logs are under `~/Library/Application Support/culsmaOS/desktop`.
 Upgrades reuse the earlier workspace and settings directories when present. Quit the old desktop and stop its resident before opening the new app. Update any existing MCP client command to the new application path.
 Closing the UI leaves its local resident running so that MCP can still inspect it.
+
+## Existing Hamilton workstations
+
+This build includes the corrected Hamilton driver. Quit the old console, stop its resident and replace the app. Reopen it with your existing Hamilton local workstation selected. Station files and user programs stay in their existing locations.
+
+When moving a Hamilton local station to another Mac, copy its `deck.json`, `loadout.json` and `transfer.culs` to `~/Library/Application Support/culsmaOS/addons/hamilton/defaults/` before selecting `hamilton-local`. Use the workstation selection procedure below and restart the app. Your existing Transfer program can then be opened from Files.
 
 ## Connect an external AI
 

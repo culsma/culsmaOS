@@ -160,3 +160,22 @@ def test_mac_upgrade_reuses_existing_workspace_and_station_state(tmp_path):
     upgraded = MacPreviewProduct(p.resources, p.user_home, tmp_path)
     assert upgraded.workspace == p.user_home / 'Culsma Preview'
     assert upgraded.base_state == legacy
+
+
+def test_packaged_driver_uses_existing_hamilton_station_files(tmp_path):
+    p = product(tmp_path)
+    packages = p.resources / 'hamilton/packages'
+    packages.mkdir(parents=True)
+    station = MacPreviewProduct(p.resources, p.user_home, tmp_path)
+    assert station.profile == 'opentrons-simulator'
+    with pytest.raises(ValueError, match='STATION_PROFILE_NOT_INSTALLED'):
+        station.select_profile('hamilton-local')
+    defaults = station.addon / 'defaults'
+    defaults.mkdir(parents=True)
+    for name in ('deck.json', 'loadout.json', 'transfer.culs'):
+        (defaults / name).write_text('existing station')
+    station.select_profile('hamilton-local')
+    selected = MacPreviewProduct(p.resources, p.user_home, tmp_path)
+    selected.initialize()
+    assert selected.driver_packages == packages
+    assert (selected.state / 'deck.json').read_text() == 'existing station'
