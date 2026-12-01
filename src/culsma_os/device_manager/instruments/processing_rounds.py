@@ -14,7 +14,7 @@ class LoadRoundPreparationInteractor(InstrumentExecutionPreparationInteractor):
         if len(plates) == 1:
             return super().select_module(intent, layout, device, physical_positions)
         candidates = [(name, cap) for name, cap in device.processing_modules(intent).items()
-                      if 'plates_per_round' in cap and plates <= set(cap['labware'])]
+                      if cap.keys() & {'plates_per_round', 'holders_per_round'} and plates <= set(cap['labware'])]
         if len(candidates) > 1:
             compatible = []
             for name, capability in candidates:
@@ -27,8 +27,13 @@ class LoadRoundPreparationInteractor(InstrumentExecutionPreparationInteractor):
         if len(candidates) != 1:
             raise ValueError('PROCESSING_MODULE_SCOPE')
         module, capability = candidates[0]
-        if any(b.labware in plates and b.reference not in intent.targets for b in bindings.values()):
-            raise ValueError('PROCESSING_COLLATERAL_EXPOSURE')
+        if 'holders_per_round' in capability:
+            self.holder_units(intent, bindings, capability)
+        for plate in plates:
+            exposed = self.exposed_wells(intent, bindings, plate, capability)
+            if any(b.labware == plate and b.reference not in intent.targets
+                   and (exposed is None or b.well in exposed) for b in bindings.values()):
+                raise ValueError('PROCESSING_COLLATERAL_EXPOSURE')
         if capability.get('round_exchange') == 'os_dock':
             if capability['plates_per_round'] != 1:
                 raise ValueError('PROCESSING_DOCK_CAPACITY_INVALID')
@@ -51,7 +56,7 @@ class LoadRoundPreparationInteractor(InstrumentExecutionPreparationInteractor):
         if 'holders_per_round' not in capability:
             return super().exposed_wells(intent, bindings, labware, capability)
         self.holder_units(intent, bindings, capability)
-        return {bindings[t].well for t in intent.targets}
+        return {bindings[t].well for t in intent.targets if bindings[t].labware == labware}
 
     @staticmethod
     def holder_units(intent, bindings, capability):

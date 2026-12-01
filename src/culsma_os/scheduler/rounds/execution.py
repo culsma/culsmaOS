@@ -1,7 +1,7 @@
 """Ordered device rounds belonging to one protocol effect."""
 from dataclasses import dataclass
 
-from culsma_os.driver_framework.models import DeviceRounds, PlanContext
+from culsma_os.driver_framework.models import PlanContext
 
 
 @dataclass(frozen=True)

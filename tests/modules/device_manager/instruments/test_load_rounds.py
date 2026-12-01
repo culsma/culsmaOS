@@ -184,7 +184,7 @@ def test_tube_holder_rounds_keep_environment_and_contents_together():
 
 
 def test_stepwise_parent_requires_distinct_rounds():
-    from culsma_os.scheduler.capacity import PreparedProcessingRounds
+    from culsma_os.scheduler.rounds.execution import PreparedProcessingRounds
     intent = SimpleNamespace(step_id='hold', capability='thermal_hold')
     child = SimpleNamespace(context='context', intent=intent, effect_id='round/1', description={})
     with pytest.raises(ValueError, match='IDENTITIES_INVALID'):
@@ -217,3 +217,60 @@ def test_round_stop_needs_durable_evidence_for_motion_and_processing():
     assert cancellation.processing_round_stop(parent, [parent, move, process]) is None
     stops['process'] = {'stop_id':'stopped'}
     assert cancellation.processing_round_stop(parent, [parent, move, process])['child_evidence_ids'] == ['returned','stopped']
+
+
+class MultiRackFixture(TubeFixture):
+    fail_on = 0
+    operation = 'vortex'
+
+    def build(self, context):
+        port, device, slots, limits, mapper = super().build(context)
+        slots = {key: replace(addr, labware='rack_a' if i == 0 else 'rack_b')
+                 for i, (key, addr) in enumerate(slots.items())}
+        cap = dict(device.processing_capabilities['vortex']['vortex'])
+        cap.update(labware=['rack_a', 'rack_b'], exposure_groups={
+            name: [['1'], ['2'], ['3']] for name in ['rack_a', 'rack_b']})
+        if self.operation == 'thermal_hold':
+            cap.update(instrument_kind='incubator', temperature_range_celsius=[22,50],
+                       environment_conditions={'co2': {'unit':'%', 'minimum':0, 'maximum':100}})
+        return port, replace(device, processing_capabilities={self.operation: {'module': cap}}), slots, {
+            (a.labware, a.well):2000 for a in slots.values()}, mapper
+
+
+@pytest.mark.parametrize('operation', ['vortex', 'thermal_hold'])
+def test_program_rounds_can_span_two_tube_racks(tmp_path, operation):
+    fixture = MultiRackFixture()
+    fixture.operation = operation
+    source = '\n'.join([*(f'let {n}=tube(capacity=2mL,load=[content(kind=chemical,type=solvent,code="WATER"):100uL]);'
+                          for n in 'abc'), 'let samples=group([a,b,c]);',
+        'agit(sample=samples,mode=vortex,duration=3s);' if operation == 'vortex' else
+        'with env(thermal=37C,co2=5%,duration=3s){hold(sample=samples);}'])
+    plan, _, app = fixture.open(tmp_path, source)
+    try:
+        result = app.execute(plan, init_state(plan))
+        assert result.ok, result.diagnostics
+        assert len(fixture.port.executions) == 3
+        assert len({r.targets[0] for r in fixture.port.executions}) == 3
+        assert all(r.duration_seconds == 3 for r in fixture.port.executions)
+    finally:
+        app.close()
+
+
+def test_holder_exposure_is_scoped_to_its_own_rack():
+    from culsma_os.device_manager.instruments.shaker.interactors import VortexExecutionPreparationInteractor
+    from culsma_os.device_manager.instruments.execution_models import VortexIntent
+    refs = ('a', 'b', 'unselected')
+    bindings = {r: SimpleNamespace(reference=r, labware=p, well=w)
+                for r,p,w in zip(refs, ['rack_a','rack_b','rack_a'], ['1','2','2'])}
+    cap = {'labware':['rack_a','rack_b'], 'holders_per_round':1,
+           'exposure_groups': {name:[['1'],['2']] for name in ['rack_a','rack_b']},
+           'default_rate_rpm':500, 'rate_range_rpm':[100,1000]}
+    owner = VortexExecutionPreparationInteractor(None)
+    intent = VortexIntent('test', ('a','b'), 3)
+    selection = owner.select_module(intent, SimpleNamespace(bindings=tuple(bindings.values())),
+                                    SimpleNamespace(processing_modules=lambda _: {'v':cap}), None)
+    assert owner.bind_selected(intent, selection, None)[0].rate_rpm == 500
+    bindings['unselected'].well = '1'
+    with pytest.raises(ValueError, match='COLLATERAL_EXPOSURE'):
+        owner.select_module(intent, SimpleNamespace(bindings=tuple(bindings.values())),
+                            SimpleNamespace(processing_modules=lambda _: {'v':cap}), None)

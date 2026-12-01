@@ -7,7 +7,7 @@ from culsma.runtime.state import init_state
 from culsma_os.device_manager.instruments.centrifuge.rounds import best_cover, choose_rounds, plan_spin_rounds
 from culsma_os.device_manager.instruments.execution_models import CentrifugeIntent
 from culsma_os.device_manager.models import ExecutionFeedbackCapabilities
-from culsma_os.scheduler.capacity import DeviceRounds
+from culsma_os.driver_framework.models import DeviceRounds
 from culsma_os.workspace_manager.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
 from tests.modules.scheduler.test_batch_execution import BatchDevicePort
 from tests.support.common import TestAddress

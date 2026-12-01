@@ -151,7 +151,7 @@ class InstrumentExecutionRouterInteractor:
         if len(plates) > 1:
             policies = {self.preparer_for(intent.capability, cap)
                         for cap in device.processing_modules(intent).values()
-                        if plates <= set(cap['labware']) and 'plates_per_round' in cap}
+                        if plates <= set(cap['labware']) and cap.keys() & {'plates_per_round', 'holders_per_round'}}
             if len(policies) == 1:
                 preparer, = policies
         selection = preparer.select_module(intent, layout, device, physical_positions)

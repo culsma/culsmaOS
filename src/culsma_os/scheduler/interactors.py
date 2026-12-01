@@ -5,7 +5,7 @@ from culsma_os.driver_framework.models import GroupGatewayPort
 from culsma_os.device_manager.instruments.pipetting.models import TransferRequest
 from .models import OperationRequest, OperationConditionPort, ExecutionMode, RunExecutionPort
 from culsma_os.driver_framework.models import OperationPreparationRequest, OperationPreparationPort
-from .capacity import PreparedProcessingRounds
+from .rounds.execution import PreparedProcessingRounds
 from .repository import OperationRepository
 from culsma_os.resource_manager.models import ResourceConflict
 from culsma_os.event_journal.models import LogicalCompletion

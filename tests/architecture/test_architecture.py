@@ -40,6 +40,8 @@ class TestArchitecture:
         }
         function_owners = {
             'device_manager/instruments/station_settings.py',
+            'device_manager/instruments/centrifuge/balance.py',  # Pure material-load calculation.
+            'device_manager/instruments/centrifuge/rounds.py',  # Balanced plate pairing policy.
             'workspace_manager/floor_plan.py',
             'driver_framework/execution_mode.py',
         }
@@ -62,7 +64,7 @@ class TestArchitecture:
                     "providers.py",
                     *service_modules.get(relative.parts[0], set()),
                     *( {"instruments"} if relative.parts[0] == "device_manager" else set() ),
-                    *( {"conditions.py"} if relative.parts[0] == "scheduler" else set() ),
+                    *( {"conditions.py", "rounds"} if relative.parts[0] == "scheduler" else set() ),
                 }, path
             for node in ast.walk(tree):
                 if not isinstance(node, ast.ImportFrom):

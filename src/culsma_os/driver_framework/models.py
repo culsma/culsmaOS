@@ -62,6 +62,14 @@ class BatchOperation:
 class DeviceRounds:
     intents: tuple
     module_id: str | None = None
+    module_ids: tuple[str, ...] = ()
+
+    def selected_modules(self):
+        if self.module_ids:
+            if len(self.module_ids) != len(self.intents) or any(not m for m in self.module_ids):
+                raise ValueError('PROCESSING_ROUND_MODULES_INVALID')
+            return self.module_ids
+        return (self.module_id,) * len(self.intents)
 
     def operations(self, parent_effect, bindings):
         """Keep the original effect for registration after all rounds complete."""
@@ -69,8 +77,8 @@ class DeviceRounds:
             BatchOperation(parent_effect if index == len(self.intents) else f'{parent_effect}/round/{index}',
                            intent, bindings, {'parent_effect_id': parent_effect, 'round': index,
                                               'round_count': len(self.intents),
-                                              **({'module_id': self.module_id} if self.module_id else {})})
-            for index, intent in enumerate(self.intents, 1)
+                                              **({'module_id': module} if module else {})})
+            for index, (intent, module) in enumerate(zip(self.intents, self.selected_modules(), strict=True), 1)
         )
 
 

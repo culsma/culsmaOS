@@ -1,6 +1,6 @@
 """Collect typed operations in private language state, without execution claims."""
 from copy import deepcopy
-from culsma_os.scheduler.capacity import DeviceRounds
+from culsma_os.driver_framework.models import DeviceRounds
 from culsma.driver.base import DriverResult
 from culsma.driver.groups import GroupDriverResult
 from culsma.pipeline.plan_nodes import PlanStepTree
