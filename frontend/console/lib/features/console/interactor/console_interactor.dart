@@ -18,12 +18,14 @@ import 'run_review_interactor.dart';
 import 'developer_interactor.dart';
 import 'editor_interactor.dart';
 import 'remote_access_interactor.dart';
+import 'window_lifecycle_interactor.dart';
 
 /// Native presentation coordinator. Backend Interactors own every experiment decision.
 class NativeConsoleInteractor extends ChangeNotifier {
   final ConsoleApi api;
   late final RemoteAccessInteractor? remoteAccess;
   final review = NativeRunReviewInteractor();
+  final windowLifecycle = NativeWindowLifecycleInteractor();
   final LayoutController layout;
   late final FloorPlanController floorPlan;
   final PendingRequestRepository? requests;
@@ -184,6 +186,7 @@ class NativeConsoleInteractor extends ChangeNotifier {
     windows.add(window);
     window.minimized = false;
     activeId = id;
+    if (view == 'experiment' && existing == null) foldFinishedRunWindows();
     selectedEntity = null;
     message = null;
     messageDetails = null;
@@ -194,6 +197,21 @@ class NativeConsoleInteractor extends ChangeNotifier {
   void openEditor(String path) {
     open('editor', path);
   }
+
+  bool canFoldRunWindow(String runId) =>
+      setup.edits[runId]?['dirty'] != true &&
+      !setup.acknowledged(runId) &&
+      !setup.pending.containsKey(runId) &&
+      !setup.blocked.contains(runId) &&
+      !controls.pending.containsKey(runId) &&
+      !controls.busy.contains(runId);
+
+  void foldFinishedRunWindows() => windowLifecycle.foldFinishedResults(
+    windows,
+    runs,
+    keepWindowId: activeId,
+    canFoldRun: canFoldRunWindow,
+  );
 
   void showDesktop() {
     for (final w in windows) {
@@ -340,6 +358,7 @@ class NativeConsoleInteractor extends ChangeNotifier {
           if (w.view == 'experiment' && w.entityId != null) w.entityId!,
         ...controls.pending.keys,
       };
+      var finishedRunObserved = false;
       for (final run in observed) {
         try {
           runs[run] = await api.read(
@@ -347,12 +366,16 @@ class NativeConsoleInteractor extends ChangeNotifier {
           );
           await controls.observe(runs[run]!);
           if (active?.entityId == run) await setup.observe(runs[run]!);
+          if (windowLifecycle.observeFinishedRun(run, runs[run]!)) {
+            finishedRunObserved = true;
+          }
         } catch (error) {
           message =
               'An experiment record could not be loaded. Refresh the station to try again.';
           messageDetails = error.toString();
         }
       }
+      if (finishedRunObserved) foldFinishedRunWindows();
     } catch (error) {
       message =
           'The operation could not be completed. Check the workstation and try again when it is ready.';
@@ -551,8 +574,6 @@ class NativeConsoleInteractor extends ChangeNotifier {
       pendingStart = payload;
       launchReview = null;
       await sendPendingStart();
-      if (pendingStart == null && active?.view == 'experiment')
-        windows.removeWhere((w) => w.view == 'preparation');
     } catch (error) {
       message =
           'The run request needs attention. Check its status before trying again.';
@@ -596,6 +617,7 @@ class NativeConsoleInteractor extends ChangeNotifier {
       open('experiment', run['run_id']);
       await requests!.clear();
       pendingStart = null;
+      windows.removeWhere((w) => w.view == 'preparation');
     } on ConsoleApiError catch (error) {
       if (error.status != null && error.status! < 500) {
         await requests!.clear();

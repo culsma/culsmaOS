@@ -69,6 +69,7 @@ void main() {
         1,
       );
       expect(c.active?.entityId, 'run-one');
+      expect(c.windows.where((w) => w.view == 'preparation'), isEmpty);
       expect(repo.value, isNull);
       c.dispose();
       layout.dispose();
