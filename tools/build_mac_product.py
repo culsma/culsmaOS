@@ -15,6 +15,30 @@ from zipfile import ZipFile
 
 
 class MacProductBuilder:
+    def copy_hamilton_configuration(self, root, addon):
+        source = root / 'examples/hamilton-local-workstation'
+        for name in ('defaults', 'profiles'):
+            shutil.copytree(source / name, addon / name)
+        for name in ('configuration-check.culs', 'pm180.culs'):
+            shutil.copy2(source / name, addon / name)
+
+    def check_hamilton_configuration(self, root, resources, output):
+        environment = {name: value for name, value in os.environ.items()
+                       if not name.startswith(('PYTHON', 'CULSMA_', 'DYLD_'))}
+        environment.update(PYTHONPATH=os.pathsep.join([
+            str(resources/'hamilton/packages'), str(resources/'packages/simulator')]),
+            PYTHONNOUSERSITE='1', PYTHONDONTWRITEBYTECODE='1')
+        subprocess.run([str(resources/'runtime/bin/python3.11'), '-B',
+            str(root/'tools/check_hamilton_local_configuration.py'),
+            '--bundle', str(resources/'hamilton'),
+            '--output', str(output/'hamilton-configuration-check')],
+            env=environment, check=True, timeout=180)
+        subprocess.run([str(resources/'runtime/bin/python3.11'), '-B',
+            str(root/'tools/check_hamilton_local_configuration.py'),
+            '--bundle', str(resources/'hamilton'), '--program', 'pm180.culs',
+            '--output', str(output/'hamilton-pm180-check')],
+            env=environment, check=True, timeout=180)
+
     def digest(self, path):
         return sha256(path.read_bytes()).hexdigest()
 
@@ -72,7 +96,7 @@ class MacProductBuilder:
         subprocess.run(['/usr/bin/codesign','--force','--deep','--sign','-',str(app)],check=True)
         subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True)
 
-    def build(self, runtime_archive, licenses_archive, packages, native, output, hamilton_wheel=None):
+    def build(self, runtime_archive, licenses_archive, packages, native, output, hamilton_wheel=None, source_commit=None):
         if sys.platform!='darwin' or os.uname().machine!='arm64':raise ValueError('MAC_ARM64_BUILD_REQUIRED')
         root=Path(__file__).resolve().parents[1]
         version=tomllib.loads((root/'pyproject.toml').read_text())['project']['version']
@@ -124,16 +148,18 @@ class MacProductBuilder:
             if actual!=expected:raise ValueError('PRODUCT_DEPENDENCIES_CHANGED')
         product={'version':version,'platform':'macos-arm64','runtime':lock,'packages':inventory,
             'signing':'ad-hoc, not Developer ID notarized','hardware':'local simulation',
-            'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()}
+            'source_commit':source_commit or subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()}
         if hamilton_wheel is not None:
             addon = resources/'hamilton'
             with ZipFile(hamilton_wheel) as wheel:
                 wheel.extractall(addon/'packages')
+            self.copy_hamilton_configuration(root, addon)
             driver, = importlib.metadata.distributions(path=[str(addon/'packages')])
             if driver.metadata['Name'] != 'culsma-driver-hamilton':
                 raise ValueError('HAMILTON_DRIVER_REQUIRED')
             product['hamilton'] = {'name': driver.metadata['Name'], 'version': driver.version,
                                   'wheel_sha256': self.digest(hamilton_wheel)}
+            self.check_hamilton_configuration(root, resources.resolve(), output.resolve())
         (resources/'Product.json').write_text(json.dumps(product,indent=2)+'\n')
         self.write_shell(contents/'MacOS/culsma-mcp','mcp')
         self.write_shell(contents/'MacOS/culsma-status','status')
@@ -167,7 +193,8 @@ if __name__=='__main__':
     for name in ('runtime-archive','licenses-archive','packages','native','output'):
         parser.add_argument('--'+name,type=Path,required=True)
     parser.add_argument('--hamilton-wheel', type=Path)
+    parser.add_argument('--source-commit')
     parser.add_argument('--dmg',action='store_true')
     args=parser.parse_args();builder=MacProductBuilder()
-    app=builder.build(args.runtime_archive,args.licenses_archive,args.packages,args.native,args.output,args.hamilton_wheel)
+    app=builder.build(args.runtime_archive,args.licenses_archive,args.packages,args.native,args.output,args.hamilton_wheel,args.source_commit)
     if args.dmg:print(builder.image(args.output,json.loads((app/'Contents/Resources/Product.json').read_text())['version']))

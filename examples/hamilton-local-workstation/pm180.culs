@@ -1,0 +1,65 @@
+// Blood and magnetic bead route: manual material-fate declaration.
+// Route bookkeeping: blood/PBS flow through; bead-stock material is retained.
+// BEAD_SUSPENSION uses nominal stock-volume accounting, not dry-bead volume.
+// Carrier liquid is not separately resolved; no measured depletion is claimed.
+// User volumes and timing retained, including 160 uL PBS and 5 min separation.
+let blood_input = tube(label="Blood input", capacity=2mL, load=[
+  content(kind=ContentKind.BIO_FLUID, type=ContentType.WHOLE_BLOOD,
+    code="WHOLE_BLOOD_SAMPLE"):220uL
+]);
+let bead_stock = tube(label="Real magnetic bead suspension", capacity=2mL, load=[
+  content(kind=particulate, type=beads, code="BEAD_SUSPENSION",
+    attrs={bead_property:"magnetic"}):150uL
+]);
+let pbs_input = tube(label="PBS input", capacity=2mL, load=[
+  content(kind=formulation, type=buffer, code="PBS_1X"):160uL
+]);
+let balance_water = container(label="Counterplate water", capacity=60mL, load=[
+  content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):380uL
+]);
+let counting = tube(label="Blood counting preparation", capacity=2mL);
+let intermediate = tube(label="Blood bead-test liquid collection", capacity=2mL);
+let plate1 = plate(label="Blood bead route", format=PlateFormat.WELL_96, capacity=2200uL);
+let wells = plate1[F4:F5];
+let sample = wells[0];
+let washes = wells[1];
+
+// Counting preparation only: this does not acquire an AO/PI measurement.
+counting << [blood_input:40uL];
+counting << [counting:30uL];
+
+sample << [blood_input:180uL];
+sample << [sample:80uL];
+with env(thermal=25C, duration=5s) { hold(wells); }
+
+// The original 150 uL stock-water preparation is now a preloaded bead stock.
+// Mix 60 uL, then transfer 60 uL suspension; 90 uL remains in the stock tube.
+bead_stock << [bead_stock:60uL];
+washes << [bead_stock:60uL];
+washes << [pbs_input:160uL];
+washes << [washes:80uL];
+
+washes << [sample:160uL];
+washes << [washes:80uL];
+repeat binding_interval in schedule(start=1,end=4,step=1) {
+  with env(thermal=25C, duration=3s) { hold(wells); }
+  washes << [washes:80uL];
+}
+with env(field=magnetic_rack) {
+  hold(wells);
+  sep(sample=washes, program=magnetic_program(duration=5min),
+    component_fates={
+      WHOLE_BLOOD_SAMPLE:{bound:0%,flowthrough:100%},
+      PBS_1X:{bound:0%,flowthrough:100%},
+      BEAD_SUSPENSION:{bound:100%,flowthrough:0%}
+    });
+  intermediate << [washes.contents[1]:160uL];
+}
+
+let counterplate = plate(label="E2 counterplate - robot fills", format=PlateFormat.WELL_96, capacity=2200uL);
+let counter_wells = counterplate[F4:F6];
+counter_wells[0] << [balance_water:20uL];
+counter_wells[1] << [balance_water:60uL];
+counter_wells[2] << [balance_water:300uL];
+return intermediate;
+
