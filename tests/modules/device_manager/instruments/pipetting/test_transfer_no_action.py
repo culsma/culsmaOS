@@ -40,6 +40,7 @@ def test_whole_surface_transfer_is_not_an_empty_liquid_movement(tmp_path):
 
 
 class TestTransferNoAction:
+    @pytest.mark.integration
     @pytest.mark.parametrize('body,load',[
         ('target << [source:0uL];',f'{BUFFER}:200uL'),
         ('let n=20uL-20uL; target << [source:n];',f'{BUFFER}:200uL'),
@@ -59,6 +60,7 @@ class TestTransferNoAction:
             assert not app.host.gateway.port.session.backend.protocol.commands()
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('body',[
         'target << [source:0uL,source:50uL];',
         'target << [source:50uL,source:0uL];',
@@ -67,7 +69,10 @@ class TestTransferNoAction:
         'target << [source:50uL]; source << [source:20uL]; target << [source:0uL]; target << [source:50uL];',
     ])
     def test_mixed_sources_keep_real_movements(self,tmp_path,body):
-        plan,context,app=NoActionFixture().build(tmp_path,body)
+        # A quantified self-transfer must have its declared source volume even
+        # though it contributes no robot movement (language validation contract).
+        target_load = f'{BUFFER}:50uL' if body.startswith('target << [target:50uL') else ''
+        plan,context,app=NoActionFixture().build(tmp_path,body,target_load=target_load)
         try:
             physical=2 if body.count(';')>1 else 1
             logical=2 if physical==2 else 0
@@ -75,6 +80,7 @@ class TestTransferNoAction:
             NoActionFixture().assert_complete(app,plan,result,logical,physical)
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('amounts,logical_count,physical_count',[
         ('0uL,20uL,0uL,20uL',2,2),
         ('20uL,0uL,20uL,0uL',2,2),
@@ -93,6 +99,7 @@ class TestTransferNoAction:
             assert all(v.payload.get('device_action') is False for v in values if v.code=='OS_TRANSFER_NO_ACTION')
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('point',['logical_record','material_registration','checkpoint'])
     def test_no_action_restart_is_idempotent(self,tmp_path,monkeypatch,point):
         plan,context,app=NoActionFixture().build(tmp_path,'target << [source:0uL]; target << [source:50uL];')
@@ -120,6 +127,7 @@ class TestTransferNoAction:
             assert restarted.host.material.get(run_id)[2]==2
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('point',['trailing_logical','group_checkpoint','unknown_physical','missing_physical'])
     def test_mixed_group_recovery_never_replays_physical_members(self,tmp_path,monkeypatch,point):
         source=f'let stock=tube(capacity=2000uL,load=[{BUFFER}:200uL]); let assay=plate(format="96well",capacity=200uL); assay[A1:A4] << [series(stock,[0uL,20uL,20uL,0uL])];'
@@ -163,6 +171,7 @@ class TestTransferNoAction:
                 assert restarted.client.lifecycle.evidence.find_logical_completion(pending.members[-1].effect_id) is None
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('point',['middle_member','group_checkpoint'])
     def test_all_logical_group_restart(self,tmp_path,monkeypatch,point):
         source=f'let stock=tube(capacity=2000uL,load=[{BUFFER}:200uL]); let assay=plate(format="96well",capacity=200uL); assay[A1:A4] << [stock:0uL];'
@@ -187,6 +196,7 @@ class TestTransferNoAction:
             assert restarted.host.material.get(run_id)[2]==4
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('body',[
         'target << [source:0uL] with constraint(gentle);',
         'with env(thermal=37C) { target << [source:0uL]; }',
@@ -201,6 +211,7 @@ class TestTransferNoAction:
             assert app.host.material.repository.connection.execute('SELECT count(*) FROM os_logical_completions').fetchone()[0]==0
         finally:app.close()
 
+    @pytest.mark.integration
     def test_logical_and_physical_records_cannot_overlap(self,tmp_path):
         plan,context,app=NoActionFixture().build(tmp_path,'target << [source:0uL];')
         run_id,pending=NoActionFixture().pending(app,plan);ops=app.client.lifecycle.operations
@@ -226,6 +237,7 @@ class TestTransferNoAction:
             assert not ops.transfer.is_empty_movement({'mode':'full','moved_uL':0,'moved_mg':0,'moved_cells':0},canonical_only)
         finally:app.close()
 
+    @pytest.mark.integration
     def test_all_logical_multichannel_group_has_no_device_plan(self,tmp_path,monkeypatch):
         plan,context,app=MultichannelOSFixture().build(tmp_path,source=COLUMN_SOURCE.replace('stock:20uL','stock:0uL'))
         def forbidden(*a,**k):raise AssertionError('all-logical group reached device planner')
@@ -250,10 +262,10 @@ class TestTransferNoAction:
                 fields={n.target.id for n in node.body if isinstance(n,ast.AnnAssign)}
                 assert not fields & {'attempt_id','consumed_resources','outcome'}
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('entry',['language','os'])
     def test_cli_no_action(self,tmp_path,entry):
-        plan,context,app=NoActionFixture().build(tmp_path,'source << [source:50uL]; target << [source:0uL]; target << [source:50uL];')
-        app.close()
+        plan, context = NoActionFixture().prepare(tmp_path,'source << [source:50uL]; target << [source:0uL]; target << [source:50uL];')
         artifacts=tmp_path/'cli-output'
         command=[str(Path(sys.executable).parent/'culsma')] if entry=='language' else [sys.executable,'-m','culsma_os.cli']
         result=subprocess.run([*command,'run',str(tmp_path/'protocol.culs'),'--driver','os-opentrons-simulator' if entry=='language' else 'opentrons-simulator','--driver-config',str(context.config_path),'--artifacts-dir',str(artifacts)],capture_output=True,text=True,cwd=tmp_path)

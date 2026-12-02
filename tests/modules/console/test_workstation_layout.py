@@ -4,6 +4,7 @@ import pytest
 from tests.support.paths import ROOT
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(shutil.which('node') is None,reason='Optional Node presentation checks')
 def test_generic_track_and_slot_layouts_use_only_the_supplied_descriptor():
     script="""

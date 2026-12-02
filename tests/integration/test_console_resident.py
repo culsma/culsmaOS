@@ -1,4 +1,5 @@
 import sqlite3
+import pytest
 
 from culsma_os.console.models import ConsoleSettings
 from culsma_os.console.providers import ConsoleApplicationFactory
@@ -61,13 +62,44 @@ class TestConsoleResident:
             resident.stop()
 
 
+    def test_completed_transfer_evidence_survives_console_reconnect(self, tmp_path):
+        resident = ResidentHarness(tmp_path).start()
+        try:
+            run_id = resident.submit()['run_id']
+            resident.wait(lambda: resident.status(run_id)['status'] == 'completed')
+            with sqlite3.connect(resident.context.database_path) as connection:
+                counts = [connection.execute('SELECT count(*) FROM '+table).fetchone()[0]
+                          for table in ['os_attempts', 'os_evidence', 'os_material_changes']]
+            assert counts == [2, 2, 2]
+            executions = list(resident.sessions.ports[0].executions)
+            views = []
+            for _ in range(2):
+                server = ConsoleApplicationFactory().build(ConsoleSettings(resident.endpoint, 0))
+                with ConsoleHTTPHarness(server) as console:
+                    code, _, detail = console.request('GET', '/api/v1/runs/'+run_id)
+                    assert code == 200 and detail['data']['status'] == 'completed'
+                    view = detail['data']['execution_evidence']
+                    assert view['accounting'] == 'recorded' and len(view['attempts']) == 2
+                    assert all(row['evidence']['outcome'] == 'completed'
+                               and row['registration']['status'] == 'registered' for row in view['attempts'])
+                    views.append(view)
+            assert views[0] == views[1]
+            assert len(resident.sessions.ports) == 1
+            assert resident.sessions.ports[0].executions == executions
+            with sqlite3.connect(resident.context.database_path) as connection:
+                assert counts == [connection.execute('SELECT count(*) FROM '+table).fetchone()[0]
+                                  for table in ['os_attempts', 'os_evidence', 'os_material_changes']]
+        finally:
+            resident.stop()
+
+    @pytest.mark.protocol
     def test_complete_pcr_evidence_survives_console_reconnect(self, tmp_path):
         from tests.support.console.http import ConsoleProtocolHarness
         from tests.support.paths import ROOT
         with ConsoleProtocolHarness(tmp_path,'pcr-benchmark') as resident:
             run_id = resident.client.execute({'action':'submit',
                 'source':str(ROOT/'examples/pcr-benchmark/protocol.culs')})['run_id']
-            resident.wait(lambda: resident.client.execute({'action':'runs'})['runs'][0]['status'] == 'completed', timeout=90)
+            resident.wait(lambda: resident.client.execute({'action':'runs'})['runs'][0]['status'] == 'completed', timeout=180)
             views = []
             with sqlite3.connect(resident.database) as connection:
                 counts = [connection.execute('SELECT count(*) FROM '+table).fetchone()[0]

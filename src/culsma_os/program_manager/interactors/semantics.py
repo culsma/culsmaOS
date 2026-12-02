@@ -188,7 +188,12 @@ class HostedRuntimeInteractor:
                 data.update(
                     state=state, pending=effects.pending, finished=False, result=None
                 )
-                return self.codec.dumps(data)
+                checkpoint = self.codec.dumps(data)
+                # This exact pending state was just produced by semantic replay,
+                # including validation of every confirmed effect. Do not replay
+                # it again on its first read; changed or cold bytes still verify.
+                self.verification.remember(checkpoint)
+                return checkpoint
             if effects.cursor != len(data["confirmed"]):
                 raise HostContractError("HOST_REPLAY_JOURNAL_INCOMPLETE")
         data.update(state=result.state, pending=None, finished=True, result=result)
@@ -208,6 +213,8 @@ class HostedRuntimeInteractor:
 
         if self.preflight is not None and not any(d.severity == "error" for d in data["diagnostics"]):
             options = {"workflow": data["workflow_simulation"]} if "workflow_simulation" in data else {}
+            if 'counterbalance' in (data.get('workspace') or {}):
+                options['counterbalance'] = data['workspace']['counterbalance']
             report, diagnostics = self.preflight.inspect(data["plan"], data["initial_state"], data["scope_id"], **options)
             data["preflight"] = report
             data["diagnostics"].extend(diagnostics)

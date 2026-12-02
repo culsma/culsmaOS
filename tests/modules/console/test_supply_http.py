@@ -1,3 +1,4 @@
+import pytest
 from culsma_os.console.models import ConsoleSettings
 from culsma_os.console.providers import ConsoleApplicationFactory
 from tests.support.console.http import ConsoleHTTPHarness
@@ -8,6 +9,7 @@ class Resident:
     def execute(self,payload):self.calls.append(payload);return {'supported':False}
 
 
+@pytest.mark.integration
 def test_supply_http_uses_fixed_auth_entry_and_never_accepts_authoritative_identity(tmp_path):
     server=ConsoleApplicationFactory().build(ConsoleSettings(tmp_path/'absent.sock',0,tmp_path/'drafts.sqlite3',serve_frontend=False))
     resident=Resident();server.supplies.resident=resident
@@ -24,6 +26,7 @@ def test_supply_http_uses_fixed_auth_entry_and_never_accepts_authoritative_ident
         assert resident.calls[0]['supply_origin']=='local-console-process'
 
 
+@pytest.mark.integration
 def test_definite_resident_rejection_is_a_conflict_not_an_unknown_server_failure(tmp_path):
     from culsma_os.program_manager.models import ResidentAdmissionError
     server=ConsoleApplicationFactory().build(ConsoleSettings(tmp_path/'absent.sock',0,tmp_path/'drafts.sqlite3',serve_frontend=False))

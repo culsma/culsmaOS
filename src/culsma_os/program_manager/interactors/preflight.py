@@ -18,9 +18,11 @@ class ProgramPreflightInteractor:
         self.max_rounds = max_rounds
         self.motion, self.conditions = motion, conditions
 
-    def inspect(self, plan, state, scope_id, *, workflow=None):
+    def inspect(self, plan, state, scope_id, *, workflow=None, counterbalance=None):
         projection = deepcopy(state)
         data = {"plan": plan, "scope_id": scope_id, "confirmed": [], "schema": 3}
+        if counterbalance is not None:
+            data['workspace'] = {'counterbalance': counterbalance}
         if workflow is not None:
             data["workflow_simulation"] = workflow
         effects = PreflightEffectInteractor(data, projection, self)
@@ -76,6 +78,10 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
         super().__init__(data, state, None)
         self.preflight = preflight
         self.diagnostics = []
+        from culsma_os.device_manager.instruments.centrifuge.preparation.state import CounterbalanceLedger
+        resources = (data.get('workspace') or {}).get('counterbalance')
+        self.counterbalance_ledger = CounterbalanceLedger(resources) if resources else None
+        self.counterbalance_plan = None
         self.checked_effects = 0
         self.transfer_checks = []
         self.centrifuge_balance_estimates = []
@@ -90,8 +96,25 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
                     self.retained_conditions, self.motion_projection = self.preflight.conditions.before_effect(
                         pending, self.retained_conditions, self.motion_projection)
                 self.motion_projection = self.preflight.motion.validate_preflight(pending, allocations, self.motion_projection)
-            checks = self.preflight.validate_effect(pending, self.data["plan"], self.data["scope_id"],
-                self.motion_projection[1] if self.motion_projection is not None else None)
+            self.counterbalance_plan = None
+            positions = self.motion_projection[1] if self.motion_projection is not None else None
+            planner = self.preflight.planners.get(pending.prepared.runtime_step.op)
+            if self.counterbalance_ledger and hasattr(planner, 'assess_counterbalance_preparation'):
+                allocations = tuple(s for p in self.data['plan'].plans for s in PlanStepTree.leaves(p.steps) if s.op == 'AllocContainer')
+                self.counterbalance_plan = planner.assess_counterbalance_preparation(
+                    pending, self.preflight.space, self.preflight.snapshot, self.data['scope_id'],
+                    allocations, positions, self.counterbalance_ledger)
+            if self.counterbalance_plan is None:
+                checks = self.preflight.validate_effect(pending, self.data["plan"], self.data["scope_id"], positions)
+            else:
+                checks = list(self.counterbalance_plan.checks)
+                transfer = self.preflight.planners['Mutation']
+                for operation in self.counterbalance_plan.operations:
+                    if 'counterbalance_fill' in operation.description:
+                        transfer.preparation.validate_intent(operation.intent, self.preflight.snapshot)
+                        if transfer.transfer_assessor is not None:
+                            checks.extend(transfer.transfer_assessor.assess_transfer(
+                                operation.intent, operation.bindings, operation.expected_material))
             for check in checks:
                 if check.get('check') == 'centrifuge_balance':
                     self.centrifuge_balance_estimates.append(check)

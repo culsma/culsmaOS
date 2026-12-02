@@ -1,9 +1,47 @@
 /// Presentation of observed run state; batch duration is never estimated.
 class NativeRunProgress {
   final String title, message;
-  const NativeRunProgress(this.title, this.message);
+  final bool busy;
+  final double? fraction;
+  final int? completed, sourceLine;
+  final String? statement, scope, status;
+  const NativeRunProgress(
+    this.title,
+    this.message, {
+    this.busy = true,
+    this.fraction,
+    this.completed,
+    this.sourceLine,
+    this.statement,
+    this.scope,
+    this.status,
+  });
 
   static NativeRunProgress? fromRun(Map run) {
+    final observation = run['run_progress'];
+    if (observation is Map) {
+      final rawFraction = observation['fraction'];
+      final fraction =
+          rawFraction is num && rawFraction >= 0 && rawFraction <= 1
+          ? rawFraction.toDouble()
+          : null;
+      return NativeRunProgress(
+        '${observation['step_label'] ?? observation['title']}',
+        '${observation['message'] ?? ''}',
+        busy: observation['busy'] == true,
+        fraction: fraction,
+        completed: observation['completed_count'] as int?,
+        statement: observation['statement'] as String?,
+        sourceLine: observation['statement_line'] as int?,
+        scope: observation['scope'] as String?,
+        status:
+            observation['status_label'] as String? ??
+            (observation['busy'] == true
+                ? 'Running'
+                : '${observation['title']}'),
+      );
+    }
+
     final status = run['status'];
     if (!const {
       'ready',

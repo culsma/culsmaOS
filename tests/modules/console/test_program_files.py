@@ -5,6 +5,7 @@ import pytest
 from tests.support.paths import ROOT
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(shutil.which('node') is None, reason='Optional Node presentation checks')
 def test_file_selection_and_open_ignore_out_of_order_reads():
     script = """
@@ -38,6 +39,7 @@ assert.ok(requests.every(item=>['inspect','preview'].includes(item.body.action))
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(shutil.which('node') is None, reason='Optional Node presentation checks')
 def test_direct_launch_collapses_duplicate_gestures_and_stops_failed_checks():
     script = """

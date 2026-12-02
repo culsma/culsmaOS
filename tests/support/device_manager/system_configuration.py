@@ -30,7 +30,7 @@ GROUP_SOURCE = f'let stock=tube(capacity=2000uL,load=[{BUFFER}:200uL]); let assa
 
 
 class ConfigurationFixture:
-    def build(self, directory, source=SOURCE, pipette='p20_single_gen2', mount='right', policy='single', flows='explicit', relocated=False):
+    def prepare(self, directory, source=SOURCE, pipette='p20_single_gen2', mount='right', policy='single', flows='explicit', relocated=False):
         fixture = PlateFixture() if 'plate(' in source else TransferMatrixFixture()
         plan = fixture.compile(source, directory)
         def configure(raw):
@@ -43,6 +43,10 @@ class ConfigurationFixture:
                 if 'plate1' in raw['labware']:
                     raw['labware']['plate1']['slot'] = '9'
         context = fixture.context(directory, plan, pipette, policy, configure)
+        return plan, context
+
+    def build(self, directory, source=SOURCE, pipette='p20_single_gen2', mount='right', policy='single', flows='explicit', relocated=False):
+        plan, context = self.prepare(directory, source, pipette, mount, policy, flows, relocated)
         return plan, context, OSApplicationFactory().build(context)
 
     def watch_flow_rates(self, backend, monkeypatch):

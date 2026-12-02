@@ -37,7 +37,7 @@ def test_multiple_modules_choose_docked_capability(tmp_path,location,reverse):
     finally:app.close()
 
 
-@pytest.mark.parametrize('problem',['missing-magnetic-dock','occupied-slot','wrong-shaker-dock','thermal-off-module'])
+@pytest.mark.parametrize('problem',['missing-magnetic-dock','occupied-slot','wrong-shaker-dock'])
 def test_incompatible_or_undocked_route_rejects_before_actions(tmp_path,problem):
     def change(raw,plan):
         steps=[s for p in plan.plans for s in p.steps]
@@ -47,16 +47,33 @@ def test_incompatible_or_undocked_route_rejects_before_actions(tmp_path,problem)
         if problem=='missing-magnetic-dock':raw['labware_moves'].pop(sep)
         if problem=='occupied-slot':raw['labware_moves'][heat][0]['destination']='B2'
         if problem=='wrong-shaker-dock':raw['labware_moves'][shake][0]['destination']='module:heater'
-        if problem=='thermal-off-module':
-            raw['labware_moves'][heat][0]['destination']='D1'
-            transfer=[s for s in steps if s.op=='Mutation'][1]
-            raw['labware_moves'].pop(transfer.step_id)
     plan,_,app=FlexWorkstationFixture().build(tmp_path,change)
     try:
         result=app.execute(plan,init_state(plan));assert not result.ok
         assert result.user_result['os']['preflight']['status']=='rejected'
         assert not app.host.gateway.port.session.backend.protocol.commands()
     finally:app.close()
+
+
+def test_thermal_hold_automatically_docks_plate_from_deck(tmp_path):
+    def change(raw, plan):
+        steps = [s for p in plan.plans for s in p.steps]
+        heat = next(s.step_id for s in steps if s.op == 'env_hold')
+        raw['labware_moves'][heat][0]['destination'] = 'D1'
+        raw['labware_moves'].pop([s for s in steps if s.op == 'Mutation'][1].step_id)
+
+    fixture = FlexWorkstationFixture()
+    plan, _, app = fixture.build(tmp_path, change)
+    try:
+        result = app.execute(plan, init_state(plan))
+        fixture.assert_completed(app, plan, result)
+        session = app.host.gateway.port.session
+        assert session.thermal.receipts[0].payload['module_id'] == 'heater'
+        moves = [receipt.payload["request"] for receipt in session.motion.receipts]
+        assert any(move['destination'] == 'module:heater' for move in moves)
+        assert any(move['source'] == 'module:heater' and move['destination'] == 'D1' for move in moves)
+    finally:
+        app.close()
 
 
 @pytest.mark.parametrize('stage',['latch','shake-stop','handoff','temperature-stop','magnetic-wait','flowthrough','removal'])
@@ -123,7 +140,7 @@ def test_flex_workstation_resident_fifo(tmp_path):
     from culsma_os.lifecycle_manager.models import ResidentHostSettings
     from tests.support.integration.resident_host import ResidentHarness
     from tests.support.integration.resident_docking import ObservedMotionFactory, opentrons_motion_database
-    _,context,app=FlexWorkstationFixture().build(tmp_path);app.close()
+    _, context = FlexWorkstationFixture().prepare(tmp_path)
     probe=ObservedMotionFactory(gate_kind='PreparedOrbitalShake')
     class WorkstationHarness(ResidentHarness):
         def serve(self):
@@ -161,7 +178,7 @@ def test_flex_workstation_resident_fifo(tmp_path):
 @pytest.mark.parametrize('entry',['language','os'])
 def test_joint_workstation_cli(tmp_path,entry):
     import subprocess,sys
-    _,context,app=FlexWorkstationFixture().build(tmp_path);app.close()
+    _, context = FlexWorkstationFixture().prepare(tmp_path)
     artifacts=tmp_path/'cli-output'
     completed=subprocess.run([sys.executable,'-m','culsma.cli' if entry=='language' else 'culsma_os.cli','run',str(tmp_path/'protocol.culs'),
         '--driver','os-opentrons-simulator' if entry=='language' else 'opentrons-simulator','--driver-config',str(context.config_path),'--artifacts-dir',str(artifacts)],capture_output=True,text=True,timeout=45)

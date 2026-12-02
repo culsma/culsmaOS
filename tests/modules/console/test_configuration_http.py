@@ -19,6 +19,7 @@ def draft_console(tmp_path):
         yield harness,headers,fixture,resident
 
 
+@pytest.mark.integration
 def test_draft_http_flow_is_independent_of_resident(draft_console):
     console,headers,fixture,resident=draft_console
     status,_,body=console.request('GET','/api/v1/session',{'X-Culsma-Console':'1','Sec-Fetch-Site':'same-origin'})
@@ -42,6 +43,7 @@ def test_draft_http_flow_is_independent_of_resident(draft_console):
     assert resident.calls==[]
 
 
+@pytest.mark.integration
 def test_unauthorized_draft_http_never_opens_store(draft_console):
     console,headers,fixture,resident=draft_console
     headers.pop('Authorization')
@@ -51,6 +53,7 @@ def test_unauthorized_draft_http_never_opens_store(draft_console):
     assert not fixture.repository.path.parent.exists() and not resident.calls
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('extra',[{'path':'/private/secret'},{'caller':{'role':'admin'}},{'scopes':['configuration:drafts']}])
 def test_configuration_transport_rejects_unknown_fields(draft_console,extra):
     console,headers,fixture,resident=draft_console
@@ -58,6 +61,7 @@ def test_configuration_transport_rejects_unknown_fields(draft_console,extra):
     assert code==400 and not fixture.repository.path.exists() and not resident.calls
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('bootstrap_headers',[
     {}, {'X-Culsma-Console':'1'}, {'X-Culsma-Console':'1','Sec-Fetch-Site':'cross-site'},
     {'X-Culsma-Console':'1','Sec-Fetch-Site':'same-origin','Origin':'https://foreign.example'},
@@ -68,6 +72,7 @@ def test_session_bootstrap_rejects_foreign_or_simple_requests(draft_console,boot
     assert not resident.calls and not fixture.repository.path.exists()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('action',['activate','submit','pause','shutdown','reset_consumables'])
 def test_configuration_channel_cannot_control_station(draft_console,action):
     console,headers,fixture,resident=draft_console

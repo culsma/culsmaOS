@@ -17,6 +17,7 @@ from tests.support.transfer_engine.plate96 import PlateFixture
 
 
 class TestPlate96:
+    @pytest.mark.integration
     @pytest.mark.parametrize('name,source,expected,addresses',[
         ('tube-well-and-return',PlateFixture.source_text,{'Stock':150,'Assay_A1':30,'Assay_A2':0,'Assay_B1':0,'Assay_B2':20},['A1','B2','A2','A1']),
         ('rectangle',f'let stock=tube(label="Stock",capacity=2000uL,load=[{BUFFER}:200uL]); let assay=plate(label="Assay",format="96well",capacity=200uL); assay[A1:B2] << [stock:20uL];',{'Stock':120,'Assay_A1':20,'Assay_A2':20,'Assay_B1':20,'Assay_B2':20},['A1','A2','B1','B2']),
@@ -52,6 +53,8 @@ class TestPlate96:
         finally:
             app.close()
 
+    @pytest.mark.integration
+    @pytest.mark.protocol
     def test_all_96_wells(self,tmp_path,record_property):
         fixture=PlateFixture()
         source=f'let stock=tube(label="Stock",capacity=2000uL,load=[{BUFFER}:1000uL]); let assay=plate(label="Assay",format="96well",capacity=200uL); assay[A1:H12] << [stock:10uL];'
@@ -72,6 +75,7 @@ class TestPlate96:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('problem,code',[
         ('wrong-position','WORKSPACE_WELL_POSITION_MISMATCH'),
         ('wrong-geometry','WORKSPACE_PLATE_GEOMETRY_UNSUPPORTED'),
@@ -112,6 +116,7 @@ class TestPlate96:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('change',['position','geometry','capacity'])
     def test_stale_plate_layout(self,tmp_path,change,monkeypatch,record_property):
         fixture=PlateFixture();plan,context,app=fixture.run_case(tmp_path,PlateFixture.source_text)
@@ -135,6 +140,7 @@ class TestPlate96:
             record_property('coverage',json.dumps({'status':'expected_rejection','diagnostic':'stale_'+change}))
         finally:app.close()
 
+    @pytest.mark.integration
     def test_plate_restart_without_reexecution(self,tmp_path,record_property):
         fixture=PlateFixture();plan,context,app=fixture.run_case(tmp_path,PlateFixture.source_text)
         try:
@@ -156,6 +162,7 @@ class TestPlate96:
             record_property('coverage',json.dumps({'status':'completed','shape':'restart_after_first_step','new_receipts':3}))
         finally:restarted.close()
 
+    @pytest.mark.integration
     def test_plate_failure_blocks_next_step(self,tmp_path,monkeypatch,record_property):
         fixture=PlateFixture();plan,context,app=fixture.run_case(tmp_path,PlateFixture.source_text)
         def fail(*args,**kwargs):raise RuntimeError('injected plate dispense failure')
@@ -176,6 +183,7 @@ class TestPlate96:
             assert not restarted.host.gateway.port.session.backend.protocol.commands()
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('entry',['language','os'])
     def test_plate_cli(self,tmp_path,entry,record_property):
         fixture=PlateFixture();plan=fixture.compile(PlateFixture.source_text,tmp_path)
@@ -189,6 +197,7 @@ class TestPlate96:
         record_property('coverage',json.dumps({'status':'completed','shape':entry+'_cli'}))
 
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('format,load_name,corner,geometry',[
         ('6well','corning_6_wellplate_16.8ml_flat','B3',(2,3)),
         ('12well','corning_12_wellplate_6.9ml_flat','C4',(3,4)),
@@ -219,6 +228,7 @@ a << [stock:40uL]; b << [a[0]:20uL]; stock << [b[0]:20uL];'''
             assert {b.carrier_geometry for b in snapshot.bindings if b.carrier_id}=={geometry}
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('value', [None, {'kind':'IRQuantity','value':0,'unit':None},
         {'kind':'IRQuantity','value':True,'unit':None},
         {'kind':'IRQuantity','value':8.5,'unit':None},
@@ -239,6 +249,7 @@ a << [stock:40uL]; b << [a[0]:20uL]; stock << [b[0]:20uL];'''
             assert not app.host.gateway.port.session.backend.protocol.commands()
         finally:app.close()
 
+    @pytest.mark.integration
     def test_small_selection_does_not_hide_geometry_mismatch(self,tmp_path):
         fixture=PlateFixture()
         source=f'let stock=tube(capacity=2000uL,load=[{BUFFER}:200uL]); let p=plate(format="24well",capacity=100uL); p[A1] << [stock:20uL];'
@@ -286,6 +297,7 @@ a << [stock:40uL]; b << [a[0]:20uL]; stock << [b[0]:20uL];'''
             record_property('coverage',json.dumps({'status':'compatibility_pass','shape':'legacy_tube_layout'}))
         finally:conn.close()
 
+    @pytest.mark.integration
     def test_invalid_physical_well_rejected_at_setup(self,tmp_path,monkeypatch,record_property):
         fixture=PlateFixture()
         plan=fixture.compile(PlateFixture.source_text,tmp_path)

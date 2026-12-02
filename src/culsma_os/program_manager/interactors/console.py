@@ -25,6 +25,8 @@ class ConsoleCommandInteractor:
                     raise
                 data['execution_evidence'] = None
             data['user_guidance'] = RunGuidanceInteractor().describe(data)
+            from culsma_os.run_progress.presentation import RunProgressPresentation
+            data['run_progress'] = RunProgressPresentation().build_progress_view(data)
         else:
             if request.run_id is not None:
                 raise ConsoleReadError("CONSOLE_REQUEST_INVALID", "invalid_request")

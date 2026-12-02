@@ -35,6 +35,7 @@ def test_driver_overlay_rejects_paths_outside_driver_source(tmp_path, monkeypatc
         patch.prepare(tmp_path/'output', tmp_path, tmp_path, (name,))
 
 
+@pytest.mark.integration
 def test_full_committed_tree_includes_unchanged_files_and_freezes_revision(tmp_path):
     import subprocess
     def git(*args):

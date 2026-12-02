@@ -44,3 +44,6 @@ class EvidenceInspectionInteractor:
             operations.append(AttemptObservation(attempt, receipt, stops.get(attempt.attempt_id)))
         return RunJournalObservation(tuple(operations), self.repository.logical_for_run(run_id),
             tuple(mismatched), 'recorded' if self.repository.available() else 'unavailable')
+
+    def inspect_progress(self, run_id):
+        return self.repository.progress_for_run(run_id)

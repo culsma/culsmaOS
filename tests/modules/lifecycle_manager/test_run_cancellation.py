@@ -26,6 +26,7 @@ def interrupted(tmp_path):
     return factory, app, run_id
 
 
+@pytest.mark.integration
 def test_cancel_unknown_releases_both_os_reservations_without_inventing_result(tmp_path):
     _, app, run_id = interrupted(tmp_path)
     try:
@@ -62,6 +63,7 @@ def test_cancel_unknown_releases_both_os_reservations_without_inventing_result(t
         app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('reason', ['VENUS_NOT_IDLE', 'reply lost', 'DEVICE_CANCELLATION_UNSUPPORTED'])
 def test_unconfirmed_cancel_keeps_ownership_then_retries_original_attempt(tmp_path, reason):
     _, app, run_id = interrupted(tmp_path)
@@ -80,6 +82,7 @@ def test_unconfirmed_cancel_keeps_ownership_then_retries_original_attempt(tmp_pa
         app.close()
 
 
+@pytest.mark.integration
 def test_restart_keeps_original_stop_and_never_redispatches(tmp_path):
     factory, app, run_id = interrupted(tmp_path)
     finalizer = app.client.lifecycle.finalization
@@ -98,6 +101,7 @@ def test_restart_keeps_original_stop_and_never_redispatches(tmp_path):
         restarted.close()
 
 
+@pytest.mark.integration
 def test_venus_cancellation_releases_the_os_and_driver_reservation(tmp_path):
     from hashlib import sha256
     from types import SimpleNamespace

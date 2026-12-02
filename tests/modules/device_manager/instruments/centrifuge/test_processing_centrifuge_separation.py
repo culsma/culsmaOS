@@ -19,6 +19,7 @@ from tests.support.processing_engine.processing_centrifuge_separation import BAS
 
 
 class TestSeparation:
+    @pytest.mark.integration
     @pytest.mark.parametrize('retained', [100, 90])
     @pytest.mark.parametrize('constituent', [
         'content(kind=ContentKind.BIO_CELLULAR,type=ContentType.CELL_POPULATION,code="SOLUTE"):100cells',
@@ -47,6 +48,7 @@ class TestSeparation:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('keep',[None,'supernatant','pellet'])
     def test_language_partition_and_following_transfer(self,tmp_path,keep):
         source=SOURCE if keep is None else SOURCE.replace('drive=500g','drive=500g,keep_source='+keep)
@@ -72,6 +74,7 @@ class TestSeparation:
             assert not app.client.lifecycle.operations.resource.occupied()
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('profile',[None,{},dict(PROFILE,duration_seconds=0),dict(PROFILE,duration_seconds=float('nan')),
         dict(PROFILE,duration_seconds=True),dict(PROFILE,revision='')])
     def test_profile_rejection(self,tmp_path,profile):
@@ -85,6 +88,7 @@ class TestSeparation:
             assert not app.client.lifecycle.operations.resource.occupied()
         finally:app.close()
 
+    @pytest.mark.integration
     def test_unknown_blocks_partition_and_transfer(self,tmp_path):
         fixture=SeparationContractFixture(fail=True)
         plan,context,app=fixture.open(tmp_path)
@@ -105,6 +109,7 @@ class TestSeparation:
             assert not fresh.port.executions
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('point',['registration','checkpoint'])
     def test_recovery_uses_saved_evidence(self,tmp_path,monkeypatch,point):
         fixture=SeparationContractFixture()
@@ -127,6 +132,7 @@ class TestSeparation:
             assert restarted.host.result(identity).state.artifacts['material_state']==run(plan,StubDriver()).state.artifacts['material_state']
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('kind',['pellet','missing-capability','environment'])
     def test_typed_selection_rejection(self,tmp_path,kind):
         source=SOURCE

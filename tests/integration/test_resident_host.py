@@ -29,6 +29,32 @@ from tests.support.integration.resident_host import ROOT, GatePort, GateSessionF
 
 
 class TestResidentHost:
+    def test_fifo_keeps_each_program_inputs_in_one_device_session(self, tmp_path):
+        sessions = GateSessionFactory()
+        host = ResidentHarness(tmp_path, sessions).start()
+        second_source = tmp_path/'second.culs'
+        second_source.write_text(ProgramFixture.source.read_text().replace('alias:50uL', 'alias:25uL'))
+        try:
+            first = host.submit()['run_id']
+            assert sessions.entered.wait(5)
+            second = host.submit(source=str(second_source))['run_id']
+            assert host.status(second)['status'] == 'ready'
+            assert len(sessions.ports) == 1 and not sessions.ports[0].executions
+            sessions.release.set()
+            host.wait(lambda: host.status(second)['status'] == 'completed')
+            for run_id, volumes in [(first, [100, 100]), (second, [75, 125])]:
+                record = host.status(run_id)
+                assert record['status'] == 'completed'
+                containers = record['result']['os']['registered_material']['state']['containers']
+                assert sorted(item['volume_uL'] for item in containers.values()) == volumes
+            with sqlite3.connect(host.context.database_path) as connection:
+                owners = {attempt_id: json.loads(record)['run_id'] for attempt_id, record in
+                          connection.execute('SELECT attempt_id,record FROM os_attempts')}
+            assert [owners[a] for a in sessions.ports[0].executions] == [first, first, second, second]
+            assert len(sessions.ports) == 1 and sessions.ports[0].remaining == 92
+        finally:
+            host.stop()
+
     def test_admission_freezes_program_and_is_idempotent(self, tmp_path):
         sessions = GateSessionFactory()
         harness = ResidentHarness(tmp_path, sessions).start()
@@ -168,14 +194,17 @@ class TestResidentHost:
     def test_shutdown_pauses_at_boundary_and_retains_queued_work(self,tmp_path):
         sessions=GateSessionFactory()
         harness=ResidentHarness(tmp_path,sessions).start()
-        first=harness.submit()['run_id']
+        source = tmp_path/'saved-input.culs'
+        source.write_text(ProgramFixture.source.read_text())
+        first=harness.submit(source=str(source))['run_id']
         assert sessions.entered.wait(5)
-        second=harness.submit()['run_id']
+        second=harness.submit(source=str(source))['run_id']
         assert harness.client.execute({'action':'shutdown'})['accepted']
         with pytest.raises(ValueError,match='HOST_STOPPING'):
             harness.submit()
         harness.stop()
         assert len(sessions.ports[0].executions)==1
+        source.unlink()  # Recovery must use the saved program, not reread its source.
         restarted=ResidentHarness(tmp_path).start()
         try:
             assert restarted.status(first)['status']=='paused'

@@ -1,5 +1,6 @@
 """JSON checkpoint codec with an explicit core type allowlist; never imports input types."""
 
+from collections import Counter
 from dataclasses import fields, is_dataclass
 from hashlib import sha256
 import json
@@ -9,6 +10,7 @@ from culsma.common.diagnostics import Diagnostic
 from culsma.pipeline.plan_nodes import PlanProgram, PlanStep, ProtocolPlan
 from culsma.runtime.state import RuntimeState
 from culsma.runtime.event_log import RuntimeEvent
+from culsma.runtime.material import accounting as accounting_types
 from culsma.runtime.material.accounting import (
     MaterialAccounting,
     InputLot,
@@ -26,6 +28,10 @@ from ..models import (
     HostedRunResult,
     PendingEffectGroup, GroupEffectResolution, RecordedEffectGroup,
 )
+
+
+CHECKPOINT_SCALAR_TYPES = frozenset((type(None), str, int, float, bool))
+CHECKPOINT_TAG_KEYS = frozenset(('t', 'c', 'v'))
 
 
 class RuntimeCheckpointCodecInteractor:
@@ -57,7 +63,43 @@ class RuntimeCheckpointCodecInteractor:
         )
     }
 
+    # The published core uses lot allocations; newer cores also retain component axes.
+    named_tuple_types = {name: getattr(accounting_types, name) for name in ('BalanceKey',)
+                         if hasattr(accounting_types, name)}
+    types.update(named_tuple_types)
+
+    def encode_counter(self, value):
+        entries = [[self.encode(key), self.encode(amount)] for key, amount in value.items()]
+        entries.sort(key=lambda pair: json.dumps(pair[0], sort_keys=True, separators=(',', ':')))
+        return {'t': 'counter', 'v': entries}
+
+    def decode_counter(self, entries):
+        if not isinstance(entries, list):
+            raise HostContractError('HOST_CHECKPOINT_INVALID')
+        result = Counter()
+        for entry in entries:
+            if not isinstance(entry, list) or len(entry) != 2:
+                raise HostContractError('HOST_CHECKPOINT_INVALID')
+            key, amount = (self.decode(item) for item in entry)
+            try:
+                if key in result or type(amount) not in (int, float):
+                    raise HostContractError('HOST_CHECKPOINT_INVALID')
+                result[key] = amount
+            except TypeError as error:
+                raise HostContractError('HOST_CHECKPOINT_INVALID') from error
+        return result
+
     def encode(self, value):
+        kind = type(value)
+        if kind in CHECKPOINT_SCALAR_TYPES:
+            return value
+        if kind is dict:
+            return self.encode_mapping(value)
+        if kind in (list, tuple):
+            return {
+                't': 'tuple' if kind is tuple else 'list',
+                'v': [item if type(item) in CHECKPOINT_SCALAR_TYPES else self.encode(item) for item in value],
+            }
         cls = self.enum_types.get(type(value).__name__)
         if cls is type(value):
             return {"t": "enum", "c": cls.__name__, "v": value.name}
@@ -78,8 +120,13 @@ class RuntimeCheckpointCodecInteractor:
                             and getattr(value, f.name) is None)
                 },
             }
-        if isinstance(value, dict) and all(isinstance(k, str) for k in value):
-            return {"t": "map", "v": {k: self.encode(v) for k, v in value.items()}}
+        if type(value) is Counter:
+            return self.encode_counter(value)
+        if self.named_tuple_types.get(type(value).__name__) is type(value):
+            return {'t': 'object', 'c': type(value).__name__,
+                    'v': {name: self.encode(getattr(value, name)) for name in value._fields}}
+        if isinstance(value, dict):
+            return self.encode_mapping(value)
         if isinstance(value, (list, tuple)):
             return {
                 "t": "tuple" if isinstance(value, tuple) else "list",
@@ -89,10 +136,20 @@ class RuntimeCheckpointCodecInteractor:
             f"HOST_CHECKPOINT_TYPE_UNSUPPORTED: {type(value).__name__}"
         )
 
+    def encode_mapping(self, value):
+        encoded = {}
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise HostContractError(f'HOST_CHECKPOINT_TYPE_UNSUPPORTED: {type(value).__name__}')
+            encoded[key] = item if type(item) in CHECKPOINT_SCALAR_TYPES else self.encode(item)
+        return {'t': 'map', 'v': encoded}
+
     def decode(self, value):
-        if value is None or isinstance(value, (str, int, float, bool)):
+        if type(value) in CHECKPOINT_SCALAR_TYPES:
             return value
-        if not isinstance(value, dict) or set(value) - {"t", "c", "v"}:
+        if isinstance(value, (str, int, float, bool)):
+            return value
+        if not isinstance(value, dict) or not value.keys() <= CHECKPOINT_TAG_KEYS:
             raise HostContractError("HOST_CHECKPOINT_INVALID")
         if value.get("t") == "enum":
             cls = self.enum_types.get(value.get("c"))
@@ -107,10 +164,13 @@ class RuntimeCheckpointCodecInteractor:
             if cls is None or not isinstance(value.get("v"), dict):
                 raise HostContractError("HOST_CHECKPOINT_TYPE_UNSUPPORTED")
             return cls(**{k: self.decode(v) for k, v in value["v"].items()})
+        if value.get('t') == 'counter':
+            return self.decode_counter(value.get('v'))
         if value.get("t") == "map":
-            return {k: self.decode(v) for k, v in value["v"].items()}
+            return {k: v if type(v) in CHECKPOINT_SCALAR_TYPES else self.decode(v)
+                    for k, v in value["v"].items()}
         if value.get("t") in {"list", "tuple"}:
-            decoded = [self.decode(v) for v in value["v"]]
+            decoded = [v if type(v) in CHECKPOINT_SCALAR_TYPES else self.decode(v) for v in value["v"]]
             return tuple(decoded) if value["t"] == "tuple" else decoded
         raise HostContractError("HOST_CHECKPOINT_INVALID")
 

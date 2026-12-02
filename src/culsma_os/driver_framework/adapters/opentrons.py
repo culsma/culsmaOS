@@ -31,6 +31,11 @@ class OpentronsExecutionAdapter:
     def __init__(self, session):
         self.session = session
 
+    def observe_progress(self, callback):
+        from contextlib import nullcontext
+        observe = getattr(self.session, 'observe_progress', None)
+        return observe(callback) if callable(observe) else nullcontext()
+
     def prepare(self, intent, bindings):
         try:
             if isinstance(intent, CentrifugeSupernatantTransferIntent):

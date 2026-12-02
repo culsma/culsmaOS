@@ -60,7 +60,7 @@ def test_configure_cytomat_from_active_station(tmp_path, monkeypatch):
         assert json.loads(shared.context.config_path.read_text()) == original
         assert not shared.backend.calls
 
-def test_magnetic_rack_uses_declared_plate_site_in_local_simulation(tmp_path, monkeypatch):
+def test_magnetic_rack_does_not_infer_mount_from_sample_plate(tmp_path, monkeypatch):
     station = native_station(tmp_path, monkeypatch)
     from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
 
@@ -76,6 +76,6 @@ def test_magnetic_rack_uses_declared_plate_site_in_local_simulation(tmp_path, mo
     path.write_text(json.dumps(config))
     _, instruments = HamiltonOSDeviceFactory().build_instrument_settings().catalogue(path)
     magnet = next(row for row in instruments if row['module_id'] == 'magnet')
-    assert magnet['mount'] == {'kind': 'deck_site', 'carrier': 'CAR_HHS_3DWP_0001', 'site': '4'}
+    assert magnet['mount'] is None  # This local model declares no physical mounting site.
     assert magnet['fields'] == []
     assert magnet['details']['Aspiration height (mm)'] == str(height)

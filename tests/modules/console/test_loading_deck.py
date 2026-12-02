@@ -5,6 +5,7 @@ import pytest
 from tests.support.paths import ROOT
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(shutil.which('node') is None,reason='Optional presentation checks require Node.js')
 def test_frozen_deck_geometry_bounds_spans_sites_and_missing_metadata():
     script="""

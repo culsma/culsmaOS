@@ -18,6 +18,7 @@ class ConfigurationNavigationHarness:
         assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.integration
 def test_navigation_uses_plugin_metadata_without_vendor_names():
     ConfigurationNavigationHarness().run("""
 const controller = new ConsoleConfiguration({});
@@ -33,6 +34,7 @@ assert.deepEqual(profile,before);
 """)
 
 
+@pytest.mark.integration
 def test_current_configuration_requires_exact_origin():
     ConfigurationNavigationHarness().run("""
 const record={draft_id:'station',revision:2,fingerprint:'saved',driver:'external',configuration:{value:2}};
@@ -59,6 +61,7 @@ const count=calls.length;await controller.readCurrent();assert.equal(calls.lengt
 """)
 
 
+@pytest.mark.integration
 def test_configuration_navigation_preserves_typed_edits():
     ConfigurationNavigationHarness().run("""
 const app={configWorking:{policy:{rate:10},layout:{well:'A3'}},
@@ -87,6 +90,7 @@ assert.equal(app.configWorking.layout.well,'A4');assert.equal(controller.jsonEdi
 """)
 
 
+@pytest.mark.integration
 def test_configuration_change_summary_preserves_values():
     ConfigurationNavigationHarness().run("""
 const controller=new ConsoleConfiguration({});
@@ -101,6 +105,7 @@ assert.deepEqual(controller.changes(before,before),[]);
 """)
 
 
+@pytest.mark.integration
 def test_system_information_uses_active_record_not_proposal():
     ConfigurationNavigationHarness().run("""
 const record={draft_id:'station',revision:2,fingerprint:'saved',driver:'device-plugin',
@@ -128,6 +133,7 @@ assert.equal(view.model().record,null);
 """)
 
 
+@pytest.mark.integration
 def test_mode_selector_saves_a_revision_without_activating_hardware():
     ConfigurationNavigationHarness().run("""
 class Element {

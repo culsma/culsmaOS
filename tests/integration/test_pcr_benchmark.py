@@ -11,6 +11,9 @@ from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
 from tests.support.integration.pcr_benchmark import EXAMPLE, PCRFixture
 
 
+pytestmark = pytest.mark.protocol
+
+
 class TestPCRBenchmark:
     def test_source_provenance(self):
         original = (EXAMPLE/'protocol.original.culs').read_text()

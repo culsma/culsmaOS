@@ -54,7 +54,8 @@ class RunSetupInteractor:
                         'preferences': deepcopy(preferences or {}), **result}
             workspace = {'schema': 'culsma_run_workspace_v1', 'id': 'setup-' + run_id,
                          'plan_fingerprint': data['plan_fingerprint'], 'bindings': result['bindings'],
-                         'routes': self.routes_for_setup(data)}
+                         'routes': self.routes_for_setup(data),
+                         **({'counterbalance': result['counterbalance']} if 'counterbalance' in result else {})}
             if workspace['routes']:
                 document['routes'] = deepcopy(workspace['routes'])
             options = {"workflow_simulation": data["workflow_simulation"]} if "workflow_simulation" in data else {}
@@ -91,7 +92,8 @@ class RunSetupInteractor:
             identity['workflow'] = data['workflow_fingerprint']
         if (value['fingerprint'] != fingerprint or value['identity'] != identity
                 or data.get('workspace', {}).get('bindings') != value['bindings']
-                or data.get('workspace', {}).get('routes', {}) != value.get('routes', {})):
+                or data.get('workspace', {}).get('routes', {}) != value.get('routes', {})
+                or data.get('workspace', {}).get('counterbalance') != value.get('counterbalance')):
             raise ValueError('SETUP_PLAN_STALE')
         payload = {k: v for k, v in value.items() if k not in {'revision', 'fingerprint', 'phase', 'confirmation'}}
         if self.codec.fingerprint(payload) != fingerprint:

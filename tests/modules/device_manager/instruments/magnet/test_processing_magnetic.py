@@ -16,6 +16,7 @@ from tests.support.processing_engine.processing_magnetic import DECLARATIONS, MA
 
 
 class TestMagneticProcessing:
+    @pytest.mark.integration
     @pytest.mark.parametrize('selection',['40uL','all','20uL-repeat','zero'])
     def test_separate_and_transfer(self,tmp_path,selection):
         source=SOURCE
@@ -46,6 +47,7 @@ class TestMagneticProcessing:
             assert not conditions.is_release_attempt(replace(releases[0], effect_id='unrelated-effect'))
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('kind',['bound','other-program','no-duration','extra-duration','no-field','no-hold-target','collateral','no-module','whole-source','source-partition'])
     def test_rejects_unsupported_scope(self,tmp_path,kind):
         source=SOURCE;configure=None
@@ -69,6 +71,7 @@ class TestMagneticProcessing:
             assert app.client.get_run(result.user_result['os']['run_id']).status in {'failed','needs_reconciliation'}
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('phase,method',[('engage','engage'),('wait','delay')])
     def test_unknown_retains_reservation(self,tmp_path,monkeypatch,phase,method):
         plan,context,app=MagneticFixture().build(tmp_path)
@@ -87,6 +90,7 @@ class TestMagneticProcessing:
             assert app.host.material.get(identity)[2]==1
         finally:app.close()
 
+    @pytest.mark.integration
     def test_release_failure_retains_reservation(self,tmp_path,monkeypatch):
         plan,context,app=MagneticFixture().build(tmp_path)
         def fail(*a,**k):raise RuntimeError('uncertain release')
@@ -100,6 +104,7 @@ class TestMagneticProcessing:
             assert app.client.lifecycle.reservations.safety.release_proof(identity) is None
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('point',['registration','checkpoint','missing-feedback'])
     def test_recovery_does_not_reengage(self,tmp_path,monkeypatch,point):
         plan,context,app=MagneticFixture().build(tmp_path)
@@ -120,6 +125,7 @@ class TestMagneticProcessing:
             assert restarted.client.lifecycle.reservations.get(identity).status=='active'
         finally:restarted.close()
 
+    @pytest.mark.integration
     def test_completed_release_is_not_replayed(self,tmp_path,monkeypatch):
         plan,context,app=MagneticFixture().build(tmp_path)
         lifecycle=app.client.lifecycle
@@ -141,9 +147,10 @@ class TestMagneticProcessing:
             assert not restarted.client.lifecycle.operations.resource.occupied()
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('entry',['os','language'])
     def test_cli_magnetic(self,tmp_path,entry):
-        plan,context,app=MagneticFixture().build(tmp_path);app.close()
+        plan, context = MagneticFixture().prepare(tmp_path)
         artifacts=tmp_path/'cli-artifacts'
         result=subprocess.run([sys.executable,'-m','culsma_os.cli' if entry=='os' else 'culsma.cli','run',str(tmp_path/'protocol.culs'),
             '--driver','os-opentrons-simulator' if entry=='language' else 'opentrons-simulator','--driver-config',str(context.config_path),'--artifacts-dir',str(artifacts)],capture_output=True,text=True)
@@ -164,6 +171,7 @@ class TestMagneticProcessing:
         assert not (root/'processing_engine/repository.py').exists()
 
 
+    @pytest.mark.integration
     def test_field_is_retained_across_steps(self,tmp_path):
         plan,context,app=MagneticFixture().build(tmp_path)
         identity,pending=MagneticFixture().waiting_separation(app,plan)
@@ -184,6 +192,7 @@ class TestMagneticProcessing:
             assert not app.client.lifecycle.conditions.outstanding(identity)
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('point',['before-execute','after-physical-release'])
     def test_missing_release_feedback_is_never_replayed(self,tmp_path,monkeypatch,point):
         plan,context,app=MagneticFixture().build(tmp_path)
@@ -210,22 +219,15 @@ class TestMagneticProcessing:
         finally:restarted.close()
 
 
-    def test_unknown_part_is_not_a_zero_action(self,tmp_path):
+    def test_unknown_part_is_not_a_zero_action(self, tmp_path):
         from copy import deepcopy
+        from tests.support.program_manager.pending import pending_before_operation
         from culsma_os.transfer_engine.interactors import MagneticTransferInteractor
-        plan,context,app=MagneticFixture().build(tmp_path)
-        identity,pending=MagneticFixture().waiting_separation(app,plan)
-        try:
-            app.client.lifecycle.operations.dispatch_ready(identity)
-            app.client.lifecycle.runs.advance_ready(identity)
-            pending=app.client.execution.pending(identity)
-            material=deepcopy(pending.before_material_state)
-            source=next(iter(material['contents_states']))
-            part=material['contents_states'][source]['parts']['1']
-            part['component_quantities']['BUFFER']['status']='unknown'
-            part['component_quantities']['BUFFER']['value']=None
-            with pytest.raises(ValueError,match='TRANSFER_MAGNETIC_LIQUID_REQUIRED'):
-                MagneticTransferInteractor().resolve_execution(replace(pending,before_material_state=material))
-            assert not app.host.gateway.port.session.backend.module_action_results
-        finally:app.close()
-
+        pending = pending_before_operation(tmp_path, SOURCE, 'Mutation', occurrence=2)
+        material = deepcopy(pending.before_material_state)
+        source = next(iter(material['contents_states']))
+        part = material['contents_states'][source]['parts']['1']
+        part['component_quantities']['BUFFER']['status'] = 'unknown'
+        part['component_quantities']['BUFFER']['value'] = None
+        with pytest.raises(ValueError, match='TRANSFER_MAGNETIC_LIQUID_REQUIRED'):
+            MagneticTransferInteractor().resolve_execution(replace(pending, before_material_state=material))

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'console/steps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -9,21 +10,6 @@ import 'package:culsma_console/features/console/interactor/console_interactor.da
 import 'package:culsma_console/features/console/interactor/renderer_interactor.dart';
 import 'package:culsma_console/features/console/repository/pending_request_repository.dart';
 import 'package:culsma_console/features/console/repository/mutation_repository.dart';
-
-Future<void> until(
-  WidgetTester tester,
-  NativeConsoleInteractor console,
-  bool Function() ready, {
-  bool observe = true,
-}) async {
-  for (var i = 0; i < 200; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
-    if (observe && !console.busy) await console.refresh();
-    if (ready()) return;
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-  }
-  fail('Native console did not reach the expected state');
-}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -86,6 +72,7 @@ void main() {
         await tester.tap(file);
         await tester.pump(const Duration(milliseconds: 70));
         await tester.tap(file);
+        await confirmSimulation(tester, c);
         await until(
           tester,
           c,
@@ -96,7 +83,7 @@ void main() {
                 'waiting',
               }.contains(c.runs[c.active?.entityId]?['status']),
         );
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.text('Pause run'));
         await until(
           tester,
@@ -127,6 +114,7 @@ void main() {
         await tester.tap(file);
         await tester.pump(const Duration(milliseconds: 70));
         await tester.tap(file);
+        await confirmSimulation(tester, c);
         await until(
           tester,
           c,
@@ -137,7 +125,7 @@ void main() {
                 'waiting',
               }.contains(c.runs[c.active?.entityId]?['status']),
         );
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.text('Cancel run'));
         await until(
           tester,

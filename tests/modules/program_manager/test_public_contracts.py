@@ -58,6 +58,7 @@ class TestPublicContracts:
             tasks.mark_published(events[0].event_id)
             assert len(tasks.pending_events()) == 1
 
+    @pytest.mark.integration
     def test_client_stop_requires_restart_without_releasing_active_run(self, tmp_path):
         app = FakeSessionFactory().open(tmp_path)
         try:

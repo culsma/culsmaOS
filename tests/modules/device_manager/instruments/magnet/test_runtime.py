@@ -8,6 +8,7 @@ from culsma_os.device_manager.instruments.magnet.models import MagneticSeparatio
 from tests.support.processing_engine.processing_magnetic import MagneticFixture
 
 
+@pytest.mark.integration
 def test_program_routes_magnetic_preparation_to_device_manager(tmp_path):
     fixture = MagneticFixture()
     plan, context, app = fixture.build(tmp_path)
@@ -25,6 +26,7 @@ def test_program_routes_magnetic_preparation_to_device_manager(tmp_path):
         app.close()
 
 
+@pytest.mark.integration
 def test_device_entry_rejects_partial_plate_and_missing_module(tmp_path):
     fixture = MagneticFixture()
     plan, context, app = fixture.build(tmp_path)

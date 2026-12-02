@@ -614,6 +614,8 @@ class BatchRunExecutionInteractor:
             resources.update(f'{snapshot.mode}:{snapshot.device_id}:module:{name}' for name in capability)
         descriptions = []
         for op in operations:
+            resources.update(f'{snapshot.mode}:{snapshot.device_id}:{binding.labware}:{binding.well}'
+                             for binding in op.bindings)
             move = hasattr(op.intent, 'destination')
             description = {'operation_kind': 'labware_move' if move else getattr(op.intent, 'capability', 'transfer'), **op.description}
             if move:
@@ -630,14 +632,19 @@ class BatchRunExecutionInteractor:
         if not operations:
             return units, None
         intent = ExecutionBatchIntent(step_id, operations)
-        plan = ops.gateway.prepare_batch(f'{run_id}:{step_id}', intent, context, layout.bindings)
+        effect_id = f'{run_id}:{step_id}'
+        if any('counterbalance_fill' in op.description for op in operations):
+            from .rounds.acknowledged_batches import AcknowledgedBatchStages
+            plan = AcknowledgedBatchStages.prepare_stages_for_dispatch(ops.gateway, effect_id, intent, context, descriptions)
+        else:
+            plan = ops.gateway.prepare_batch(effect_id, intent, context, layout.bindings)
         return units, replace(plan, description={**plan.description, 'execution_batch': manifest,
             'member_effect_ids': [m.effect_id for m in members]})
 
     def execute_owned(self, run_id):
         attempt = self.root_attempt(run_id)
         if attempt is not None:
-            return self.reconcile_attempt(attempt)
+            return self.reconcile_attempt(attempt, allow_dispatch=True)
         permit = None
         try:
             units, plan = self.prepare(run_id)
@@ -651,8 +658,12 @@ class BatchRunExecutionInteractor:
             self.resource.validate_permit(permit)
             attempt = self.evidence.record_intent(plan, attempt_id)
             self.resource.authorize_dispatch(permit)
-            receipt = self.operations.gateway.execute(plan, permit, attempt_id)
-            self.evidence.ingest(self.evidence.normalize(attempt, receipt))
+            if 'dispatch_stages' in plan.description:
+                from .rounds.acknowledged_batches import AcknowledgedBatchStages
+                AcknowledgedBatchStages.execute_stages_in_receipt_order(self, attempt, permit)
+            else:
+                receipt = self.operations.gateway.execute(plan, permit, attempt_id)
+                self.evidence.ingest(self.evidence.normalize(attempt, receipt))
             return self.reconcile_attempt(attempt)
         except Exception as error:
             if self.root_attempt(run_id) is not None:
@@ -677,8 +688,19 @@ class BatchRunExecutionInteractor:
                 record = self.reconcile_attempt(attempt)
         return RecoveryDecision(run_id, 'wait' if record.status == 'needs_reconciliation' else 'continue', record.status)
 
-    def reconcile_attempt(self, attempt):
+    def reconcile_attempt(self, attempt, *, allow_dispatch=False):
         fact = self.evidence.find_evidence(attempt.effect_id)
+        if fact is None and 'dispatch_stages' in attempt.context['description']:
+            from .rounds.acknowledged_batches import AcknowledgedBatchStages
+            from culsma_os.resource_manager.models import ExecutionPermit
+            owner = self.resource.reservations.owned(attempt.run_id) if self.resource.reservations else None
+            permit = ExecutionPermit(attempt.effect_id, attempt.attempt_id, tuple(attempt.context['resource_ids']), owner)
+            try:
+                fact = AcknowledgedBatchStages.execute_stages_in_receipt_order(self, attempt, permit, allow_dispatch=allow_dispatch)
+                if fact is None:
+                    return self.tasks.get(attempt.run_id)
+            except (ValueError, RuntimeError) as error:
+                return self.state.mark_reconciliation_required(attempt.run_id, str(error))
         if fact is None or fact.outcome == 'unknown':
             return self.state.mark_reconciliation_required(attempt.run_id, 'BATCH_EVIDENCE_INCOMPLETE')
         if fact.outcome == 'rejected':
@@ -694,6 +716,9 @@ class BatchRunExecutionInteractor:
                 raise ValueError('BATCH_REPLAY_MISMATCH')
             self.execution.verify_batch_snapshot(attempt.run_id, manifest, units)
             for descriptor in manifest['members']:
+                # Each auxiliary transfer already has its own durable device receipt.
+                if 'counterbalance_fill' in descriptor['description']:
+                    continue
                 child, evidence = self.evidence.project_batch_member(attempt, descriptor)
                 if descriptor['description']['operation_kind'] == 'labware_move':
                     self.operations.motions.motion.register(child, evidence)

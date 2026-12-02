@@ -14,6 +14,7 @@ def binding_console(tmp_path):
     with ConsoleHTTPHarness(server) as console:yield console,headers,fixture
 
 
+@pytest.mark.integration
 def test_binding_http_delegates_one_protected_use_case(binding_console):
     console,headers,fixture=binding_console
     code,_,body=console.request('POST','/api/v1/configuration/program-bindings',headers,vars(fixture.request))
@@ -23,6 +24,7 @@ def test_binding_http_delegates_one_protected_use_case(binding_console):
     assert console.request('POST','/api/v1/configuration/program-bindings',headers,vars(fixture.request))[0]==401
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('extra',[{'caller':'admin'},{'configuration':{}},{'source':'/secret'},{'revision':'1'}])
 def test_binding_transport_rejects_untrusted_fields(binding_console,extra):
     console,headers,fixture=binding_console

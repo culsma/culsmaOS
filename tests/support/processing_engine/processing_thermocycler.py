@@ -27,10 +27,14 @@ CYCLE_SOURCE = DECLARATIONS + ' w << [stock:50uL]; ' + HOLDS + ' stock << [w[0]:
 
 
 class ThermocyclerFixture(ThermalFixture):
-    def build(self, directory, source=SCALAR_SOURCE, configure=None):
+    def prepare(self, directory, source=SCALAR_SOURCE, configure=None):
         def configuration(raw):
             raw['modules'] = {'cycler': {'model': 'thermocyclerModuleV2', 'slot': '7'}}
             raw['labware']['assay'] = {'load_name': 'nest_96_wellplate_100ul_pcr_full_skirt', 'module': 'cycler'}
             if configure:
                 configure(raw)
-        return super().build(directory, source, configuration)
+        return super().prepare(directory, source, configuration)
+
+    def build(self, directory, source=SCALAR_SOURCE, configure=None):
+        plan, context = self.prepare(directory, source, configure)
+        return plan, context, OSApplicationFactory().build(context)

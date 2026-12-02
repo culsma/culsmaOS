@@ -25,6 +25,8 @@ class MacPreviewProduct:
         self.addon = self.user_home / 'Library/Application Support/culsmaOS/addons/hamilton'
         bundled = self.resources / 'hamilton/packages'
         self.driver_packages = bundled if bundled.is_dir() else self.addon/'packages'
+        self.hamilton_configuration = (self.resources / 'hamilton'
+            if (self.resources / 'hamilton/defaults').is_dir() else self.addon)
         self.state = self.base_state if self.profile=='opentrons-simulator' else self.base_state/'stations/hamilton-local'
         simulator_workspace = 'Culsma Preview' if (self.user_home / 'Culsma Preview').exists() else 'CulsmaOS'
         self.workspace = self.user_home / (simulator_workspace if self.profile=='opentrons-simulator' else 'Culsma Hamilton')
@@ -72,7 +74,7 @@ class MacPreviewProduct:
         for directory in (self.state, self.programs / 'Transfer', self.workspace / 'results'):
             self.private_directory(directory)
         # This preview owns a separate workspace; upgrades never replace user protocols/configuration.
-        defaults = self.resources/'defaults' if self.profile=='opentrons-simulator' else self.addon/'defaults'
+        defaults = self.resources/'defaults' if self.profile=='opentrons-simulator' else self.hamilton_configuration/'defaults'
         self.seed_file(self.state / 'deck.json', defaults / 'deck.json')
         self.seed_file(self.programs / 'Transfer/transfer.culs', defaults / 'transfer.culs')
 
@@ -108,8 +110,8 @@ class MacPreviewProduct:
             os.environ.pop('CULSMA_HAMILTON_LABWARE_ROOT', None)
             os.environ['CULSMA_HAMILTON_HEAD96_LAYOUT_DIR'] = str(self.addon / 'layouts')
             os.environ.pop('CULSMA_HAMILTON_PRIVATE_LABWARE', None)
-            os.environ.update(CULSMA_HAMILTON_LOCAL_LOADOUT=str(self.addon/'defaults/loadout.json'),
-                CULSMA_HAMILTON_LOCAL_MAGNETIC_LOADOUT=str(self.addon/'profiles/magnetic/loadout.json'),
+            os.environ.update(CULSMA_HAMILTON_LOCAL_LOADOUT=str(self.hamilton_configuration/'defaults/loadout.json'),
+                CULSMA_HAMILTON_LOCAL_MAGNETIC_LOADOUT=str(self.hamilton_configuration/'profiles/magnetic/loadout.json'),
                 CULSMA_HAMILTON_LOCAL_WORKSPACE=str(self.state/'local-model'))
             sys.path.insert(0,str(self.driver_packages))
         os.environ.update(CULSMA_OS_STATION_SELECTION_FILE=str(self.base_state/'station.json'),
@@ -125,7 +127,7 @@ class MacPreviewProduct:
             {'id':'opentrons-simulator','label':'Opentrons official simulator','driver':'opentrons-simulator',
              'required_paths':[str(self.resources/'defaults/deck.json'),str(self.resources/'packages/simulator')]},
             {'id':'hamilton-local','label':'Hamilton local simulation','driver':'hamilton-local',
-             'required_paths':[str(self.driver_packages), *(str(self.addon/name) for name in ('defaults/deck.json','defaults/loadout.json','defaults/transfer.culs'))]},
+             'required_paths':[str(self.driver_packages), *(str(self.hamilton_configuration/name) for name in ('defaults/deck.json','defaults/loadout.json','defaults/transfer.culs'))]},
         ]
 
     def select_profile(self, profile):

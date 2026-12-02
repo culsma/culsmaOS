@@ -62,6 +62,9 @@ class BatchProjectionEffectInteractor(PreflightEffectInteractor):
         layout = preflight.space.preview(self.data['scope_id'], pending.physical_material_state(), self.allocations)
         for ordinal, move in enumerate(moves):
             self.operations.append(BatchOperation(f'{pending.effect_id}/motion/{ordinal}', move, layout.bindings))
+        if self.counterbalance_plan is not None:
+            self.operations.extend(self.counterbalance_plan.operations)
+            return
         planner = preflight.planners[pending.prepared.runtime_step.op]
         intent = planner.preflight(pending, preflight.space, preflight.snapshot,
             self.data['scope_id'], self.allocations, physical_positions=positions)

@@ -5,6 +5,7 @@ from ..models import AttemptRecord, ExecutionEvidence, LogicalCompletion
 
 
 class EvidenceInspectionRepository(Protocol):
+    def progress_for_run(self, run_id) -> dict | None: ...
     def stops(self) -> dict: ...
     def attempts(self, device_id) -> tuple[AttemptRecord, ...]: ...
     def evidence(self) -> tuple[ExecutionEvidence, ...]: ...
@@ -19,6 +20,10 @@ class SqliteEvidenceInspectionRepository:
 
     def available(self):
         return {'os_attempts', 'os_evidence'} <= self.snapshot.tables
+
+    def progress_for_run(self, run_id):
+        from culsma_os.run_progress.repository import RunProgressRepository
+        return RunProgressRepository.load_latest_observation(self.snapshot, run_id)
 
     def stops(self):
         return {row[0]: json.loads(row[1]) for row in self.snapshot.rows(

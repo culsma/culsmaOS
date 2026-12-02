@@ -4,18 +4,12 @@ import pytest
 
 from culsma.runtime.state import init_state
 from culsma_os.device_manager.instruments.processing_rounds import LoadRoundPreparationInteractor
-from tests.modules.device_manager.instruments.centrifuge.test_rounds import FourPlates
+from tests.support.processing_engine.plate_rounds import ShakerFixture
 from tests.support.common import FakeDevicePort, TestAddress
 from tests.support.processing_engine.processing_centrifuge_separation import SeparationContractFixture
 
 
-class ShakerFixture(FourPlates):
-    def build(self, context):
-        port, device, slots, limits, mapper = super().build(context)
-        capability = {'labware': list('ABCD'), 'plates_per_round': 1}
-        return port, replace(device, processing_capabilities={self.operation: {'hhs': capability}}), slots, limits, mapper
-
-
+@pytest.mark.integration
 @pytest.mark.parametrize(('operation', 'statement'), [
     ('orbital_shake', 'agit(sample=samples,mode=shake,motion=orbital,rate=500rpm,duration=10s);'),
     ('thermal_hold', 'with env(thermal=37C,duration=10s){hold(sample=samples);}')])
@@ -81,6 +75,7 @@ class HolderFixture(TubeFixture):
         return port, replace(device, processing_capabilities={'thermal_hold': {'cabinet': cap}}), slots, limits, mapper
 
 
+@pytest.mark.integration
 def test_tube_incubator_runs_each_complete_holder(tmp_path):
     source = '\n'.join([*(f'let {n}=tube(capacity=2mL,load=[content(kind=chemical,type=solvent,code="WATER"):100uL]);'
                           for n in 'abc'), 'let samples=group([a,c,b]);',
@@ -96,6 +91,7 @@ def test_tube_incubator_runs_each_complete_holder(tmp_path):
         app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('fail_on', [0, 2])
 def test_stepwise_vortex_stops_at_first_unconfirmed_tube(tmp_path, fail_on):
     fixture = TubeFixture()
@@ -127,6 +123,7 @@ def test_holders_cannot_be_split_or_overlap():
             units(intent, bindings, {'exposure_groups': {'rack': groups}})
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(('operation', 'lost'), [('heat', False), ('shake', False), ('shake', True)])
 def test_flex_two_plates_exchange_one_dock_without_user_moves(tmp_path, monkeypatch, operation, lost):
     from tests.support.workspace_manager.labware_motion import MotionFixture
@@ -208,7 +205,7 @@ def test_round_completion_requires_the_matching_child_receipts():
 
 def test_round_stop_needs_durable_evidence_for_motion_and_processing():
     from culsma_os.recovery_manager.cancellation import RunCancellationInteractor
-    parent = SimpleNamespace(effect_id='hold', attempt_id='parent', mode='simulation')
+    parent = SimpleNamespace(effect_id='hold', attempt_id='parent', mode='simulation', context={'description': {}})
     move = SimpleNamespace(effect_id='hold/round/1/load', attempt_id='move')
     process = SimpleNamespace(effect_id='hold/round/1', attempt_id='process')
     receipts = {move.effect_id: SimpleNamespace(evidence_id='returned', outcome='completed')}
@@ -237,6 +234,7 @@ class MultiRackFixture(TubeFixture):
             (a.labware, a.well):2000 for a in slots.values()}, mapper
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('operation', ['vortex', 'thermal_hold'])
 def test_program_rounds_can_span_two_tube_racks(tmp_path, operation):
     fixture = MultiRackFixture()

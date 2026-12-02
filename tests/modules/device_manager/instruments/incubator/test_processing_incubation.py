@@ -16,6 +16,7 @@ from tests.support.processing_engine.processing_incubation import INCUBATE, SOUR
 
 
 class TestIncubationProcessing:
+    @pytest.mark.integration
     def test_incubate_shake_transfer(self, tmp_path):
         plan, context, app = AgitationFixture().build(tmp_path, SOURCE)
         try:
@@ -38,6 +39,7 @@ class TestIncubationProcessing:
             assert not app.client.lifecycle.operations.resource.occupied()
         finally: app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('temperature', [36, 96, 37.5])
     def test_unsupported_temperature_before_actions(self, tmp_path, temperature):
         plan, context, app = AgitationFixture().build(tmp_path, DECLARATIONS + INCUBATE.replace('37C',f'{temperature}C'))
@@ -47,6 +49,7 @@ class TestIncubationProcessing:
             assert not app.host.gateway.port.session.backend.protocol.commands()
         finally: app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('phase,method', [('set_temperature','set_and_wait_for_temperature'),('hold','delay'),('deactivate_heater','deactivate_heater')])
     def test_unknown_incubation_blocks_transfer(self, tmp_path, monkeypatch, phase, method):
         plan, context, app = AgitationFixture().build(tmp_path, HOLD_SOURCE)
@@ -71,6 +74,7 @@ class TestIncubationProcessing:
             assert not restarted.host.gateway.port.session.backend.protocol.commands()
         finally: restarted.close()
 
+    @pytest.mark.integration
     def test_saved_incubation_receipt_recovers_without_reheating(self, tmp_path, monkeypatch):
         plan, context, app = AgitationFixture().build(tmp_path, HOLD_SOURCE)
         identity, pending = ThermalFixture().waiting_hold(app, plan)
@@ -91,10 +95,10 @@ class TestIncubationProcessing:
             assert TransferMatrixFixture().volumes(restarted.host.result(identity)) == (170,30)
         finally: restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('entry', ['os','language'])
     def test_cli_incubation(self,tmp_path,entry):
-        plan, context, app = AgitationFixture().build(tmp_path, SOURCE)
-        app.close()
+        plan, context = AgitationFixture().prepare(tmp_path, SOURCE)
         artifacts = tmp_path/'cli-artifacts'
         result = subprocess.run([sys.executable,'-m','culsma_os.cli' if entry == 'os' else 'culsma.cli','run',
             str(tmp_path/'protocol.culs'),'--driver','os-opentrons-simulator' if entry=='language' else 'opentrons-simulator','--driver-config',str(context.config_path),
@@ -114,6 +118,7 @@ class TestIncubationProcessing:
         assert '.capture(' not in adapter
 
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('platform', ['temperature','thermocycler'])
     def test_same_incubate_portal_on_other_thermal_instruments(self,tmp_path,platform):
         from tests.support.processing_engine.processing_thermocycler import ThermocyclerFixture
@@ -126,6 +131,7 @@ class TestIncubationProcessing:
             assert len(app.host.gateway.port.session.thermal.receipts) == 1
         finally:app.close()
 
+    @pytest.mark.integration
     def test_unsupported_centrifuge_has_no_device_actions(self,tmp_path):
         source = DECLARATIONS + 'agit(sample=w[0],mode=centrifuge,drive=1000g,duration=30s);'
         plan,context,app=AgitationFixture().build(tmp_path,source)

@@ -80,7 +80,7 @@ def test_unknown_diagnostics_remain_visible_without_invented_repair():
 
 
 @pytest.mark.parametrize('drive,expected', [('500g', 'passed'), ('12000g', 'rejected')])
-def test_hamilton_loading_selects_the_bound_plate_and_checks_advertised_drive(tmp_path, drive, expected):
+def test_hamilton_loading_accepts_same_model_plate_and_checks_advertised_drive(tmp_path, drive, expected):
     pytest.importorskip('culsma_driver_hamilton', reason='Optional Hamilton driver is not installed')
     data = json.loads((HAMILTON_TRANSFER/'incubation.json').read_text())
     data['layout']['labware']['another_plate'] = {
@@ -111,7 +111,8 @@ def test_hamilton_loading_selects_the_bound_plate_and_checks_advertised_drive(tm
     assert next(iter(planner.plan(plain, catalogue, preferences)['bindings'].values()))['labware'] == 'another_plate'
     demands = requirements.inspect(checkpoint, processing_capabilities=catalogue['processing_capabilities'])
     loading = planner.plan(demands, catalogue, preferences)
-    assert next(iter(loading['bindings'].values()))['labware'] == 'destination_plate'
+    assert next(iter(loading['bindings'].values()))['labware'] == 'another_plate'
+    assert set(catalogue['processing_capabilities']['centrifuge']['hig']['labware']) == {'destination_plate', 'another_plate'}
     context = HostBuildContext(tmp_path/'os.sqlite3', 'hamilton-agent', config, tmp_path/'artifacts', station_root=tmp_path/'stations')
     devices = OSApplicationFactory().build_device_inspector(context)
     check = SetupProgramPreflightInteractor(devices, ProgramPreviewScopeFactory(), factory.build_configuration_snapshot_reader(), config)

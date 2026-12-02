@@ -19,12 +19,16 @@ EXAMPLE=ROOT/'examples/magnetic-buffer-exchange'
 
 
 class FlexBufferExchangeFixture:
-    def build(self, directory, change=None):
+    def prepare(self, directory, change=None):
         def configure(raw, plan):
             raw['labware_moves']={s.step_id:[{'labware':'assay','destination':'module:magnet'}]
                 for protocol in plan.plans for s in protocol.steps if s.op=='sep'}
             if change is not None: change(raw, plan)
-        return BlockFixture().build(directory, (EXAMPLE/'protocol.culs').read_text(), configure)
+        return BlockFixture().prepare(directory, (EXAMPLE / 'protocol.culs').read_text(), configure)
+
+    def build(self, directory, change=None):
+        plan, context = self.prepare(directory, change)
+        return plan, context, OSApplicationFactory().build(context)
 
     def complete(self, app, plan, result):
         assert result.ok,[d.to_dict() for d in result.diagnostics]

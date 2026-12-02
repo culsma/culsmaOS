@@ -9,6 +9,7 @@ from tests.support.processing_engine.processing_magnetic import MagneticFixture,
 from tests.support.workspace_manager.magnetic_block import BlockFixture
 
 
+@pytest.mark.integration
 def test_passive_separation_and_registered_release(tmp_path):
     plan,context,app=BlockFixture().build(tmp_path)
     try:
@@ -30,6 +31,7 @@ def test_passive_separation_and_registered_release(tmp_path):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_block_requires_docking(tmp_path):
     def change(raw,plan):
         raw['labware_moves']={next(s.step_id for p in plan.plans for s in p.steps if s.op=='Mutation'):
@@ -42,6 +44,7 @@ def test_block_requires_docking(tmp_path):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_block_unknown_dwell(tmp_path,monkeypatch):
     plan,context,app=BlockFixture().build(tmp_path)
     try:
@@ -56,6 +59,7 @@ def test_block_unknown_dwell(tmp_path,monkeypatch):
     finally:app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('after_return',[False,True])
 def test_block_unknown_removal(tmp_path,monkeypatch,after_return):
     plan,context,app=BlockFixture().build(tmp_path)
@@ -86,6 +90,7 @@ def test_block_unknown_removal(tmp_path,monkeypatch,after_return):
     finally:restarted.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('point',['after-dwell','after-release'])
 def test_block_crash_recovery_never_replays_device(tmp_path,monkeypatch,point):
     plan,context,app=BlockFixture().build(tmp_path)
@@ -119,6 +124,7 @@ def test_block_crash_recovery_never_replays_device(tmp_path,monkeypatch,point):
     finally:restarted.close()
 
 
+@pytest.mark.integration
 def test_completed_block_release_is_idempotent(tmp_path):
     plan,context,app=BlockFixture().build(tmp_path)
     try:
@@ -132,6 +138,7 @@ def test_completed_block_release_is_idempotent(tmp_path):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_block_release_requires_station_registration(tmp_path,monkeypatch):
     plan,context,app=BlockFixture().build(tmp_path)
     try:
@@ -145,11 +152,11 @@ def test_block_release_requires_station_registration(tmp_path,monkeypatch):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_block_resident_fifo_runs(tmp_path):
     from culsma_os.lifecycle_manager.models import ResidentHostSettings
     from tests.support.integration.resident_host import ResidentHarness
-    plan,context,app=BlockFixture().build(tmp_path)
-    app.close()
+    plan, context = BlockFixture().prepare(tmp_path)
     class BlockResidentHarness(ResidentHarness):
         def serve(self):
             try:

@@ -19,7 +19,8 @@ class SetupProgramPreflightInteractor:
             scope = self.scopes.build(snapshot, catalogue, loading, positions, **options)
             try:
                 report, _ = scope.preflight.inspect(compiled.plan, compiled.state, 'preview',
-                    workflow=workflow if workflow and workflow.get('enabled') else None)
+                    workflow=workflow if workflow and workflow.get('enabled') else None,
+                    **({'counterbalance': loading['counterbalance']} if 'counterbalance' in loading else {}))
                 report['issues'] = PreparationIssueInteractor().describe(report['diagnostics'])
                 report['execution_mode'] = snapshot.mode
                 return report

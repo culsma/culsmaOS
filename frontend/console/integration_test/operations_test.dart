@@ -7,7 +7,7 @@ import 'package:culsma_console/app.dart';
 import 'package:culsma_console/features/layout/interactor/layout_controller.dart';
 import 'package:culsma_console/features/console/interactor/console_interactor.dart';
 import 'package:culsma_console/features/console/repository/mutation_repository.dart';
-import 'console_test.dart' show until;
+import 'console/steps.dart' show until;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

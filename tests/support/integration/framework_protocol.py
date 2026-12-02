@@ -19,7 +19,7 @@ EXAMPLE = ROOT / "examples/framework/combined-processing"
 
 
 class FrameworkProtocolFixture:
-    def build(self, directory, source=None):
+    def prepare(self, directory, source=None):
         source = source if source is not None else (EXAMPLE / "protocol.culs").read_text()
         fixture = TransferMatrixFixture()
         plan = fixture.compile(source, directory)
@@ -36,6 +36,10 @@ class FrameworkProtocolFixture:
             raw.clear()
             raw.update(deepcopy(config))
         context = fixture.context(directory, plan, config_mutation=configure)
+        return plan, context
+
+    def build(self, directory, source=None):
+        plan, context = self.prepare(directory, source)
         return plan, context, OSApplicationFactory().build(context)
 
     def waiting(self, app, plan, operation):

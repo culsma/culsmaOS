@@ -72,6 +72,10 @@ class ExecutionHostInteractor:
     def plan(self, run_id):
         return deepcopy(self.host.restore(self.tasks.get(run_id).checkpoint)[0]["plan"])
 
+    def progress_source(self, run_id):
+        data, _ = self.host.restore(self.tasks.get(run_id).checkpoint)
+        return data['plan'], data['initial_state'].artifacts.get('program_statements', {})
+
 
     def project_batch(self, run_id):
         from .batch import BatchProjectionInteractor

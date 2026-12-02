@@ -19,6 +19,7 @@ def test_windows_aliases_and_streams_are_rejected(name):
         WindowsFileHandles.component(name)
 
 
+@pytest.mark.integration
 def test_lock_excludes_a_second_process_and_releases(tmp_path):
     path = tmp_path/'guard'
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
@@ -33,6 +34,7 @@ def test_lock_excludes_a_second_process_and_releases(tmp_path):
         os.close(fd)
 
 
+@pytest.mark.integration
 def test_loopback_transport_refuses_missing_or_wrong_capability(tmp_path):
     class Commands:
         calls = 0

@@ -30,6 +30,7 @@ def api(tmp_path):
     finally: server.shutdown(); thread.join(5); server.server_close()
 
 
+@pytest.mark.integration
 def test_mcp_to_http_and_http_to_mcp_roundtrip(api):
     fixture, tools, post = api
     catalogue = tools.instrument_profile_catalogue(**fixture.context)
@@ -52,6 +53,7 @@ def test_mcp_to_http_and_http_to_mcp_roundtrip(api):
     assert fixture.repository.get(fixture.draft['draft_id']).as_dict() == fixture.draft
 
 
+@pytest.mark.integration
 def test_http_authorization_and_transport_fields(api):
     fixture, tools, post = api
     request = {'action': 'save', **fixture.values}
@@ -62,6 +64,7 @@ def test_http_authorization_and_transport_fields(api):
     assert not fixture.profiles.path.exists()
 
 
+@pytest.mark.integration
 def test_static_magnet_profile_is_independent_and_does_not_start_a_run(api):
     fixture, tools, post = api
     data = {**fixture.context, 'module_id': 'magnet', 'profile_id': 'passive-rack',
@@ -80,6 +83,7 @@ def test_mapper_rejects_bad_transport_shape(payload):
     with pytest.raises(ModuleProfileError): InstrumentProfileRequestMapper().parse(payload)
 
 
+@pytest.mark.integration
 def test_portable_profile_applicability_survives_mcp_http_and_revision_update(api):
     fixture, tools, post = api
     scope = {'operation': 'magnetic_flowthrough_transfer',

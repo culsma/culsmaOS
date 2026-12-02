@@ -14,6 +14,9 @@ from tests.support.integration.resident_protocols import ResidentProtocolHarness
 from tests.support.integration.mixed_resident_protocols import ROOT, EXAMPLE, MixedProtocolFactory, MixedProtocolHarness
 
 
+pytestmark = pytest.mark.protocol
+
+
 class TestMixedResidentProtocols:
     def test_complete_pcr_and_beads_share_one_fixed_station(self, tmp_path):
         probe = MixedProtocolFactory(gate_kind='PreparedTransfer')

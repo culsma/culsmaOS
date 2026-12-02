@@ -56,6 +56,7 @@ def test_native_proposal_is_detached_and_activation_is_explicit(tmp_path,monkeyp
         assert shared.context.config_path.read_bytes()==original
 
 
+@pytest.mark.ui
 @pytest.mark.skipif(not os.environ.get('CULSMA_OS_BROWSER_MODULES'),reason='Local browser required')
 def test_native_labware_browser(tmp_path,monkeypatch):
     with native_station(tmp_path,monkeypatch) as shared:

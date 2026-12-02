@@ -5,6 +5,7 @@ import pytest
 from tests.support.paths import ROOT
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(shutil.which('node') is None, reason='Optional client checks require Node.js')
 def test_loading_layout_groups_frozen_materials_supplies_and_explicit_well_geometry():
     script = """
@@ -53,6 +54,7 @@ def test_loading_layout_has_no_mutation_or_current_configuration_dependency():
     assert 'this.layout.render(plan,run)' in setup
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(shutil.which('node') is None, reason='Optional client checks require Node.js')
 def test_imported_loading_scene_retains_full_deck_and_bounds_generic_geometry():
     script = """

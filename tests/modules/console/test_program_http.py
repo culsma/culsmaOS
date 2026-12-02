@@ -17,6 +17,7 @@ def console_programs(tmp_path):
     with ConsoleHTTPHarness(server) as console:yield console,headers,fixture
 
 
+@pytest.mark.integration
 def test_program_http_selection_inspection_and_submission(console_programs):
     console,headers,fixture=console_programs
     code,_,body=console.request('GET','/api/v1/programs',headers)
@@ -30,6 +31,7 @@ def test_program_http_selection_inspection_and_submission(console_programs):
     assert len(fixture.calls)==1
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('extra',[{'source':'/private/secret'},{'library_roots':['/']},{'caller':'admin'},{'scope':'programs:execute'}])
 def test_program_transport_rejects_authority_fields(console_programs,extra):
     console,headers,fixture=console_programs
@@ -37,6 +39,7 @@ def test_program_transport_rejects_authority_fields(console_programs,extra):
     assert not fixture.calls and not fixture.sources.store.exists()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('change',[{'Authorization':''},{'Origin':'https://foreign.example'},{'Origin':''}])
 def test_untrusted_program_writes_have_no_effect(console_programs,change):
     console,headers,fixture=console_programs
@@ -45,6 +48,7 @@ def test_untrusted_program_writes_have_no_effect(console_programs,change):
     assert not fixture.calls and not fixture.sources.store.exists()
 
 
+@pytest.mark.integration
 def test_program_diagnostics_and_disconnect_are_visible(console_programs):
     console,headers,fixture=console_programs
     fixture.failure=OSError('sensitive internal path')

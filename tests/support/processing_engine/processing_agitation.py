@@ -24,7 +24,7 @@ SOURCE = DECLARATIONS + ' w << [stock:50uL]; ' + SHAKE + ' stock << [w[0]:20uL];
 
 
 class AgitationFixture:
-    def build(self, directory, source=SOURCE, configure=None):
+    def prepare(self, directory, source=SOURCE, configure=None):
         fixture = TransferMatrixFixture()
         plan = fixture.compile(source, directory)
         def configuration(raw):
@@ -35,6 +35,10 @@ class AgitationFixture:
             raw['bindings'] = {s.step_id: {'labware': 'tubes' if i == 0 else 'assay', 'well': 'A1' if i < 2 else 'B1'} for i, s in enumerate(allocations)}
             if configure: configure(raw)
         context = fixture.context(directory, plan, config_mutation=configuration)
+        return plan, context
+
+    def build(self, directory, source=SOURCE, configure=None):
+        plan, context = self.prepare(directory, source, configure)
         return plan, context, OSApplicationFactory().build(context)
 
     def waiting_shake(self, app, plan):

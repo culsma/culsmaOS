@@ -11,6 +11,7 @@ from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture,
 from tests.support.workspace_manager.module_docking import SOURCE, DockingFixture
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('entry', ['direct','language-cli','os-cli'])
 def test_dock_heat_undock_transfer(tmp_path, entry):
     plan, context, app = DockingFixture().build(tmp_path)
@@ -47,6 +48,7 @@ def test_dock_heat_undock_transfer(tmp_path, entry):
     finally: app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('problem', ['off-module','occupied-module','undock-too-early'])
 def test_preflight_rejects_processing_off_module(tmp_path, problem):
     def change(raw):
@@ -65,6 +67,7 @@ def test_preflight_rejects_processing_off_module(tmp_path, problem):
     finally: app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('move', [0,1])
 def test_docked_restart_repairs_without_replay(tmp_path, monkeypatch, move):
     plan, context, app = DockingFixture().build(tmp_path)
@@ -96,6 +99,7 @@ def test_docked_restart_repairs_without_replay(tmp_path, monkeypatch, move):
     finally: restarted.close()
 
 
+@pytest.mark.integration
 def test_unknown_docking_blocks_processing(tmp_path, monkeypatch):
     plan, context, app = DockingFixture().build(tmp_path)
     identity, _ = MotionFixture().waiting(app, plan)
@@ -130,6 +134,7 @@ def test_docking_architecture():
     assert 'placement: ProcessingPlacementPort' in source
 
 
+@pytest.mark.integration
 def test_docking_preflight_is_read_only(tmp_path):
     from copy import deepcopy
     plan, _, app = DockingFixture().build(tmp_path)
@@ -147,6 +152,7 @@ def test_docking_preflight_is_read_only(tmp_path):
     finally: app.close()
 
 
+@pytest.mark.integration
 def test_unknown_processing_blocks_undocking(tmp_path, monkeypatch):
     plan, _, app = DockingFixture().build(tmp_path)
     session = app.host.gateway.port.session

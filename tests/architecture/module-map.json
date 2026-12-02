@@ -1228,6 +1228,32 @@
           "path": "src/culsma_os/console_interaction/interactors.py"
         }
       ]
+    },
+    {
+      "module": "RunProgress",
+      "directory": "src/culsma_os/run_progress/",
+      "components": [
+        {
+          "component": "RunProgressExecution",
+          "path": "src/culsma_os/run_progress/execution.py"
+        },
+        {
+          "component": "BoundExecutionProgress",
+          "path": "src/culsma_os/run_progress/execution.py"
+        },
+        {
+          "component": "RunProgressSource",
+          "path": "src/culsma_os/run_progress/source.py"
+        },
+        {
+          "component": "RunProgressPresentation",
+          "path": "src/culsma_os/run_progress/presentation.py"
+        },
+        {
+          "component": "RunProgressRepository",
+          "path": "src/culsma_os/run_progress/repository.py"
+        }
+      ]
     }
   ]
 }

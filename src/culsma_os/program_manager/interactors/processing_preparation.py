@@ -26,12 +26,13 @@ class ProcessingIntentInteractor:
 
 class ProcessingPreparationInteractor:
     def __init__(self, space, device, gateway, device_id, intent_planners=None,
-                 *, devices):
+                 *, devices, evidence=None):
         self.space, self.device, self.device_id = space, device, device_id
         self.gateway = gateway
         self.intents = ProcessingIntentInteractor(intent_planners)
         self.devices = devices
         self.pool = ProcessingPoolPlanner()
+        self.evidence = evidence
 
     def resolve_intent(self, pending):
         return self.intents.resolve(pending)
@@ -51,6 +52,16 @@ class ProcessingPreparationInteractor:
             raise ValueError('PROCESSING_ROUNDS_REQUIRE_BATCH_EXECUTION')
         preparer, selection = self.devices.select(intent, layout, device)
         bound, module = preparer.bind_selected(intent, selection, None)
+        workspace = self.space.program_workspace(request.run_id) if self.evidence is not None else None
+        if (bound.capability == 'centrifuge' and selection[3].get('sample_bucket_count') == 2
+                and workspace and workspace.get('counterbalance')):
+            from culsma_os.device_manager.instruments.centrifuge.preparation.state import CounterbalanceLedger
+            from culsma_os.device_manager.instruments.centrifuge.preparation.planning import CounterbalancePlanner
+            from culsma_os.scheduler.rounds.counterbalance import PreparedCounterbalanceRounds
+            ledger = CounterbalanceLedger.restore_confirmed_fills(workspace['counterbalance'], request.run_id, self.evidence)
+            plan = CounterbalancePlanner().plan_spin_preparation(request.pending.effect_id, bound, layout, state, selection[3], ledger)
+            return PreparedCounterbalanceRounds.prepare_spin_with_counterload(request.pending.effect_id, bound, plan,
+                                                                              module, layout, device, self.gateway)
         planned, _ = preparer.plan_rounds(bound, layout, state, selection[3])
         if isinstance(planned, DeviceRounds):
             if selection[3].get('round_exchange') == 'os_dock':
@@ -85,6 +96,20 @@ class ProcessingPreparationInteractor:
             plan = replace(plan, module_id=selection[2])
             self.require_round_execution([selection[3]], device)
         return plan, checks
+
+    def assess_counterbalance_preparation(self, pending, space, device, scope_id, allocations, positions, ledger):
+        intent = self.resolve_intent(pending)
+        if intent.capability not in ('centrifuge', 'centrifuge_separation'):
+            return None
+        state = pending.physical_material_state()
+        layout = space.preview(scope_id, state, allocations)
+        owner, selection = self.devices.select(intent, layout, device, positions)
+        bound, _ = owner.bind_selected(intent, selection, positions)
+        if selection[3].get('sample_bucket_count') != 2:
+            return None
+        from culsma_os.device_manager.instruments.centrifuge.preparation.planning import CounterbalancePlanner
+        plan = CounterbalancePlanner().plan_spin_preparation(pending.effect_id, bound, layout, state, selection[3], ledger)
+        return plan
 
     def require_round_execution(self, capabilities, device):
         if self.gateway is not None:

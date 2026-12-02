@@ -14,6 +14,9 @@ from tests.support.integration.resident_docking import ResidentDockingHarness, O
 from tests.support.integration.resident_protocols import ROOT, EXAMPLE, ResidentProtocolFactory, ResidentProtocolHarness
 
 
+pytestmark = pytest.mark.protocol
+
+
 class TestResidentProtocols:
     @pytest.mark.parametrize('profile', ['ot2', 'flex'])
     def test_complete_protocols_share_station_without_sharing_program_state(self, tmp_path, profile):

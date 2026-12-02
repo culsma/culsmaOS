@@ -22,6 +22,7 @@ def importer(tmp_path):
     with ConsoleHTTPHarness(server) as harness:yield harness,headers,fixture,profile,resident
 
 
+@pytest.mark.integration
 def test_import_is_authorized_preview_and_never_changes_drafts_or_resident(importer):
     console,headers,fixture,profile,resident=importer
     body={'driver':'external','layout_source':source()}
@@ -38,6 +39,7 @@ def test_import_is_authorized_preview_and_never_changes_drafts_or_resident(impor
     assert len(profile.calls)==2
 
 
+@pytest.mark.integration
 def test_native_upload_limit_does_not_expand_configuration_write_limit(importer):
     console,headers,fixture,profile,resident=importer
     content=b'x'*342490;profile.result=report(content)
@@ -47,6 +49,7 @@ def test_native_upload_limit_does_not_expand_configuration_write_limit(importer)
     assert not fixture.repository.list() and not resident.calls
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('extra',[{'path':'/private/native.lay'},{'configuration':{}},{'action':'create'}])
 def test_transport_accepts_bytes_not_server_paths_or_alternate_actions(importer,extra):
     console,headers,_,profile,_=importer

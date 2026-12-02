@@ -19,6 +19,7 @@ class TestArchitecture:
             "developer_tools",  # Detached driver diagnostics; no execution authority.
             "driver_framework",
             "event_journal",
+            "run_progress",  # Display observations, source mapping and projection.
             "recovery_manager",
             "lifecycle_manager",
             "remote_access",  # Credential verification and bounded remote transport.
@@ -36,6 +37,7 @@ class TestArchitecture:
             'recovery_manager': {'cancellation.py'},
             'workspace_manager': {'floor_plan.py'},
             'driver_framework': {'execution_mode.py'},
+            'run_progress': {'execution.py', 'source.py', 'presentation.py'},
             'remote_access': {'ports.py', 'desktop.py'},
         }
         function_owners = {

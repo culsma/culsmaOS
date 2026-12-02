@@ -21,6 +21,7 @@ class TestConsoleHTTP:
         with ConsoleHTTPHarness(server) as harness:
             yield harness, resident
 
+    @pytest.mark.integration
     def test_station_response_is_versioned_and_not_cached(self, console):
         harness, resident = console
         status, headers, result = harness.request('GET', '/api/v1/station')
@@ -30,6 +31,7 @@ class TestConsoleHTTP:
         assert 'Access-Control-Allow-Origin' not in headers
         assert len(resident.calls) == 4
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('method', ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD', 'TRACE', 'CONNECT'])
     def test_http_methods_cannot_reach_resident(self, console, method):
         harness, resident = console
@@ -37,6 +39,7 @@ class TestConsoleHTTP:
         assert status == 405 and headers['Allow'] == 'GET'
         assert resident.calls == []
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('headers', [
         {'Host': 'foreign.example'}, {'Origin': 'https://foreign.example'},
         {'Origin': 'null'}, {'Sec-Fetch-Site': 'cross-site'},
@@ -47,6 +50,7 @@ class TestConsoleHTTP:
         assert status == 403 and not result['ok']
         assert resident.calls == []
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('path', ['/.git/config', '/../README.md', '/%2e%2e/pyproject.toml',
                                       '/app.js/extra', '/api/v1/submit', '/api/v1/host-stop'])
     def test_unknown_paths_cannot_expose_files(self, console, path):
@@ -54,11 +58,13 @@ class TestConsoleHTTP:
         assert harness.request('GET', path)[0] == 404
         assert resident.calls == []
 
+    @pytest.mark.integration
     def test_encoded_invalid_run_identifier_is_rejected(self, console):
         harness, resident = console
         assert harness.request('GET', '/api/v1/runs/a%2Fb')[0] == 400
         assert resident.calls == []
 
+    @pytest.mark.integration
     def test_static_resources_are_packaged_and_allowlisted(self, console):
         harness, resident = console
         for path, mime in [('/', 'text/html'), ('/app.js', 'text/javascript'), ('/console-windows.js', 'text/javascript'), ('/console-shell.js', 'text/javascript'),
@@ -70,6 +76,7 @@ class TestConsoleHTTP:
             assert sha256(packaged).digest() == sha256((ROOT/'assets'/name).read_bytes()).digest()
         assert resident.calls == []
 
+    @pytest.mark.integration
     def test_browser_can_queue_its_initial_module_requests(self, tmp_path):
         resident = ResidentReadFixture()
         settings = ConsoleSettings(tmp_path/'host.sock', 0)
@@ -88,6 +95,7 @@ class TestConsoleHTTP:
                     assert response.status == 200 and response.read()
         assert resident.calls == []
 
+    @pytest.mark.integration
     def test_missing_service_stays_missing(self, tmp_path):
         missing = tmp_path/'missing'/'host.sock'
         server = ConsoleApplicationFactory().build(ConsoleSettings(missing, 0))

@@ -8,6 +8,7 @@ from tests.support.console.http import ConsoleHTTPHarness, ResidentReadFixture
 from tests.support.workspace_manager.bindings import ProgramBindingFixture
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('extra',[{'configuration':{}},{'config_path':'/secret'},{'caller':'admin'},{'scope':'configuration:activate'}])
 def test_activation_http_rejects_authority_fields(tmp_path,extra):
     fixture=ProgramBindingFixture(tmp_path)

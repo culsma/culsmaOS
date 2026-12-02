@@ -22,11 +22,15 @@ from tests.support.transfer_engine.multichannel import MultichannelOSFixture, SO
 
 
 class NoActionFixture:
-    def build(self, directory, body, load=f'{BUFFER}:200uL'):
+    def prepare(self, directory, body, load=f'{BUFFER}:200uL', target_load=''):
         fixture=TransferMatrixFixture()
-        plan=fixture.compile(fixture.source(body,load),directory)
+        plan=fixture.compile(fixture.source(body,load,target_load=target_load),directory)
         context=fixture.context(directory,plan)
-        return plan,context,OSApplicationFactory().build(context)
+        return plan, context
+
+    def build(self, directory, body, load=f'{BUFFER}:200uL', target_load=''):
+        plan, context = self.prepare(directory, body, load, target_load)
+        return plan, context, OSApplicationFactory().build(context)
 
     def pending(self,app,plan):
         app.client.start()

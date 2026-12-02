@@ -31,6 +31,7 @@ def test_carrier_proposal_requires_explicit_activation_and_preserves_execution(t
         assert not shared.backend.calls
 
 
+@pytest.mark.ui
 @pytest.mark.skipif(not os.environ.get('CULSMA_OS_BROWSER_MODULES'),reason='Local browser required')
 def test_native_carrier_settings_browser(tmp_path,monkeypatch):
     with native_station(tmp_path,monkeypatch) as shared:

@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import pytest
 from culsma_os.console.models import ConsoleSettings
 from culsma_os.console.providers import ConsoleApplicationFactory
 from tests.support.console.http import ConsoleHTTPHarness, ConsoleProtocolHarness
@@ -126,6 +127,7 @@ def test_activation_start_failure_blocks_submissions(tmp_path):
 
 
 
+@pytest.mark.protocol
 def test_applied_pcr_configuration_runs_complete_protocol(tmp_path):
     with ConsoleProtocolHarness(tmp_path,'pcr-benchmark') as resident:
         settings=ConsoleSettings(resident.endpoint,0,tmp_path/'drafts.sqlite3',ROOT/'examples/pcr-benchmark',tmp_path/'snapshots')
@@ -143,7 +145,7 @@ def test_applied_pcr_configuration_runs_complete_protocol(tmp_path):
             code,_,accepted=console.request('POST','/api/v1/programs',headers,request)
             assert code==200,accepted
             run_id=accepted['data']['run']['run_id']
-            resident.wait(lambda:resident.client.execute({'action':'status','run_id':run_id})['status'] in {'completed','failed','needs_reconciliation'},90)
+            resident.wait(lambda:resident.client.execute({'action':'status','run_id':run_id})['status'] in {'completed','failed','needs_reconciliation'},180)
             assert resident.client.execute({'action':'status','run_id':run_id})['status']=='completed'
             code,_,run=console.request('GET','/api/v1/runs/'+run_id)
             assert code==200

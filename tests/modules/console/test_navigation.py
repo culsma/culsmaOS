@@ -5,6 +5,7 @@ import pytest
 from tests.support.paths import ROOT
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(shutil.which('node') is None, reason='Optional Node presentation checks')
 def test_navigation_keeps_existing_routes_and_separates_active_history_and_stages():
     script = """

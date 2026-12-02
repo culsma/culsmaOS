@@ -1,8 +1,10 @@
+import pytest
 from culsma_os.console.providers import ConsoleApplicationFactory
 from culsma_os.console.models import ConsoleSettings
 from tests.support.console.http import ConsoleHTTPHarness
 
 
+@pytest.mark.integration
 def test_files_http_requires_process_auth_and_fixed_root(tmp_path):
     root=tmp_path/'application';root.mkdir();(root/'README.txt').write_text('read me')
     server=ConsoleApplicationFactory().build(ConsoleSettings(tmp_path/'absent.sock',0,tmp_path/'drafts',program_store=tmp_path/'snapshots',file_root=root))
@@ -18,6 +20,7 @@ def test_files_http_requires_process_auth_and_fixed_root(tmp_path):
         assert http.request('POST','/api/v1/files',headers,{'action':'preview','path':'README.txt'})[2]['data']['content']=='read me'
 
 
+@pytest.mark.integration
 def test_default_root_exposes_user_content_without_application_sources(tmp_path):
     home=tmp_path/'user-content'
     server=ConsoleApplicationFactory().build(ConsoleSettings(tmp_path/'absent.sock',0,tmp_path/'drafts',home_path=home,program_store=tmp_path/'state/snapshots'))

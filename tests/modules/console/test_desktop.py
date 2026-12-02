@@ -74,6 +74,7 @@ def test_attach_missing_resident_is_explicit():
     assert f.events == ['close-console']
 
 
+@pytest.mark.integration
 def test_native_process_sends_credential_on_pipe_only(tmp_path):
     # Child records argv and stdin to prove credentials never enter the command line.
     child = tmp_path/'child'

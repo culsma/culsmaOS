@@ -148,6 +148,7 @@ class TestProgramWorkspaces:
         assert isinstance(host.pending(advanced), PendingEffectGroup)
         assert len(host.pending(advanced).members) == 8
 
+    @pytest.mark.integration
     def test_one_shot_uses_the_same_catalog_without_changing_legacy_entry(self, tmp_path):
         _, compiled, path, _, _, _, _ = WorkspaceFixture().build(tmp_path)
         context = HostBuildContext(tmp_path/'run.sqlite3', 'fake', None, tmp_path/'artifacts', workspace_config_path=path)
@@ -162,6 +163,7 @@ class TestProgramWorkspaces:
             assert len(sessions.ports) == 1 and len(sessions.ports[0].executions) == 1
         finally: app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('routes', ['configured', 'empty'])
     def test_frozen_flex_routes_override_global_driver_routes(self, tmp_path, routes):
         root = ROOT

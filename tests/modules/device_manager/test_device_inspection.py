@@ -127,6 +127,7 @@ def test_reserved_without_attempt_is_visible_and_conservative(tmp_path):
     assert result['devices'][0]['consumables']['tips']['available_from_records'] is None
 
 
+@pytest.mark.integration
 def test_resident_cli_before_admission_and_during_slow_device(tmp_path):
     sessions=GateSessionFactory()
     host=ResidentHarness(tmp_path,sessions).start()
@@ -158,6 +159,7 @@ def test_resident_cli_before_admission_and_during_slow_device(tmp_path):
     finally:host.stop()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('fault,position,unknown_motion',[
     ('move-after','D1',True),('heat-stop','module:heater',False)])
 def test_real_simulator_unknown_query_survives_restart(tmp_path,fault,position,unknown_motion):
@@ -189,6 +191,7 @@ def test_real_simulator_unknown_query_survives_restart(tmp_path,fault,position,u
     finally:restarted.stop()
 
 
+@pytest.mark.integration
 def test_real_simulator_completed_queue_reports_registered_position_and_shared_tips(tmp_path):
     host=ResidentDockingHarness(tmp_path).start()
     try:
@@ -260,6 +263,7 @@ def test_other_run_store_cannot_establish_current_position_from_local_history(tm
     assert device['consumables']['tips']['available_from_records'] is None
 
 
+@pytest.mark.integration
 def test_paused_resident_query_preserves_position_and_reservation(tmp_path):
     probe=ObservedMotionFactory(gate_kind='PreparedTemperatureHold')
     host=ResidentDockingHarness(tmp_path,probe).start()

@@ -16,8 +16,12 @@ EXAMPLE=ROOT/'examples/magnetic-buffer-exchange'
 
 
 class BufferExchangeFixture:
+    def prepare(self,directory):
+        return MagneticFixture().prepare(directory, (EXAMPLE / 'protocol.culs').read_text())
+
     def build(self,directory):
-        return MagneticFixture().build(directory,(EXAMPLE/'protocol.culs').read_text())
+        plan, context = self.prepare(directory)
+        return plan, context, OSApplicationFactory().build(context)
 
     def complete(self,app,plan,result):
         assert result.ok,[d.to_dict() for d in result.diagnostics]

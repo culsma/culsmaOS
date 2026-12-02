@@ -1,9 +1,11 @@
+import pytest
 """Native delivery keeps the local API but exposes no browser UI or bootstrap."""
 from culsma_os.console.models import ConsoleSettings
 from culsma_os.console.providers import ConsoleApplicationFactory
 from tests.support.console.http import ConsoleHTTPHarness
 
 
+@pytest.mark.integration
 def test_native_server_has_no_browser_frontend_or_browser_credential_bootstrap(tmp_path):
     settings=ConsoleSettings(tmp_path/'absent.sock',0,tmp_path/'drafts.sqlite3',serve_frontend=False)
     server=ConsoleApplicationFactory().build(settings)

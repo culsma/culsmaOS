@@ -1,0 +1,16 @@
+// Configuration acceptance only; the original PM180 program remains unchanged.
+let source = tube(label="Water",capacity=2mL,load=[content(kind=chemical,type=solvent,code="WATER"):400uL]);
+let output = tube(label="Collected water",capacity=2mL);
+let p = plate(label="Sample",format=PlateFormat.WELL_96,capacity=2200uL);
+let q = plate(label="Second plate",format=PlateFormat.WELL_96,capacity=2200uL);
+let sample=p[F4];
+let control=q[F4];
+sample[0] << [source:200uL];
+control[0] << [source:100uL];
+with env(thermal=25C,duration=5s) { hold(sample); }
+with env(field=magnetic_rack) {
+  hold(sample);
+  sep(sample=sample[0],program=magnetic_program(duration=5min),component_fates={WATER:{bound:0%,flowthrough:100%}});
+  output << [sample[0].contents[1]:50uL];
+}
+return output;

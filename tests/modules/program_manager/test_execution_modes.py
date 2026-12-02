@@ -12,6 +12,7 @@ from tests.support.common import FakeSessionFactory, FakeDevicePort, ProgramFixt
 from tests.support.program_manager.execution_modes import InterruptedDevicePort, InterruptedSessionFactory
 
 
+@pytest.mark.integration
 class TestExecutionModes:
     def test_repeated_one_shot_runs_close_each_host_without_a_queue(self, tmp_path):
         sessions = FakeSessionFactory()

@@ -6,7 +6,7 @@ from culsma.runtime.state import init_state
 from culsma_os.device_manager.instruments.incubator.interactors import IncubatorExecutionPreparationInteractor
 from culsma_os.device_manager.instruments.execution_models import ThermalHoldIntent, ProcessingMaterialVolume
 from culsma_os.workspace_manager.models import ResolvedContainerRef
-from tests.modules.device_manager.instruments.centrifuge.test_rounds import FourPlates
+from tests.support.processing_engine.plate_rounds import FourPlates
 
 
 class IncubationFixture(FourPlates):
@@ -19,6 +19,7 @@ class IncubationFixture(FourPlates):
         return port, replace(device, processing_capabilities={'thermal_hold': {'cabinet': cap}}), slots, limits, mapper
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(('capacity', 'sizes'), [(1, [1, 1, 1]), (2, [2, 1]), (3, [3])])
 def test_protocol_holds_every_plate_for_full_interval(tmp_path, capacity, sizes):
     names = 'abc'

@@ -203,6 +203,24 @@ class StationConsoleApp {
       awaiting_setup:'Preparing the experiment. Physical loading may require operator input.',
       ready:'Queued for execution.',waiting:'Experiment running.',finalizing:'Finishing the experiment.'};
     outcome.append(this.element('p',messages[data.status] || 'Experiment in progress.','experiment-summary'));
+    const progress=data.run_progress;
+    if(progress){
+      const panel=this.element('section','','run-progress');panel.dataset.region='run-progress';
+      panel.setAttribute('role','status');
+      panel.append(this.element('p',progress.scope || progress.title,'note'),
+        this.element('h3',progress.step_label || progress.title));
+      if(Number.isFinite(progress.fraction)) {
+        const bar=document.createElement('progress');bar.max=1;bar.value=progress.fraction;
+        bar.setAttribute('aria-label','Completed steps');bar.style.width='100%';
+        panel.append(bar,this.element('p',`${progress.completed_count} completed`,'note'));
+      }
+      if(progress.statement) {
+        panel.append(this.element('p',`Current statement${progress.statement_line ? ' · Line '+progress.statement_line : ''}`,'note'));
+        const code=this.element('pre',progress.statement);code.style.whiteSpace='pre-wrap';code.style.overflowWrap='anywhere';panel.append(code);
+      }
+      if(!progress.statement || !progress.busy) panel.append(this.element('p',progress.message));
+      outcome.append(panel);
+    }
     if(data.error || data.body_error) outcome.append(this.element('p',data.error || data.body_error,'notice'));
     if(result.execution) outcome.append(this.element('p',`${result.execution.completed_steps ?? 0} / ${result.execution.total_steps ?? '—'} program steps completed`,'note'));
     const state = this.card('Run state');

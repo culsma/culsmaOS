@@ -54,6 +54,9 @@ class EvidenceInteractor:
         # that tips were actually picked up. Never reuse a possibly used tip.
         receipt = self.find_evidence(attempt.effect_id)
         requirements = attempt.context.get('description', {}).get('resource_requirements', {})
+        if 'child_evidence_ids' in proof and (attempt.context['description'].get('processing_rounds')
+                                             or 'dispatch_stages' in attempt.context['description']):
+            requirements = {}  # Only the dispatched children physically consumed supplies.
         consumed = receipt.consumed_resources if receipt is not None else {}
         remaining = ({key: max(0, count - consumed.get(key, 0)) for key, count in requirements.items()}
                      if receipt is None or receipt.outcome == 'unknown' else {})
@@ -227,6 +230,16 @@ class EvidenceInteractor:
                 or root.mode != parent.mode or root.mode not in ('simulation', 'physical') or root.outcome != 'completed'
                 or descriptor not in saved):
             raise ValueError('BATCH_MEMBER_EVIDENCE_INCOMPLETE')
+        stage_id = descriptor.get('stage_effect_id')
+        if stage_id is not None:
+            stage = self.find_evidence(stage_id)
+            submitted = self.find_attempt(stage_id)
+            if (stage is None or submitted is None or stage.run_id != parent.run_id or stage.mode != parent.mode
+                    or stage.outcome != 'completed' or stage.evidence_id not in root.payload.get('stage_receipts', ())
+                    or submitted.context['description'].get('batch_parent') != parent.effect_id
+                    or descriptor['step_id'] not in submitted.context['description']['member_step_ids']):
+                raise ValueError('BATCH_STAGE_RECEIPT_MISMATCH')
+            root = stage
         identity = descriptor['effect_id']
         child_id = parent.attempt_id + '/member/' + sha256(identity.encode()).hexdigest()[:24]
         context = {**deepcopy(parent.context), 'step_id': descriptor['step_id'],

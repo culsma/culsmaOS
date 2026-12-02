@@ -14,6 +14,9 @@ from tests.support.transfer_engine.plate96 import BUFFER
 from tests.support.transfer_engine.multichannel_plate import SOURCE, WholePlateFixture
 
 
+pytestmark = pytest.mark.protocol
+
+
 class TestMultichannelPlateOS:
     @pytest.mark.parametrize('pipette',['p20_multi_gen2','p300_multi_gen2'])
     def test_plate_uses_twelve_waves_and_matches_language(self,tmp_path,pipette):

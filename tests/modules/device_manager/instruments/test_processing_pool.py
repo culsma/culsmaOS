@@ -7,7 +7,7 @@ from culsma_os.driver_framework.models import DeviceRounds
 from culsma_os.device_manager.instruments.execution_models import OrbitalShakeIntent
 from culsma_os.device_manager.instruments.execution import InstrumentExecutionRouterInteractor
 from culsma_os.device_manager.instruments.shaker.interactors import ShakerExecutionPreparationInteractor
-from tests.modules.device_manager.instruments.test_load_rounds import ShakerFixture
+from tests.support.processing_engine.plate_rounds import ShakerFixture
 
 
 def pool_fixture(count=4, plates='ABCDEFG'):
@@ -72,6 +72,7 @@ class FourShakers(ShakerFixture):
         return port,replace(device,processing_capabilities={'orbital_shake':modules}),slots,limits,mapper
 
 
+@pytest.mark.integration
 def test_culs_four_plate_program_keeps_selected_device_for_each_child(tmp_path):
     names='abcd'
     source='\n'.join(['let water=tube(capacity=2mL,load=[content(kind=chemical,type=solvent,code="WATER"):1000uL]);',
@@ -91,6 +92,7 @@ def test_culs_four_plate_program_keeps_selected_device_for_each_child(tmp_path):
     finally: app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('operation,lost', [('shake',False), ('heat',False), ('shake',True)])
 def test_flex_pool_dispatches_to_real_module_id_and_stops_on_unknown(tmp_path, monkeypatch, operation, lost):
     from tests.support.workspace_manager.labware_motion import MotionFixture

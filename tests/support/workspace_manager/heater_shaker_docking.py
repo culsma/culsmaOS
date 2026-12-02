@@ -36,7 +36,7 @@ SOURCE = BASE + HEAT + SHAKE + TAIL
 
 
 class HeaterShakerDockingFixture:
-    def build(self, directory, change=None, shake_only=False):
+    def prepare(self, directory, change=None, shake_only=False):
         source = BASE + ('' if shake_only else HEAT) + SHAKE + TAIL
         plan = TransferMatrixFixture().compile(source, directory)
         first = next(s for p in plan.plans for s in p.steps if s.op in {'env_hold','agit'})
@@ -48,4 +48,8 @@ class HeaterShakerDockingFixture:
             raw['labware_moves'] = {first.step_id:[{'labware':'assay','destination':'module:heater'}],
                                    last.step_id:[{'labware':'assay','destination':'D1'}]}
             if change: change(raw)
-        return MotionFixture().build(directory, configure, source)
+        return MotionFixture().prepare(directory, configure, source)
+
+    def build(self, directory, change=None, shake_only=False):
+        plan, context = self.prepare(directory, change, shake_only)
+        return plan, context, OSApplicationFactory().build(context)

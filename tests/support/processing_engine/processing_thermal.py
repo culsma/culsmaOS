@@ -25,7 +25,7 @@ SOURCE = DECLARATIONS + ' w << [stock:50uL]; ' + HOLD + ' stock << [w[0]:20uL];'
 
 
 class ThermalFixture:
-    def build(self, directory, source=SOURCE, configure=None):
+    def prepare(self, directory, source=SOURCE, configure=None):
         fixture = TransferMatrixFixture()
         plan = fixture.compile(source, directory)
         def configuration(raw):
@@ -36,6 +36,10 @@ class ThermalFixture:
             if configure:
                 configure(raw)
         context = fixture.context(directory, plan, config_mutation=configuration)
+        return plan, context
+
+    def build(self, directory, source=SOURCE, configure=None):
+        plan, context = self.prepare(directory, source, configure)
         return plan, context, OSApplicationFactory().build(context)
 
     def waiting_hold(self, app, plan):

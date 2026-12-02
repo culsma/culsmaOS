@@ -10,6 +10,9 @@ from tests.support.integration.flex_workstation import WorkstationDeviceFault
 from tests.support.integration.magnetic_buffer_exchange import EXAMPLE, BufferExchangeFixture
 
 
+pytestmark = pytest.mark.protocol
+
+
 class TestBufferExchange:
     def test_complete_protocol(self,tmp_path):
         plan,context,app=BufferExchangeFixture().build(tmp_path)
@@ -138,7 +141,7 @@ class TestBufferExchange:
 
     @pytest.mark.parametrize('entry',['os','language'])
     def test_cli_entries(self,tmp_path,entry):
-        plan,context,app=BufferExchangeFixture().build(tmp_path);app.close()
+        plan, context = BufferExchangeFixture().prepare(tmp_path)
         artifacts=tmp_path/'cli'
         completed=subprocess.run([sys.executable,'-m','culsma_os.cli' if entry=='os' else 'culsma.cli','run',
             str(tmp_path/'protocol.culs'),'--driver','os-opentrons-simulator' if entry=='language' else 'opentrons-simulator','--driver-config',str(context.config_path),

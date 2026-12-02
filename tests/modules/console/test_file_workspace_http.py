@@ -14,6 +14,7 @@ def workspace_http(tmp_path):
     with ConsoleHTTPHarness(server) as harness:yield harness,headers,programs,settings
 
 
+@pytest.mark.integration
 def test_http_create_read_save_conflict_and_missing_file(workspace_http):
     harness,headers,programs,settings=workspace_http
     def post(body):return harness.request('POST','/api/v1/files/workspace',headers,body)
@@ -30,6 +31,7 @@ def test_http_create_read_save_conflict_and_missing_file(workspace_http):
     assert not settings.socket_path.exists()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('body',[{}, {'action':'read','path':12},{'action':'create','path':'x.culs','content':False},{'action':'receive','entries':{}},{'action':'read','path':'x.culs','caller':'admin'}])
 def test_http_rejects_invalid_transport_shapes(workspace_http,body):
     harness,headers,programs,_=workspace_http
@@ -37,6 +39,7 @@ def test_http_rejects_invalid_transport_shapes(workspace_http,body):
     assert list(programs.iterdir())==[]
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('headers',[{}, {'Authorization':'Bearer invalid'},{'Origin':'https://foreign.example'},{'Sec-Fetch-Site':'cross-site'}])
 def test_http_rejects_untrusted_requests_without_writing(workspace_http,headers):
     harness,valid,programs,_=workspace_http

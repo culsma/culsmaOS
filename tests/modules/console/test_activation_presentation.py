@@ -5,6 +5,7 @@ import pytest
 from tests.support.paths import ROOT
 
 
+@pytest.mark.integration
 def test_reviewed_revision_is_not_confused_with_applied_configuration():
     node=shutil.which('node')
     if not node:pytest.skip('Node is an optional UI contract test dependency')

@@ -33,6 +33,7 @@ def remote(profiles):
     finally:stop.set();thread.join(3);server.close();assert not thread.is_alive()
 
 
+@pytest.mark.integration
 def test_profile_operations_cross_the_actual_resident_transport(remote):
     query,driver=remote
     profile=next(p for p in query.describe()['profiles'] if p['driver']=='hamilton-layout')

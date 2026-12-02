@@ -5,6 +5,7 @@ import pytest
 from tests.support.paths import ROOT
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(shutil.which('node') is None, reason='Optional client checks require Node.js')
 def test_write_response_uncertainty_and_field_identity():
     script = """

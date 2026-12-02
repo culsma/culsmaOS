@@ -11,7 +11,7 @@ from tests.support.processing_engine.processing_magnetic import MagneticFixture,
 
 
 class BlockFixture:
-    def build(self, directory, source=SOURCE, change=None):
+    def prepare(self, directory, source=SOURCE, change=None):
         f=TransferMatrixFixture(); plan=f.compile(source,directory)
         def configure(raw):
             raw.update(robot_type='Flex',pipette='flex_1channel_1000',mount='left',
@@ -29,4 +29,8 @@ class BlockFixture:
             raw['labware_moves']={sep.step_id:[{'labware':'assay','destination':'module:magnet'}]}
             if change:change(raw,plan)
         context=f.context(directory,plan,config_mutation=configure)
-        return plan,context,OSApplicationFactory().build(context)
+        return plan, context
+
+    def build(self, directory, source=SOURCE, change=None):
+        plan, context = self.prepare(directory, source, change)
+        return plan, context, OSApplicationFactory().build(context)

@@ -11,6 +11,7 @@ from tests.support.program_manager.hosted_semantics import HostedRuntimeFixture 
 from tests.support.transfer_engine.group_handoff import SOURCE, GroupFixture
 
 
+@pytest.mark.integration
 def test_official_simulator_group_handoff(tmp_path):
     plan,context,app=GroupFixture().build(tmp_path)
     try:
@@ -35,6 +36,7 @@ def test_official_simulator_group_handoff(tmp_path):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_group_unknown_preserves_prefix_and_does_not_reexecute(tmp_path,monkeypatch):
     plan,context,app=GroupFixture().build(tmp_path)
     run_id=None
@@ -65,6 +67,7 @@ def test_group_unknown_preserves_prefix_and_does_not_reexecute(tmp_path,monkeypa
     finally:restarted.close()
 
 
+@pytest.mark.integration
 def test_group_recovery_registers_saved_evidence(tmp_path,monkeypatch):
     plan,context,app=GroupFixture().build(tmp_path)
     run_id,pending=GroupFixture().pending(app,plan)
@@ -98,6 +101,7 @@ def test_legacy_group_checkpoint_stays_scalar(tmp_path):
     assert len(seen)==8 and host.result(checkpoint).ok
 
 
+@pytest.mark.integration
 def test_group_permit_is_held_across_members(tmp_path,monkeypatch):
     plan,context,app=GroupFixture().build(tmp_path)
     seen=[];original=app.host.gateway.execute_group_member
@@ -114,6 +118,7 @@ def test_group_permit_is_held_across_members(tmp_path,monkeypatch):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_group_binds_one_layout_snapshot(tmp_path,monkeypatch):
     plan,context,app=GroupFixture().build(tmp_path)
     space=app.client.lifecycle.operations.space;original=space.bind;calls=[]
@@ -127,6 +132,7 @@ def test_group_binds_one_layout_snapshot(tmp_path,monkeypatch):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_group_hardware_admission_rejects_before_any_action(tmp_path):
     source=SOURCE.replace('assay[A1:H1] << [stock:20uL];','assay[A1:A2] << [series(stock,[10uL,25uL])];')
     plan,context,app=PlateFixture().run_case(tmp_path,source,'p20_single_gen2')
@@ -139,6 +145,7 @@ def test_group_hardware_admission_rejects_before_any_action(tmp_path):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_mixed_scalar_group_scalar_preserves_order_and_state(tmp_path):
     source=SOURCE.replace('assay[A1:H1] << [stock:20uL];','let wells=assay[A1:H1]; wells[0] << [stock:10uL]; wells << [stock:20uL]; stock << [wells[7]:5uL];')
     plan,context,app=PlateFixture().run_case(tmp_path,source,'p20_single_gen2')
@@ -153,6 +160,7 @@ def test_mixed_scalar_group_scalar_preserves_order_and_state(tmp_path):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_crash_after_device_return_without_evidence_never_replays(tmp_path,monkeypatch):
     plan,context,app=GroupFixture().build(tmp_path)
     run_id,pending=GroupFixture().pending(app,plan)

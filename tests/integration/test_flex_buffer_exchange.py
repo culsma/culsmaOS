@@ -13,6 +13,9 @@ from tests.support.integration.flex_workstation import WorkstationDeviceFault
 from tests.support.integration.flex_buffer_exchange import EXAMPLE, FlexBufferExchangeFixture
 
 
+pytestmark = pytest.mark.protocol
+
+
 class TestFlexBufferExchange:
     def test_same_program_and_materials(self, tmp_path):
         plan,context,app=FlexBufferExchangeFixture().build(tmp_path)
@@ -141,7 +144,7 @@ class TestFlexBufferExchange:
 
     @pytest.mark.parametrize('entry',['os','language'])
     def test_cli_entries(self,tmp_path,entry):
-        _,context,app=FlexBufferExchangeFixture().build(tmp_path); app.close()
+        _, context = FlexBufferExchangeFixture().prepare(tmp_path)
         artifacts=tmp_path/'cli'
         completed=subprocess.run([sys.executable,'-m','culsma_os.cli' if entry=='os' else 'culsma.cli','run',
             str(EXAMPLE/'protocol.culs'),'--driver','os-opentrons-simulator' if entry=='language' else 'opentrons-simulator','--driver-config',str(context.config_path),

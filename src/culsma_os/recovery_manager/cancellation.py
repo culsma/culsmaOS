@@ -10,7 +10,8 @@ class RunCancellationInteractor:
             return
         attempts = self.evidence.attempts_for_run(run_id)
         # These parents represent OS control flow. Only their children were sent to the device.
-        round_parents = [a for a in attempts if a.context.get('description', {}).get('processing_rounds') is True]
+        round_parents = [a for a in attempts if a.context.get('description', {}).get('processing_rounds') is True
+                         or 'dispatch_stages' in a.context.get('description', {})]
         for attempt in attempts:
             if attempt in round_parents:
                 continue
@@ -45,7 +46,7 @@ class RunCancellationInteractor:
         """Close the round envelope only after every dispatched motion or treatment settled."""
         references = []
         for child in attempts:
-            if not child.effect_id.startswith(parent.effect_id + '/round/'):
+            if not (child.effect_id.startswith(parent.effect_id + '/round/') or child.context['description'].get('batch_parent') == parent.effect_id):
                 continue
             receipt = self.evidence.find_evidence(child.effect_id)
             stop = self.evidence.find_stop(child.attempt_id)

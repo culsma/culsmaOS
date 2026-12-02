@@ -111,6 +111,7 @@ def test_projection_keeps_each_statically_bounded_loop_declaration(tmp_path):
     assert sorted(r['initial_volume_uL'] for r in rows)==[0,10,10,90,100]
 
 
+@pytest.mark.integration
 def test_opentrons_official_simulator_accepts_late_source(tmp_path):
     from culsma_os.bootstrap import OSApplicationFactory
     from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture

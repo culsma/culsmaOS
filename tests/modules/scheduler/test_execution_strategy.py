@@ -127,6 +127,7 @@ class TestExecutionStrategy:
         assert batch.calls == ["run"] and fixture.calls == []
 
 
+@pytest.mark.integration
 class TestExecutionStrategyIntegration:
     def test_default_path_completes_transfer_and_releases_reservation(self, tmp_path):
         factory = FakeSessionFactory()

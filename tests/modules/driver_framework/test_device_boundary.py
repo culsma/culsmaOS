@@ -23,6 +23,7 @@ class TestDeviceBoundary:
         }
         connection.close()
 
+    @pytest.mark.integration
     def test_driver_resource_requirements_admit_without_stroke_assumptions(
         self, tmp_path
     ):

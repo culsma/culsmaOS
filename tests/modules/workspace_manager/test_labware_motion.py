@@ -15,6 +15,7 @@ from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture,
 from tests.support.workspace_manager.labware_motion import SOURCE, MotionFixture
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("pipette", ["flex_1channel_1000", "flex_1channel_50"])
 def test_move_transfer_return_matches_language(tmp_path, monkeypatch, pipette):
     def change(raw):
@@ -53,6 +54,7 @@ def test_move_transfer_return_matches_language(tmp_path, monkeypatch, pipette):
         app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("problem", ["occupied", "unknown-step", "untyped-carrier"])
 def test_route_rejections_have_no_actions(tmp_path, problem):
     def change(raw):
@@ -73,6 +75,7 @@ def test_route_rejections_have_no_actions(tmp_path, problem):
         app.close()
 
 
+@pytest.mark.integration
 def test_unknown_move_blocks_transfer_and_restart(tmp_path, monkeypatch):
     plan, context, app = MotionFixture().build(tmp_path)
     identity, pending = MotionFixture().waiting(app, plan)
@@ -102,6 +105,7 @@ def test_unknown_move_blocks_transfer_and_restart(tmp_path, monkeypatch):
         restarted.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("point", ["registration", "after-registration"])
 def test_saved_evidence_repairs_position_without_replay(tmp_path, monkeypatch, point):
     plan, context, app = MotionFixture().build(tmp_path)
@@ -135,6 +139,7 @@ def test_saved_evidence_repairs_position_without_replay(tmp_path, monkeypatch, p
         restarted.close()
 
 
+@pytest.mark.integration
 def test_position_registration_does_not_change_material(tmp_path):
     plan, _, app = MotionFixture().build(tmp_path)
     try:
@@ -162,6 +167,7 @@ def test_motion_architecture():
     assert "material.reconcile" not in ast.get_source_segment(source, motion)
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("problem", ["missing-receipt", "malformed-completion"])
 def test_unconfirmed_motion_never_commits_position(tmp_path, monkeypatch, problem):
     plan, context, app = MotionFixture().build(tmp_path)
@@ -196,6 +202,7 @@ def test_unconfirmed_motion_never_commits_position(tmp_path, monkeypatch, proble
         restarted.close()
 
 
+@pytest.mark.integration
 def test_cancel_repairs_completed_motion_without_pipetting(tmp_path, monkeypatch):
     plan, context, app = MotionFixture().build(tmp_path)
     identity, pending = MotionFixture().waiting(app, plan)
@@ -217,6 +224,7 @@ def test_cancel_repairs_completed_motion_without_pipetting(tmp_path, monkeypatch
         restarted.close()
 
 
+@pytest.mark.integration
 def test_repeated_runs_keep_position_history_and_do_not_double_register(tmp_path):
     plan, context, app = MotionFixture().build(tmp_path)
     try:

@@ -32,6 +32,7 @@ class TestRunFinalization:
             finally:
                 inspector.close()
 
+    @pytest.mark.integration
     def test_status_before_cleanup(self, tmp_path, monkeypatch):
         factory, app, run_id = self.begin(tmp_path)
         def crash(*args):
@@ -51,6 +52,7 @@ class TestRunFinalization:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize("point", ["before-release", "after-release", "before-terminal-save"])
     def test_crash_windows(self, tmp_path, monkeypatch, point):
         factory, app, run_id = self.begin(tmp_path)
@@ -90,6 +92,7 @@ class TestRunFinalization:
         finally:
             restarted.close()
 
+    @pytest.mark.integration
     def test_failed_body_cleanup(self, tmp_path, monkeypatch):
         _, app, run_id = self.begin(tmp_path)
         lifecycle = app.client.lifecycle
@@ -112,6 +115,7 @@ class TestRunFinalization:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_cancelled_body_cleanup(self, tmp_path, monkeypatch):
         _, app, run_id = self.begin(tmp_path)
         lifecycle = app.client.lifecycle
@@ -130,6 +134,7 @@ class TestRunFinalization:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_crash_before_body_checkpoint_commit(self, tmp_path, monkeypatch):
         factory, app, run_id = self.begin(tmp_path)
         def crash(*args, **kwargs):
@@ -151,6 +156,7 @@ class TestRunFinalization:
         finally:
             restarted.close()
 
+    @pytest.mark.integration
     def test_orphan_permit_prevents_terminal_release(self, tmp_path):
         from culsma_os.transfer_engine.models import TransferRequest
         factory, app, run_id = self.begin(tmp_path)
@@ -169,6 +175,7 @@ class TestRunFinalization:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_no_device_cancel(self, tmp_path):
         factory, app, run_id = self.begin(tmp_path)
         try:
@@ -189,6 +196,7 @@ class TestRunFinalization:
             app.client.run_until_settled(run_id)
         return found[0]
 
+    @pytest.mark.integration
     @pytest.mark.parametrize("field", ["run", "revision", "outcome", "evidence", "release"])
     def test_completion_requires_matching_proof(self, tmp_path, monkeypatch, field):
         _, app, run_id = self.begin(tmp_path)
@@ -205,6 +213,7 @@ class TestRunFinalization:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_revision_conflict(self, tmp_path, monkeypatch):
         _, app, run_id = self.begin(tmp_path)
         state = app.client.lifecycle.state
@@ -257,6 +266,7 @@ class TestRunFinalization:
                 assert "self.tasks.save(" not in path.read_text(), path
 
 
+@pytest.mark.integration
 class TestMagneticFinalization:
     @pytest.mark.parametrize("point", ["before-cleanup", "before-execute", "after-device", "after-evidence", "after-reservation-release"])
     def test_read_only_status_at_crash_windows(self, tmp_path, monkeypatch, point):

@@ -1,4 +1,3 @@
-from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -6,12 +5,9 @@ import pytest
 from culsma.runtime.state import init_state
 from culsma_os.device_manager.instruments.centrifuge.rounds import best_cover, choose_rounds, plan_spin_rounds
 from culsma_os.device_manager.instruments.execution_models import CentrifugeIntent
-from culsma_os.device_manager.models import ExecutionFeedbackCapabilities
 from culsma_os.driver_framework.models import DeviceRounds
 from culsma_os.workspace_manager.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
-from tests.modules.scheduler.test_batch_execution import BatchDevicePort
-from tests.support.common import TestAddress
-from tests.support.processing_engine.processing_centrifuge_separation import SeparationContractFixture
+from tests.support.processing_engine.plate_rounds import FourPlates
 
 
 def test_complete_pairing_can_require_reconsidering_first_match():
@@ -46,31 +42,7 @@ def test_three_targets_cannot_use_another_sample_as_a_counterweight():
     assert checks[-1]['balance_labware'] == 'D'
 
 
-class SpinBatchPort(BatchDevicePort):
-    def describe_batch(self, plan):
-        return {'member_step_ids': [op.intent.step_id for op in plan.operations],
-                'resource_requirements': {'tips': sum(len(getattr(op.intent, 'aliquots', ()))
-                                                      for op in plan.operations)}}
-
-
-class FourPlates(SeparationContractFixture):
-    outcome = 'completed'
-
-    def build(self, context):
-        _, snapshot, _, _, mapper = super().build(context)
-        self.port = SpinBatchPort()
-        self.port.outcome = self.outcome
-        plates = list('ABCD')
-        cap = {'labware': plates, 'sample_bucket_count': 2, 'balance_labware': 'D',
-               'balance_policy': {'rated_imbalance_mg': 50000, 'tolerance_factor': .5}}
-        snapshot = replace(snapshot, feedback_capabilities=ExecutionFeedbackCapabilities(('operation', 'batch')),
-                           processing_capabilities={'centrifuge': {'rotor': cap}},
-                           labware_geometries={p: (8, 12) for p in plates})
-        slots = {f'entry.s{2+3*i}::well::A1::alloc': TestAddress(p, 'A1') for i, p in enumerate(plates)}
-        slots['entry.s0::alloc'] = TestAddress('source', '1')
-        return self.port, snapshot, slots, {(a.labware, a.well): 2200 for a in slots.values()}, mapper
-
-
+@pytest.mark.integration
 @pytest.mark.parametrize(('count', 'outcome'), [(3, 'completed'), (4, 'completed'), (4, 'unknown')])
 def test_protocol_group_runs_as_two_spins(tmp_path, count, outcome):
     names = list('abcd')

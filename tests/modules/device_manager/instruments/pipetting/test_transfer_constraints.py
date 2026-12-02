@@ -27,6 +27,7 @@ class TestTransferConstraints:
     def test_invalid_constraints_reject(self,payload):
         with pytest.raises(ValueError,match='TRANSFER_CONSTRAINT_INVALID'):TransferConstraintInteractor().resolve(payload)
 
+    @pytest.mark.integration
     def test_unsupported_device_rejects_during_preflight(self,tmp_path):
         plan,_,app=PCRFixture().build(tmp_path,configure=lambda r:r['transfer_policy'].pop('precision_method'))
         try:
@@ -36,6 +37,7 @@ class TestTransferConstraints:
             assert not app.host.gateway.port.session.backend.protocol.commands()
         finally:app.close()
 
+    @pytest.mark.integration
     def test_resolved_request_and_frozen_plan_preserve_methods(self,tmp_path):
         plan,_,app=PCRFixture().build(tmp_path)
         try:
@@ -58,6 +60,7 @@ class TestTransferConstraints:
         payload=asdict(snapshot);payload.pop('transfer_requirements')
         assert SqliteDeviceRepository.decode_snapshot(json.dumps(payload)).transfer_requirements==()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('fault',['device','method-receipt'])
     def test_unknown_transfer_blocks_pcr_and_restart(self,tmp_path,monkeypatch,fault):
         plan,context,app=PCRFixture().build(tmp_path);session=app.host.gateway.port.session

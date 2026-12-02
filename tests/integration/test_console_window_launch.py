@@ -7,6 +7,7 @@ from tests.support.paths import ROOT
 from tests.support.integration.shared_setup import SharedSetupHarness
 
 
+@pytest.mark.ui
 @pytest.mark.skipif(not all(os.environ.get(key) for key in ['CULSMA_OS_BROWSER_MODULES','CULSMA_OS_CHROME']),reason='Explicit local browser environment required')
 def test_double_click_executes_once_and_result_survives_window_close(tmp_path):
     with SharedSetupHarness(tmp_path,submit=False,programs=True) as shared:

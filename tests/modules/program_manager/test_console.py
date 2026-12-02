@@ -6,6 +6,18 @@ from tests.support.console.http import ResidentReadFixture
 
 
 class TestConsoleCommand:
+    def test_run_progress_is_read_only_and_preserved_on_refresh(self):
+        resident = ResidentReadFixture()
+        resident.responses['status'].update(run_id='run-1', status='waiting')
+        resident.responses['run-evidence']['progress'] = {
+            'run_id': 'run-1', 'state': 'observed', 'step_count': 3, 'observed_at': 'unchanged',
+            'current_steps': [{'step_id': 's2', 'ordinal': 2, 'kind': 'centrifuge'}]}
+        reader = ConsoleCommandInteractor(resident)
+        first = reader.execute(ConsoleReadRequest('run', 'run-1')).data['run_progress']
+        assert first['title'] == '2/3 · Centrifuge'
+        assert reader.execute(ConsoleReadRequest('run', 'run-1')).data['run_progress'] == first
+        assert all(c['action'] in {'status', 'run-evidence'} for c in resident.calls)
+
     def test_station_reads_existing_owners_without_advancing(self):
         resident = ResidentReadFixture()
         resident.responses['host-status'].update(blocked_run='run-1', blocked_reason='unknown')

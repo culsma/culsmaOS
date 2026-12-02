@@ -7,6 +7,7 @@ from tests.support.paths import ROOT
 from tests.support.integration.shared_setup import SharedSetupHarness
 
 
+@pytest.mark.ui
 @pytest.mark.skipif(not all(os.environ.get(key) for key in ['CULSMA_OS_BROWSER_MODULES','CULSMA_OS_CHROME']),reason='Explicit local browser environment required')
 def test_single_workstation_navigation_preserves_the_loading_gate(tmp_path,monkeypatch):
     culsma_driver_hamilton = pytest.importorskip('culsma_driver_hamilton', reason='Optional Hamilton driver is not installed')

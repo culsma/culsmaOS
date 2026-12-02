@@ -9,6 +9,7 @@ from tests.support.paths import ROOT
 from tests.support.integration.shared_setup import SharedSetupHarness
 
 
+@pytest.mark.ui
 @pytest.mark.skipif(not all(os.environ.get(key) for key in ['CULSMA_OS_BROWSER_MODULES','CULSMA_OS_CHROME','CULSMA_OS_MCP_SDK_PATH']),reason='Explicit browser and optional MCP SDK required')
 def test_mcp_view_requests_reach_browser_without_executing_experiment(tmp_path,monkeypatch):
     culsma_driver_hamilton = pytest.importorskip('culsma_driver_hamilton', reason='Optional Hamilton driver is not installed')

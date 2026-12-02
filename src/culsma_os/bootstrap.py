@@ -178,6 +178,9 @@ class OSApplicationFactory:
             RunWorkspaceInteractor(task_repository, codec, strict=context.workspace_config_path is not None),
         )
         gateway = DriverGatewayInteractor(port, device, receipt_mapper)
+        from .run_progress.execution import RunProgressExecution
+        from .run_progress.repository import RunProgressRepository
+        gateway.progress = RunProgressExecution(RunProgressRepository(connections[1]))
         transfer = TransferPreparationInteractor(space, device, gateway, snapshot.device_id, (CentrifugeTransferInteractor(), MagneticTransferInteractor()),
             preparation=PipettingExecutionPreparationInteractor(gateway),
             transfer_assessor=getattr(port, 'transfer_assessor', None))
@@ -207,6 +210,7 @@ class OSApplicationFactory:
             SqliteRunEventRepository(connections[7]),
             usage,
         )
+        processing.evidence = evidence
         from .resource_manager.repository import SqliteSupplyLoadRepository
         consumables=ConsumableInteractor(device,evidence,SqliteSupplyLoadRepository(connections[8]))
         device.consumables=consumables

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'console/steps.dart';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +77,7 @@ void main() {
       await tester.tap(file);
       await tester.pump(const Duration(milliseconds: 60));
       await tester.tap(file);
+      await confirmSimulation(tester, c);
       for (var i = 0; i < 100; i++) {
         await tester.pump(const Duration(milliseconds: 100));
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -96,16 +98,23 @@ void main() {
       await tester.tap(file);
       await tester.pump(const Duration(milliseconds: 60));
       await tester.tap(file);
+      await confirmSimulation(tester, c);
       for (var i = 0; i < 100; i++) {
         await tester.pump(const Duration(milliseconds: 100));
         await Future<void>.delayed(const Duration(milliseconds: 50));
         if (!c.busy) await c.refresh();
         if (c.active?.entityId != completedId &&
-            c.runs[c.active?.entityId]?['status'] == 'failed')
+            c.runs[c.active?.entityId]?['status'] == 'completed')
           break;
       }
       await tester.pumpAndSettle();
-      expect(find.text('More tips are needed'), findsOneWidget);
+      expect(c.active?.entityId, isNot(completedId));
+      expect(
+        c.runs[c.active?.entityId]?['status'],
+        'completed',
+        reason: c.message,
+      );
+      expect(find.text('More tips are needed'), findsNothing);
       expect(find.byKey(const Key('run-open-files')), findsOneWidget);
       expect(find.textContaining('BATCH_PREPARATION_REJECTED'), findsNothing);
       expect(find.textContaining('semantic steps'), findsNothing);

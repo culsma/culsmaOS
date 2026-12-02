@@ -16,6 +16,7 @@ from tests.support.processing_engine.processing_thermocycler import SCALAR_SOURC
 
 
 class TestThermocyclerProcessing:
+    @pytest.mark.integration
     def test_transfer_holds_transfer(self, tmp_path):
         plan, context, app = ThermocyclerFixture().build(tmp_path, CYCLE_SOURCE)
         try:
@@ -46,6 +47,7 @@ class TestThermocyclerProcessing:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('kind', ['fractional', 'range', 'collateral'])
     def test_rejects_before_module_commands(self, tmp_path, kind):
         source = DECLARATIONS + 'with env(thermal=37C,duration=1s) { hold(w[0]); }'
@@ -62,6 +64,7 @@ class TestThermocyclerProcessing:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_unknown_hold_retains_isolation(self, tmp_path, monkeypatch):
         plan, context, app = ThermocyclerFixture().build(tmp_path)
         session = app.host.gateway.port.session
@@ -89,6 +92,7 @@ class TestThermocyclerProcessing:
         finally:
             restarted.close()
 
+    @pytest.mark.integration
     def test_saved_receipt_recovers_without_reheating(self, tmp_path, monkeypatch):
         plan, context, app = ThermocyclerFixture().build(tmp_path)
         identity, pending = ThermalFixture().waiting_hold(app, plan)
@@ -114,10 +118,10 @@ class TestThermocyclerProcessing:
         finally:
             restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('entry', ['os', 'language'])
     def test_cli_entrypoints(self, tmp_path, entry):
-        plan, context, app = ThermocyclerFixture().build(tmp_path, CYCLE_SOURCE)
-        app.close()
+        plan, context = ThermocyclerFixture().prepare(tmp_path, CYCLE_SOURCE)
         artifacts = tmp_path / 'cli-artifacts'
         module = 'culsma_os.cli' if entry == 'os' else 'culsma.cli'
         result = subprocess.run([sys.executable, '-m', module, 'run', str(tmp_path/'protocol.culs'),
@@ -128,6 +132,7 @@ class TestThermocyclerProcessing:
         assert receipt['ok'] and receipt['user_result']['os']['status'] == 'completed'
 
 
+    @pytest.mark.integration
     def test_volume_tracks_confirmed_transfers(self, tmp_path, monkeypatch):
         source = SCALAR_SOURCE + 'with env(thermal=37C,duration=1s) { hold(w[0]); }'
         plan, context, app = ThermocyclerFixture().build(tmp_path, source)
@@ -146,6 +151,7 @@ class TestThermocyclerProcessing:
             assert TransferMatrixFixture().volumes(result) == (170, 30)
         finally: app.close()
 
+    @pytest.mark.integration
     def test_group_uses_largest_well(self, tmp_path):
         source = DECLARATIONS.replace('p[A1]', 'p[A1:B1]') + ' w << [stock:20uL]; w[1] << [stock:50uL]; with env(thermal=37C,duration=1s) { hold(w); }'
         plan, context, app = ThermocyclerFixture().build(tmp_path, source)
@@ -158,7 +164,16 @@ class TestThermocyclerProcessing:
         finally: app.close()
 
     @pytest.mark.parametrize('volume', [None, -1, True, float('nan'), float('inf')])
-    def test_invalid_material_volume_rejects(self, tmp_path, volume):
+    def test_invalid_material_volume_rejects(self, volume):
+        from culsma_os.workspace_manager.models import ResolvedContainerRef
+        target = ResolvedContainerRef('sample')
+        state = {'containers': {'sample': {'volume_uL': volume}}}
+        captured, = ProcessingMaterialVolumeInteractor().capture(state, (target,))
+        assert captured.reference == target and captured.volume_uL is None
+
+    @pytest.mark.integration
+    def test_unavailable_volume_prevents_device_commands(self, tmp_path):
+        volume = None
         plan, context, app = ThermocyclerFixture().build(tmp_path)
         identity, pending = ThermalFixture().waiting_hold(app, plan)
         snapshot = deepcopy(pending.before_material_state)

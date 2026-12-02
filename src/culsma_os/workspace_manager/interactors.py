@@ -780,6 +780,17 @@ class WorkspacePlanningInteractor:
         locations = self.validate_catalogue(catalogue)
         order = {(p['labware'], p['well']): n for n, p in enumerate(locations)}
         preferences = {} if preferences is None else deepcopy(preferences)
+        auxiliary = None
+        if isinstance(preferences, dict) and 'counterbalance' in preferences:
+            from culsma_os.device_manager.instruments.centrifuge.preparation.loading import CounterbalanceLoading
+            auxiliary = CounterbalanceLoading.resolve_loading_resources(preferences.pop('counterbalance'), locations)
+            water = auxiliary['water_source']
+            counterplates = {auxiliary['plate'], *auxiliary.get('alternative_plates', {})}
+            reserved = [row for row in locations if row['labware'] in counterplates
+                        or (row['labware'] == water['labware'] and
+                            (auxiliary['source_geometry'] or row['well'] == water['well']))]
+            occupied = {(row['labware'], row['occupancy_group']) for row in reserved if row.get('occupancy_group')}
+            locations = [row for row in locations if row not in reserved and (row['labware'], row.get('occupancy_group')) not in occupied]
         if not isinstance(preferences, dict) or set(preferences) - {'fixed', 'preferred'}:
             raise ValueError('SETUP_PREFERENCES_INVALID')
         ids = {d['allocation_id'] for d in demands}
@@ -845,7 +856,8 @@ class WorkspacePlanningInteractor:
                           'model': location.get('model'), 'display': deepcopy(location.get('display', {})), 'selection': 'fixed' if demand['allocation_id'] in fixed else 'automatic',
                           'preferred_satisfied': demand['allocation_id'] not in preferred or preferred[demand['allocation_id']] == address})
         return {'bindings': bindings, 'items': items, 'candidates': deepcopy(locations),
-                'loadout': self.loading_checklist(items),
+                'loadout': self.loading_checklist(items) + (CounterbalanceLoading.describe_auxiliary_loadout(auxiliary) if auxiliary else []),
+                **({'counterbalance': auxiliary} if auxiliary else {}),
                 **({'layout': deepcopy(catalogue['layout'])} if catalogue.get('layout') is not None else {}),
                 'supplies': deepcopy(catalogue.get('supplies', [])),
                 **({'installed_fixtures': deepcopy(catalogue['installed_fixtures'])}

@@ -42,9 +42,9 @@ def run():
                     print({'status':row['status'],'error':row['error']},flush=True)
             assert result.returncode==0,'See run-artifacts/native-files/flutter-e2e.log'
             runs=shared.client.execute({'action':'runs'})['runs']
-            assert len(runs)==2 and sorted(row['status'] for row in runs)==['completed','failed'],runs
-            assert len(shared.backend.calls)==1
-            print('Native Files E2E passed: installation root, preview, folder navigation, installation snapshot, double-click result, exhausted-tip guidance without another device action; isolated device double.',flush=True)
+            assert len(runs)==2 and all(row['status']=='completed' for row in runs),runs
+            assert len(shared.backend.calls)==2
+            print('Native Files E2E passed: installation root, preview, folder navigation, installation snapshot, reviewed confirmation, repeated simulation with fresh declared tips; isolated device double.',flush=True)
 
 
 if __name__=='__main__':run()

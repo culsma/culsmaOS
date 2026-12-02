@@ -10,6 +10,7 @@ from tests.support.common import FakeSessionFactory, ProgramFixture
 from culsma_os.resource_manager.models import ResourceConflict
 
 
+@pytest.mark.integration
 class TestRunReservation:
     def begin(self, app):
         app.client.start()
@@ -247,6 +248,7 @@ finally:
             app.close()
 
 
+@pytest.mark.integration
 class TestStationUsageMigration:
     def test_local_and_shared_usage_are_unioned_by_identity(self, tmp_path):
         factory = FakeSessionFactory()
@@ -274,6 +276,7 @@ class TestStationUsageMigration:
             app.close()
 
 
+@pytest.mark.integration
 class TestRunControl:
     def test_cli_resume_uses_saved_run_without_resubmission(self, tmp_path):
         from culsma_os.program_manager.models import HostBuildContext
@@ -375,6 +378,7 @@ cli.CulsmaOSCLI.main(sys.argv[1:])
             app.close()
 
 
+@pytest.mark.integration
 class TestTerminalReservationRecovery:
     def test_completed_checkpoint_before_parent_release_can_be_finished(self, tmp_path, monkeypatch):
         from culsma_os.bootstrap import OSApplicationFactory

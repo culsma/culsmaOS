@@ -9,6 +9,7 @@ from tests.support.console.http import ConsoleHTTPHarness
 from tests.support.console.view_interaction import Observation, STATE
 
 
+@pytest.mark.integration
 def test_http_renderer_identity_and_transport_shape_are_checked(tmp_path):
     tokens=TokenInteractor(SessionCredentialRepository());repo=SqliteViewInteractionRepository(tmp_path/'views.sqlite3','s')
     server=ConsoleHTTPServer(ConsoleSettings(tmp_path/'host.sock',0),None,

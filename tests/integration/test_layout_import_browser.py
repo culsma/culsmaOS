@@ -9,6 +9,7 @@ from tests.support.paths import ROOT
 from tests.support.integration.shared_setup import SharedSetupHarness
 
 
+@pytest.mark.ui
 @pytest.mark.skipif(not all(os.environ.get(key) for key in ['CULSMA_OS_BROWSER_MODULES','CULSMA_OS_CHROME']),
     reason='Explicit browser environment required')
 def test_native_import_reviews_real_layout_and_only_accepts_lossless_conversion(tmp_path,monkeypatch):

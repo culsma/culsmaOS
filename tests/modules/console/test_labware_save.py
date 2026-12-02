@@ -6,6 +6,7 @@ import pytest
 from tests.support.paths import ROOT
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not (os.environ.get('CULSMA_OS_NODE') or shutil.which('node')),reason='Node presentation checks')
 def test_single_save_rejection_and_receipt_state_machine():
     script=r"""

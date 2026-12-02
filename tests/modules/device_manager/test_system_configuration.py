@@ -16,6 +16,7 @@ from tests.support.transfer_engine.plate96 import PlateFixture
 from tests.support.device_manager.system_configuration import PIPETTES, PROFILES, SOURCE, GROUP_SOURCE, ConfigurationFixture
 
 
+@pytest.mark.integration
 class TestSystemConfiguration:
     @pytest.mark.parametrize('pipette,mount,policy,flows', PROFILES)
     def test_same_program_profile_matrix(self, tmp_path, monkeypatch, pipette, mount, policy, flows, record_property):
@@ -215,8 +216,7 @@ class TestSystemConfiguration:
     def test_cli_applies_external_configuration(self, tmp_path, entry):
         fixture = ConfigurationFixture()
         source = SOURCE.replace('source:20uL', 'source:45uL')
-        plan, context, app = fixture.build(tmp_path, source, mount='left', policy='balanced_split')
-        app.close()
+        plan, context = fixture.prepare(tmp_path, source, mount='left', policy='balanced_split')
         artifacts = tmp_path/'cli-artifacts'
         command = [str(Path(sys.executable).parent/'culsma')] if entry == 'language' else [sys.executable, '-m', 'culsma_os.cli']
         completed = subprocess.run([*command, 'run', str(tmp_path/'protocol.culs'), '--driver', 'os-opentrons-simulator' if entry == 'language' else 'opentrons-simulator', '--driver-config', str(context.config_path), '--artifacts-dir', str(artifacts)], capture_output=True, text=True)

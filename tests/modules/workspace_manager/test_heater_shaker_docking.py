@@ -16,6 +16,7 @@ from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture,
 from tests.support.workspace_manager.heater_shaker_docking import BASE, HEAT, SHAKE, TAIL, SOURCE, HeaterShakerDockingFixture
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('shake_only',[False,True])
 def test_dock_heat_shake_undock_transfer(tmp_path, shake_only):
     plan, _, app = HeaterShakerDockingFixture().build(tmp_path, shake_only=shake_only)
@@ -54,10 +55,10 @@ def test_dock_heat_shake_undock_transfer(tmp_path, shake_only):
     finally: app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('entry',['language','os'])
 def test_cli_complete_docking_chain(tmp_path, entry):
-    plan, _, app = HeaterShakerDockingFixture().build(tmp_path)
-    app.close()
+    plan, _ = HeaterShakerDockingFixture().prepare(tmp_path)
     (tmp_path/'protocol.culs').write_text(SOURCE)
     artifacts = tmp_path/'cli-artifacts'
     completed = subprocess.run([sys.executable,'-m','culsma.cli' if entry == 'language' else 'culsma_os.cli',
@@ -68,6 +69,7 @@ def test_cli_complete_docking_chain(tmp_path, entry):
     assert result['ok'] and result['user_result']['os']['registered_material']['version'] == 4
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('stage',['open-before','open-after','move-after'])
 def test_unknown_latch_or_motion_blocks_processing(tmp_path, monkeypatch, stage):
     plan, context, app = HeaterShakerDockingFixture().build(tmp_path)
@@ -97,6 +99,7 @@ def test_unknown_latch_or_motion_blocks_processing(tmp_path, monkeypatch, stage)
     finally: restarted.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('proof',['missing','different'])
 def test_missing_access_evidence_never_registers_position(tmp_path, monkeypatch, proof):
     plan, context, app = HeaterShakerDockingFixture().build(tmp_path)
@@ -125,6 +128,7 @@ def test_missing_access_evidence_never_registers_position(tmp_path, monkeypatch,
     finally: restarted.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('move',[0,1])
 @pytest.mark.parametrize('after_registration',[False,True])
 def test_docking_restart_never_replays_completed_move(tmp_path, monkeypatch, move, after_registration):
@@ -156,6 +160,7 @@ def test_docking_restart_never_replays_completed_move(tmp_path, monkeypatch, mov
     finally: restarted.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('method',['deactivate_heater','deactivate_shaker'])
 def test_unknown_processing_prevents_unload(tmp_path, monkeypatch, method):
     plan, _, app = HeaterShakerDockingFixture().build(tmp_path)
@@ -172,6 +177,7 @@ def test_unknown_processing_prevents_unload(tmp_path, monkeypatch, method):
     finally: app.close()
 
 
+@pytest.mark.integration
 def test_transfer_on_current_adapter_uses_latch_prerequisite(tmp_path):
     def change(raw): raw['labware_moves'].pop(next(reversed(raw['labware_moves'])))
     plan, _, app = HeaterShakerDockingFixture().build(tmp_path,change)
@@ -193,6 +199,7 @@ def test_docking_architecture():
     assert 'required_access' in source and 'completed_access' in source
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('stage',['open-before','open-after','move-after'])
 def test_unknown_unload_preserves_docked_position(tmp_path, monkeypatch, stage):
     plan, context, app = HeaterShakerDockingFixture().build(tmp_path)

@@ -130,6 +130,8 @@ def test_hamilton_selection_is_explicit_and_retains_existing_opentrons_station(t
     (defaults/'transfer.culs').write_text('Hamilton private example')
     (defaults/'loadout.json').write_text('{}')
     (p.addon/'packages').mkdir()
+    (p.addon/'profiles/magnetic').mkdir(parents=True)
+    (p.addon/'profiles/magnetic/loadout.json').write_text('{}')
     (p.addon/'LabWare').mkdir()
     p.select_profile('hamilton-local')
     h=MacPreviewProduct(p.resources,p.user_home,tmp_path);h.initialize()
@@ -174,8 +176,43 @@ def test_packaged_driver_uses_existing_hamilton_station_files(tmp_path):
     defaults.mkdir(parents=True)
     for name in ('deck.json', 'loadout.json', 'transfer.culs'):
         (defaults / name).write_text('existing station')
+    (station.addon/'profiles/magnetic').mkdir(parents=True)
+    (station.addon/'profiles/magnetic/loadout.json').write_text('{}')
     station.select_profile('hamilton-local')
     selected = MacPreviewProduct(p.resources, p.user_home, tmp_path)
     selected.initialize()
     assert selected.driver_packages == packages
     assert (selected.state / 'deck.json').read_text() == 'existing station'
+
+
+def test_bundled_hamilton_configuration_is_complete_without_addon(tmp_path, monkeypatch):
+    p = product(tmp_path)
+    spec = importlib.util.spec_from_file_location('mac_builder', ROOT/'tools/build_mac_product.py')
+    builder = importlib.util.module_from_spec(spec); spec.loader.exec_module(builder)
+    addon = p.resources/'hamilton'
+    builder.MacProductBuilder().copy_hamilton_configuration(ROOT, addon)
+    (addon/'packages').mkdir()
+    p = MacPreviewProduct(p.resources, p.user_home, tmp_path)
+    p.select_profile('hamilton-local')
+    selected = MacPreviewProduct(p.resources, p.user_home, tmp_path)
+    selected.initialize()
+    assert not p.addon.exists()
+    config = json.loads((selected.state/'deck.json').read_text())
+    assert config['execution_selection'] == {'mode':'simulation', 'simulator':'local_model'}
+    assert all(config['execution']['capacities_uL'][name] == 2200
+               for name in ('DWP96_E2', 'DWP96_E4'))
+    assert set(config['processing']) >= {'hhs', 'magnet'}
+    for path in selected.station_profiles()[1]['required_paths']:
+        assert Path(path).exists()
+    # Configure the actual launcher environment while keeping this test isolated.
+    import os, sys
+    monkeypatch.setattr(os, 'environ', dict(os.environ))
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    monkeypatch.setattr(sys, 'dont_write_bytecode', sys.dont_write_bytecode)
+    selected.configure_environment('service')
+    for key in ('CULSMA_HAMILTON_LOCAL_LOADOUT', 'CULSMA_HAMILTON_LOCAL_MAGNETIC_LOADOUT'):
+        assert Path(os.environ[key]).is_file()
+        assert Path(os.environ[key]).is_relative_to(addon)
+    (selected.state/'deck.json').write_text('user config')
+    selected.initialize()
+    assert (selected.state/'deck.json').read_text() == 'user config'

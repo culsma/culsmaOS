@@ -29,6 +29,12 @@ class DriverGatewayInteractor:
         self.reservations = reservations
         self.feedback = FeedbackContractInteractor(device)
         self.legacy_method_selections = None
+        self.progress = None
+
+    def execute_observed(self, plan, attempt_id, operation):
+        if self.progress is None:
+            return operation()
+        return self.progress.execute_with_progress(self.port, plan, attempt_id, operation)
 
     def prepare_vendor(self, operation, operation_id, *arguments):
         try:
@@ -119,8 +125,20 @@ class DriverGatewayInteractor:
             self.device.validate_ready(plan.context)
             self.feedback.validate_current(plan)
             return self.feedback.normalize(plan, self.receipt_mapper.map(
-                plan, self.port.execute(plan.vendor_plan, attempt_id)
+                plan, self.execute_observed(plan, attempt_id, lambda: self.port.execute(plan.vendor_plan, attempt_id))
             ))
+
+    def execute_batch_stage(self, plan, permit, root, ordinal, stage_attempt_id):
+        with self.dispatch_guard(permit, root.run_id):
+            if (permit.effect_id != root.effect_id or permit.attempt_id != root.attempt_id
+                    or plan.context.resource_ids != permit.resources or plan.context.run_id != root.run_id
+                    or plan.effect_id != f'{root.effect_id}/stage/{ordinal}'
+                    or plan.description.get('batch_parent') != root.effect_id):
+                raise ValueError('BATCH_STAGE_PERMIT_MISMATCH')
+            self.device.validate_ready(plan.context)
+            self.feedback.validate_current(plan)
+            receipt = self.execute_observed(plan, stage_attempt_id, lambda: self.port.execute(plan.vendor_plan, stage_attempt_id))
+            return self.feedback.normalize(plan, self.receipt_mapper.map(plan, receipt))
 
     def execute_group_member(self, group, member, permit, group_attempt_id, member_attempt_id):
         with self.dispatch_guard(permit, group.context.run_id):
@@ -130,22 +148,31 @@ class DriverGatewayInteractor:
                 raise ValueError("DRIVER_GROUP_PERMIT_MISMATCH")
             self.device.validate_ready(member.context)
             self.feedback.validate_current(member)
-            return self.feedback.normalize(member, self.receipt_mapper.map(member, self.port.execute(member.vendor_plan, member_attempt_id)))
+            return self.feedback.normalize(member, self.receipt_mapper.map(member,
+                self.execute_observed(member, member_attempt_id, lambda: self.port.execute(member.vendor_plan, member_attempt_id))))
 
     def execute_processing_round(self, group, member, permit, group_attempt_id, member_attempt_id):
+        from dataclasses import replace
         covered = group.description['member_effect_ids']
         parent_id, _, phase = member.effect_id.rpartition('/')
         is_move = (member.description.get('operation_kind') == 'labware_move'
                    and parent_id in group.description.get('load_effect_ids', covered) and phase in ('load', 'unload'))
+        expected_context = group.context
+        if 'fill_effect_id' in member.description:
+            approved = next((op for op in group.operations if op.effect_id == member.effect_id), None)
+            if approved is None or approved.intent != member.intent:
+                raise ValueError('DRIVER_GROUP_PERMIT_MISMATCH')
+            expected_context = replace(group.context, expected_material=approved.expected_material)
         with self.dispatch_guard(permit, group.context.run_id):
             if (permit.effect_id != group.effect_id or permit.attempt_id != group_attempt_id
-                    or permit.resources != group.context.resource_ids or member.context != group.context
+                    or permit.resources != group.context.resource_ids
+                    or member.context != expected_context
                     or member.effect_id not in covered and not is_move):
                 raise ValueError('DRIVER_GROUP_PERMIT_MISMATCH')
             self.device.validate_ready(member.context)
             self.feedback.validate_current(member)
             return self.feedback.normalize(member, self.receipt_mapper.map(
-                member, self.port.execute(member.vendor_plan, member_attempt_id)))
+                member, self.execute_observed(member, member_attempt_id, lambda: self.port.execute(member.vendor_plan, member_attempt_id))))
 
     @property
     def supports_collective_execution(self):
@@ -214,7 +241,8 @@ class DriverGatewayInteractor:
                 raise ValueError("DRIVER_GROUP_PERMIT_MISMATCH")
             self.device.validate_ready(group.context)
             self.feedback.validate_current(group)
-            receipt = self.feedback.normalize(group, self.receipt_mapper.map(group, self.port.execute_group(group.vendor_plan, attempt_id)))
+            receipt = self.feedback.normalize(group, self.receipt_mapper.map(group,
+                self.execute_observed(group, attempt_id, lambda: self.port.execute_group(group.vendor_plan, attempt_id))))
             if receipt.outcome == "completed" and receipt.payload.get("member_step_ids") != [m.intent.step_id for m in group.members]:
                 from dataclasses import replace
                 return replace(receipt, outcome="unknown")
@@ -229,7 +257,8 @@ class DriverGatewayInteractor:
             self.device.validate_ready(group.context)
             self.feedback.validate_current(wave)
             receipt = self.feedback.normalize(wave, self.receipt_mapper.map(wave,
-                self.port.execute_group_wave(group.vendor_plan, wave.vendor_plan, wave_attempt_id)))
+                self.execute_observed(wave, wave_attempt_id,
+                    lambda: self.port.execute_group_wave(group.vendor_plan, wave.vendor_plan, wave_attempt_id))))
             if receipt.outcome == "completed" and receipt.payload.get("member_step_ids") != [m.intent.step_id for m in wave.members]:
                 from dataclasses import replace
                 return replace(receipt, outcome="unknown")

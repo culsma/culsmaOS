@@ -13,7 +13,8 @@ async def verify(socket,home,programs,store):
     async with Client(server,read_timeout_seconds=15) as client:
         names={tool.name for tool in (await client.list_tools()).tools}
         assert {'create_document','read_document','save_document','receive_files','inspect_program','view_state','open_view','view_request_status'}<=names
-        assert not any('confirm' in name or 'renderer' in name for name in names)
+        assert {name for name in names if 'confirm' in name} == {'confirm_loading'}
+        assert not any('renderer' in name or 'acknowledge' in name for name in names)
         async def call(name,**arguments):
             result=await client.call_tool(name,arguments)
             assert not result.is_error,result

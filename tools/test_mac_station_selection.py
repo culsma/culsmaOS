@@ -74,14 +74,10 @@ async def check(app, home, output):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app',type=Path,required=True)
-    parser.add_argument('--hamilton-addon',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     arguments=parser.parse_args();arguments.output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='culsma-selection-',dir='/private/tmp') as temporary:
         home=Path(temporary)/'Home';home.mkdir()
-        addon=home/'Library/Application Support/culsmaOS/addons/hamilton';addon.mkdir(parents=True)
-        # Real local addon content is read-only input; each station gets isolated writable state.
-        for name in ('packages','LabWare','defaults'):(addon/name).symlink_to((arguments.hamilton_addon/name).resolve(),target_is_directory=True)
         summary=asyncio.run(check(arguments.app.resolve(),home,arguments.output.resolve()))
         (arguments.output/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
         print(json.dumps(summary))

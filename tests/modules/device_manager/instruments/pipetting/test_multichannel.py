@@ -16,6 +16,7 @@ from tests.support.transfer_engine.multichannel import SOURCE, MultichannelOSFix
 
 
 class TestMultichannelOS:
+    @pytest.mark.integration
     @pytest.mark.parametrize('pipette',['p20_multi_gen2','p300_multi_gen2'])
     def test_os_column_matches_language_and_uses_one_wave(self,tmp_path,pipette):
         plan,context,app=MultichannelOSFixture().build(tmp_path,pipette=pipette)
@@ -43,6 +44,7 @@ class TestMultichannelOS:
             assert app.client.lifecycle.operations.material.get(run_id)[1]==result.state.artifacts['material_state']
         finally:app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('action',['aspirate','dispense','drop_tip'])
     def test_unknown_wave_marks_all_members_and_never_replays(self,tmp_path,monkeypatch,action):
         plan,context,app=MultichannelOSFixture().build(tmp_path)
@@ -69,6 +71,7 @@ class TestMultichannelOS:
             assert restarted.client.lifecycle.operations.resource.occupied()
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('crash_point',['projection','registration','transaction','resume'])
     def test_saved_wave_recovers_without_device_execution(self,tmp_path,monkeypatch,crash_point):
         plan,context,app=MultichannelOSFixture().build(tmp_path)
@@ -107,6 +110,7 @@ class TestMultichannelOS:
             assert restarted.client.lifecycle.evidence.known_consumption('opentrons')=={'tips':8}
         finally:restarted.close()
 
+    @pytest.mark.integration
     def test_intent_without_wave_evidence_blocks_replay(self,tmp_path,monkeypatch):
         plan,context,app=MultichannelOSFixture().build(tmp_path)
         run_id,pending=GroupFixture().pending(app,plan)
@@ -125,6 +129,7 @@ class TestMultichannelOS:
             assert restarted.client.lifecycle.operations.resource.occupied()
         finally:restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('case',['tube','missing','horizontal','unequal','scalar'])
     def test_os_multichannel_rejects_before_actions(self,tmp_path,case):
         source=SOURCE

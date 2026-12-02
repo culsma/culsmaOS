@@ -24,6 +24,7 @@ from tests.support.transfer_engine.transfer_matrix import BUFFER, CELLS, MEDIUM,
 
 
 class TestTransferMatrix:
+    @pytest.mark.integration
     @pytest.mark.parametrize('pipette,unit,policy,scale', list(product(PIPETTES, ('uL', 'mL', 'L'), ('single', 'balanced_split'), (0, 1, 2, 3))), ids=lambda v: str(v))
     def test_volume_unit_and_pipette_matrix(self, tmp_path, pipette, unit, policy, scale, record_property):
         minimum, maximum, _ = PIPETTES[pipette]
@@ -49,6 +50,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('case', SHAPES, ids=lambda c: c.name)
     def test_transfer_shapes(self, tmp_path, case, record_property):
         fixture = TransferMatrixFixture()
@@ -65,6 +67,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_whole_solution_moves_declared_volume_and_preserves_solute_mass(self, tmp_path):
         fixture = TransferMatrixFixture()
         load = (
@@ -81,6 +84,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_cell_count_uses_carrier_volume(self, tmp_path, record_property):
         fixture = TransferMatrixFixture()
         load = f'{CELLS}:100000cells, {MEDIUM}:300uL, content(kind=chemical, type=inorganic_compound, code="SALT"):10mg'
@@ -95,6 +99,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('name,body,load,capacity,code', [
         ('insufficient-stock','target << [source:250uL];', f'{BUFFER}:200uL',2000,'MAT_INSUFFICIENT_VOLUME'),
         ('target-capacity','target << [source:100uL];',f'{BUFFER}:200uL',50,'MAT_CONTAINER_OVERFLOW'),
@@ -144,6 +149,7 @@ class TestTransferMatrix:
         assert not checked.ok or not typed.ok
         record_property('coverage',json.dumps({'status':'expected_language_rejection','diagnostic':code}))
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('action,failed_call', [('pick_up_tip',1),('aspirate',1),('dispense',1),('drop_tip',1),('aspirate',2),('dispense',2)])
     def test_device_action_failure_retains_material_and_blocks_resume(self, tmp_path, monkeypatch, action, failed_call, record_property):
         fixture = TransferMatrixFixture()
@@ -182,6 +188,7 @@ class TestTransferMatrix:
         finally:
             restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('entry',['language','os'])
     @pytest.mark.parametrize('body,strokes', [('target << [source];',(200,)),('target << [source:25000cells];',(50,))])
     def test_expanded_original_cli(self,tmp_path,body,strokes,entry,record_property):
@@ -200,6 +207,7 @@ class TestTransferMatrix:
         receipts=[e['payload']['driver_payload'] for e in artifact['events'] if e['payload'].get('driver_code')=='OS_MATERIAL_REGISTERED']
         assert [t['volume_uL'] for r in receipts for t in r['transfers']]==pytest.approx(strokes)
         record_property('coverage',json.dumps({'status':'completed_'+entry+'_cli','strokes_uL':strokes}))
+    @pytest.mark.integration
     @pytest.mark.parametrize('body', [
         'repeat 2 { target << [source:50uL]; }',
         'repeat 2 { repeat 2 { target << [source:25uL]; } }',
@@ -217,6 +225,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_imported_protocol(self, tmp_path, record_property):
         (tmp_path/'move.culs').write_text('protocol Move(src,dst,amount) { dst << [src:amount]; }')
         fixture=TransferMatrixFixture()
@@ -228,6 +237,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('source_count,target_count',[(1,2),(3,1),(3,3)])
     @pytest.mark.parametrize('seed',[0,17,42])
     def test_generated_liquid_recipes(self,tmp_path,source_count,target_count,seed,record_property):
@@ -254,6 +264,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('problem',['missing-binding','insufficient-tips'])
     def test_binding_and_consumable_rejections(self,tmp_path,problem,record_property):
         fixture=TransferMatrixFixture()
@@ -291,6 +302,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_later_preparation_failure_keeps_previous_commit(self,tmp_path,record_property,monkeypatch):
         fixture=TransferMatrixFixture()
         plan=fixture.compile(fixture.source('target << [source:50uL]; target << [source:50uL];'),tmp_path)
@@ -314,6 +326,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('body,expected,strokes', [
         ('target << [source:50uL]; let late = tube(capacity=2000uL);',
          (150, 50, 0), (50,)),
@@ -330,6 +343,7 @@ class TestTransferMatrix:
         finally:
             app.close()
 
+    @pytest.mark.integration
     def test_missing_centrifuge_driver_rejects_before_action(self, tmp_path, record_property):
         fixture = TransferMatrixFixture()
         body = 'sep(sample=source,program=centrifuge_program(drive=12000g)); target << [source.contents[0]:50uL];'

@@ -9,6 +9,9 @@ def station_layout_fixture():
     """Resolve the site layout supplied for native import acceptance."""
     import os
     fixture = os.environ.get("CULSMA_OS_TEST_HAMILTON_LAYOUT")
-    if not fixture or not Path(fixture).is_file():
-        raise FileNotFoundError("Set CULSMA_OS_TEST_HAMILTON_LAYOUT to the station acceptance layout")
+    if not fixture:
+        import pytest
+        pytest.skip("Native import acceptance requires CULSMA_OS_TEST_HAMILTON_LAYOUT")
+    if not Path(fixture).is_file():
+        raise FileNotFoundError(f"Configured station acceptance layout does not exist: {fixture}")
     return Path(fixture)

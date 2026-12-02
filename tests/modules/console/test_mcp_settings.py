@@ -25,6 +25,7 @@ def settings(tmp_path,monkeypatch):
     return bridge, factory, value, driver
 
 
+@pytest.mark.integration
 def test_mcp_and_http_share_revisions_and_preserve_stale_edits(settings):
     bridge,factory,value,_=settings;tools=bridge.server
     http=factory.build(value)
@@ -47,6 +48,7 @@ def test_mcp_and_http_share_revisions_and_preserve_stale_edits(settings):
     finally:http.server_close()
 
 
+@pytest.mark.integration
 def test_vendor_conversion_validation_and_archives_use_real_driver(settings):
     bridge,_,_,driver=settings;tools=bridge.server
     path=station_layout_fixture()

@@ -25,7 +25,9 @@ class RunEvidenceInteractor:
             logical = [{**asdict(item),
                         'registration': self.material.inspect_registration(item.effect_id, item.completion_id)}
                        for item in journal.logical_completions]
+            progress = self.journal.inspect_progress(run_id)
             return {'schema': 'culsma_run_evidence_v1', 'source': 'os_records',
+                    'progress': progress,
                     'hardware_observed': False, 'accounting': journal.accounting,
                     'consistency': 'single_evidence_material_snapshot',
                     'ordering': 'insertion_order_within_each_record_kind',

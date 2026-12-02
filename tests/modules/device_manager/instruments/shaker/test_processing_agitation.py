@@ -15,6 +15,7 @@ from tests.support.processing_engine.processing_agitation import DECLARATIONS, S
 
 
 class TestAgitationProcessing:
+    @pytest.mark.integration
     def test_transfer_agitate_transfer(self, tmp_path):
         plan, context, app = AgitationFixture().build(tmp_path)
         try:
@@ -42,6 +43,7 @@ class TestAgitationProcessing:
             assert len(data['confirmed']) == 3
         finally: app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('motion', [',motion=orbital', ''])
     def test_combined_heat_and_shake_through_os(self, tmp_path, motion):
         body = ('with env(thermal=37C,duration=16h) {'
@@ -68,6 +70,7 @@ class TestAgitationProcessing:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('kind', ['fractional', 'too-low', 'too-high', 'linear', 'rotation', 'vortex',
                                      'environment', 'collateral', 'no-module', 'wrong-module'])
     def test_rejects_before_actions(self, tmp_path, kind):
@@ -101,6 +104,7 @@ class TestAgitationProcessing:
             assert not app.client.lifecycle.operations.resource.occupied()
         finally: app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('phase,method', [('close_latch','close_labware_latch'),('set_speed','set_and_wait_for_shake_speed'),
                                             ('hold','delay'),('deactivate','deactivate_shaker')])
     def test_unknown_blocks_following_transfer(self, tmp_path, monkeypatch, phase, method):
@@ -127,6 +131,7 @@ class TestAgitationProcessing:
             assert not restarted.host.gateway.port.session.backend.protocol.commands()
         finally: restarted.close()
 
+    @pytest.mark.integration
     def test_latch_failure_on_initial_transfer(self, tmp_path, monkeypatch):
         plan, context, app = AgitationFixture().build(tmp_path)
         session = app.host.gateway.port.session
@@ -142,6 +147,7 @@ class TestAgitationProcessing:
             assert app.host.material.get(result.user_result['os']['run_id'])[2] == 0
         finally: app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('point', ['registration', 'checkpoint'])
     def test_completed_evidence_recovers_without_shaking(self, tmp_path, monkeypatch, point):
         plan, context, app = AgitationFixture().build(tmp_path)
@@ -166,6 +172,7 @@ class TestAgitationProcessing:
             assert restarted.host.material.get(identity)[2] == 3
         finally: restarted.close()
 
+    @pytest.mark.integration
     def test_missing_feedback_never_reissues(self, tmp_path, monkeypatch):
         plan, context, app = AgitationFixture().build(tmp_path)
         identity, pending = AgitationFixture().waiting_shake(app, plan)
@@ -183,6 +190,7 @@ class TestAgitationProcessing:
             assert not restarted.host.gateway.port.session.backend.protocol.commands()
         finally: restarted.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('kind', ['group', 'values', 'boundary-low', 'boundary-high', 'repeated'])
     def test_group_scope_and_values(self, tmp_path, kind):
         source = DECLARATIONS + SHAKE
@@ -201,10 +209,10 @@ class TestAgitationProcessing:
             assert app.host.gateway.port.session.backend.available_tips() == 96
         finally: app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('entry', ['os','language'])
     def test_cli_agitation(self, tmp_path, entry):
-        plan, context, app = AgitationFixture().build(tmp_path)
-        app.close()
+        plan, context = AgitationFixture().prepare(tmp_path)
         artifacts = tmp_path / 'cli-artifacts'
         result = subprocess.run([sys.executable, '-m', 'culsma_os.cli' if entry == 'os' else 'culsma.cli', 'run',
             str(tmp_path/'protocol.culs'), '--driver', 'os-opentrons-simulator' if entry == 'language' else 'opentrons-simulator', '--driver-config', str(context.config_path),

@@ -13,6 +13,7 @@ from tests.support.workspace_manager.labware_motion import MotionFixture
 from tests.support.workspace_manager.station_workspace import StationFixture
 
 
+@pytest.mark.integration
 def test_two_run_stores_and_artifact_directories_share_position_and_tip_history(tmp_path):
     plan,context,first=MotionFixture().build(tmp_path)
     try:
@@ -45,6 +46,7 @@ def test_two_run_stores_and_artifact_directories_share_position_and_tip_history(
     finally:second.close()
 
 
+@pytest.mark.integration
 def test_cancelled_plate_position_survives_new_store_without_commands(tmp_path):
     probe=ObservedMotionFactory(gate_kind='PreparedTemperatureHold')
     host=ResidentDockingHarness(tmp_path,probe).start()
@@ -75,6 +77,7 @@ def test_cancelled_plate_position_survives_new_store_without_commands(tmp_path):
     finally:second.close()
 
 
+@pytest.mark.integration
 def test_unknown_move_is_visible_and_blocks_a_different_run_store(tmp_path):
     probe=ObservedMotionFactory(fault='move-after')
     host=ResidentDockingHarness(tmp_path,probe).start()
@@ -100,6 +103,7 @@ def test_unknown_move_is_visible_and_blocks_a_different_run_store(tmp_path):
     finally:second.close()
 
 
+@pytest.mark.integration
 def test_legacy_adoption_preserves_proofs_and_never_overwrites_newer_station_positions(tmp_path):
     plan,context,app=MotionFixture().build(tmp_path)
     try:
@@ -130,6 +134,7 @@ def test_legacy_adoption_preserves_proofs_and_never_overwrites_newer_station_pos
     finally:fresh.close()
 
 
+@pytest.mark.integration
 def test_legacy_unknown_intent_and_vendor_uncertainty_are_both_adopted(tmp_path,monkeypatch):
     plan,context,app=MotionFixture().build(tmp_path)
     backend=app.host.gateway.port.session.backend
@@ -155,6 +160,7 @@ def test_legacy_unknown_intent_and_vendor_uncertainty_are_both_adopted(tmp_path,
     finally:resumed.close()
 
 
+@pytest.mark.integration
 def test_legacy_conflict_leaves_authoritative_station_position_unchanged(tmp_path):
     plan,context,app=MotionFixture().build(tmp_path)
     try:assert app.execute(plan,init_state(plan)).ok
@@ -174,6 +180,7 @@ def test_legacy_conflict_leaves_authoritative_station_position_unchanged(tmp_pat
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_ambiguous_preupgrade_foreign_history_is_not_guessed(tmp_path):
     plan,context,app=MotionFixture().build(tmp_path)
     try:assert app.execute(plan,init_state(plan)).ok
@@ -188,6 +195,7 @@ def test_ambiguous_preupgrade_foreign_history_is_not_guessed(tmp_path):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_station_motion_intent_exists_before_vendor_dispatch(tmp_path,monkeypatch):
     plan,context,app=MotionFixture().build(tmp_path)
     session=app.host.gateway.port.session
@@ -208,6 +216,7 @@ def test_station_motion_intent_exists_before_vendor_dispatch(tmp_path,monkeypatc
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_confirmed_rejection_clears_pending_without_changing_position(tmp_path,monkeypatch):
     from culsma_opentrons.models import TransferFeedback
     plan,context,app=MotionFixture().build(tmp_path)
@@ -228,6 +237,7 @@ def test_confirmed_rejection_clears_pending_without_changing_position(tmp_path,m
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_local_intent_crash_before_station_write_is_recovered_without_dispatch(tmp_path,monkeypatch):
     plan,context,app=MotionFixture().build(tmp_path)
     def interrupt(*args,**kwargs):raise KeyboardInterrupt('before station intent')
@@ -246,6 +256,7 @@ def test_local_intent_crash_before_station_write_is_recovered_without_dispatch(t
     finally:resumed.close()
 
 
+@pytest.mark.integration
 def test_route_free_profile_cannot_implicitly_reset_existing_station_placement(tmp_path):
     plan,context,app=MotionFixture().build(tmp_path)
     try:assert app.execute(plan,init_state(plan)).ok
@@ -261,6 +272,7 @@ def test_route_free_profile_cannot_implicitly_reset_existing_station_placement(t
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_os_derives_state_directory_from_station_identity(tmp_path):
     plan,context,app=MotionFixture().build(tmp_path)
     try:assert app.execute(plan,init_state(plan)).ok
@@ -274,6 +286,7 @@ def test_os_derives_state_directory_from_station_identity(tmp_path):
     finally:app.close()
 
 
+@pytest.mark.integration
 def test_equal_coordinates_do_not_merge_independent_legacy_proof_histories(tmp_path):
     from culsma_os.workspace_manager.repository import SqliteLabwarePositionRepository
     plan,context,app=MotionFixture().build(tmp_path)

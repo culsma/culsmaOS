@@ -31,7 +31,7 @@ return collection;
 
 
 class FlexWorkstationFixture:
-    def build(self, directory, change=None):
+    def prepare(self, directory, change=None):
         f=TransferMatrixFixture(); plan=f.compile(SOURCE,directory)
         steps=[s for p in plan.plans for s in p.steps]
         def configure(raw):
@@ -60,7 +60,11 @@ class FlexWorkstationFixture:
                 next(s.step_id for s in steps if s.op=='sep'):[{'labware':'captured','destination':'module:magnet'}]}
             if change:change(raw,plan)
         context=f.context(directory,plan,config_mutation=configure)
-        return plan,context,OSApplicationFactory().build(context)
+        return plan, context
+
+    def build(self, directory, change=None):
+        plan, context = self.prepare(directory, change)
+        return plan, context, OSApplicationFactory().build(context)
 
     def assert_completed(self, app, plan, result):
         assert result.ok,[d.to_dict() for d in result.diagnostics]

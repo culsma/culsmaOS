@@ -16,6 +16,7 @@ from tests.support.common import FakeSessionFactory, ProgramFixture
 from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
 
 
+@pytest.mark.integration
 def test_late_configuration_error_prevents_earlier_motion(tmp_path):
     fixture = SeparationContractFixture(profile=None)
     source = BASE + "d << [s:10uL];" + SEP + "return s;"
@@ -37,6 +38,7 @@ def test_late_configuration_error_prevents_earlier_motion(tmp_path):
         app.close()
 
 
+@pytest.mark.integration
 def test_collects_errors_without_device_or_storage_calls(tmp_path, monkeypatch):
     fixture = SeparationContractFixture(profile=None)
     source = BASE + SEP + "agit(sample=s,mode=shake,motion=orbital,rate=500rpm,duration=1s);"
@@ -59,6 +61,7 @@ def test_collects_errors_without_device_or_storage_calls(tmp_path, monkeypatch):
         app.close()
 
 
+@pytest.mark.integration
 def test_projection_does_not_change_language_state(tmp_path):
     fixture = SeparationContractFixture()
     plan, _, app = fixture.open(tmp_path)
@@ -83,6 +86,7 @@ def test_projection_does_not_change_language_state(tmp_path):
         app.close()
 
 
+@pytest.mark.integration
 def test_device_free_queue_uses_worker_preflight(tmp_path):
     fixture = SeparationContractFixture(profile=None)
     plan, _, app = fixture.open(tmp_path, BASE + "d << [s:10uL];" + SEP)
@@ -97,6 +101,7 @@ def test_device_free_queue_uses_worker_preflight(tmp_path):
         app.close()
 
 
+@pytest.mark.integration
 def test_partial_run_does_not_reproject(tmp_path, monkeypatch):
     fixture = SeparationContractFixture()
     plan, _, app = fixture.open(tmp_path)
@@ -111,6 +116,7 @@ def test_partial_run_does_not_reproject(tmp_path, monkeypatch):
         app.close()
 
 
+@pytest.mark.integration
 def test_group_projection_preserves_envelope(tmp_path):
     from tests.support.transfer_engine.group_handoff import GroupFixture
     plan, _, app = GroupFixture().build(tmp_path)
@@ -125,6 +131,7 @@ def test_group_projection_preserves_envelope(tmp_path):
         app.close()
 
 
+@pytest.mark.integration
 def test_no_action_needs_no_transfer_device(tmp_path):
     fixture = FakeSessionFactory()
     app = fixture.open(tmp_path)
@@ -140,6 +147,7 @@ def test_no_action_needs_no_transfer_device(tmp_path):
         app.close()
 
 
+@pytest.mark.integration
 def test_explicit_transfer_capability_and_legacy_defer(tmp_path):
     app = FakeSessionFactory().open(tmp_path)
     try:
@@ -155,6 +163,7 @@ def test_explicit_transfer_capability_and_legacy_defer(tmp_path):
         app.close()
 
 
+@pytest.mark.integration
 def test_workspace_rejection_before_motion(tmp_path):
     app = FakeSessionFactory().open(tmp_path)
     try:
@@ -178,6 +187,7 @@ def test_preflight_architecture():
     assert "OperationPreflightPort" in (root / "program_manager/models.py").read_text()
 
 
+@pytest.mark.integration
 def test_late_model_error_rejects_without_committing_projection(tmp_path):
     app = FakeSessionFactory().open(tmp_path)
     try:
@@ -218,6 +228,7 @@ def test_snapshot_capability_roundtrip_and_legacy_default():
 
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('spin', [SEP, 'agit(sample=s,mode=centrifuge,drive=500g,duration=1s);'])
 def test_unbound_counter_rejected_before_execution(tmp_path, spin):
     fixture = SeparationContractFixture()
@@ -234,6 +245,7 @@ def test_unbound_counter_rejected_before_execution(tmp_path, spin):
         app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('extra_uL', [0, 20])
 def test_preflight_projects_both_sample_plates(tmp_path, extra_uL):
     from tests.support.common import TestAddress
@@ -283,6 +295,7 @@ def test_preflight_projects_both_sample_plates(tmp_path, extra_uL):
         app.close()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('spin', [SEP, 'agit(sample=s,mode=centrifuge,drive=500g,duration=1s);'])
 def test_each_spin_checks_the_material_state_at_its_own_entry(tmp_path, spin):
     fixture = SeparationContractFixture()

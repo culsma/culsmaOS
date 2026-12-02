@@ -46,8 +46,7 @@ class TestFrameworkProtocol:
 
     @pytest.mark.parametrize("entry", ["culsma_os.cli", "culsma.cli"])
     def test_both_cli_entries(self, tmp_path, entry):
-        plan, context, app = FrameworkProtocolFixture().build(tmp_path)
-        app.close()
+        plan, context = FrameworkProtocolFixture().prepare(tmp_path)
         artifacts = tmp_path / "cli-artifacts"
         process = subprocess.run([sys.executable, "-m", entry, "run", str(tmp_path / "protocol.culs"),
             "--driver", "os-opentrons-simulator" if entry == "culsma.cli" else "opentrons-simulator", "--driver-config", str(context.config_path),

@@ -8,6 +8,7 @@ from tests.support.paths import ROOT
 from tests.support.integration.shared_setup import SharedSetupHarness
 
 
+@pytest.mark.ui
 @pytest.mark.skipif(not all(os.environ.get(key) for key in ['CULSMA_OS_MCP_SDK_PATH','CULSMA_OS_BROWSER_MODULES','CULSMA_OS_CHROME']),
     reason='Explicit browser and MCP SDK test environments required')
 def test_graphical_loading_plan_tracks_mcp_revision_and_invalidates_operator_acknowledgement(tmp_path,monkeypatch):

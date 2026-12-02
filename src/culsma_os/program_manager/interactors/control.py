@@ -49,7 +49,13 @@ class RunInspectionInteractor:
             self.tasks.get(request.run_id)
             if self.evidence is None:
                 raise ValueError('RUN_EVIDENCE_UNAVAILABLE')
-            return self.evidence.execute(request.run_id)
+            result = self.evidence.execute(request.run_id)
+            if result.get('progress') is not None:
+                from culsma_os.run_progress.source import RunProgressSource
+                plan, statements = self.report.execution.progress_source(request.run_id)
+                result['progress'] = RunProgressSource.resolve_active_statements(
+                    result['progress'], plan, statements)
+            return result
         if request.action == "pause":
             self.tasks.pause_dispatch(request.run_id)
         elif request.action == "cancel":

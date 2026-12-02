@@ -103,6 +103,7 @@ class TestFeedbackCapabilities:
             gateway.execute(plan, permit, "attempt")
         assert calls == []
 
+    @pytest.mark.integration
     @pytest.mark.parametrize("status", ["prepared", "accepted", "running"])
     def test_nonterminal_never_registers_material_or_releases_resources(self, tmp_path, status):
         factory = FakeSessionFactory()

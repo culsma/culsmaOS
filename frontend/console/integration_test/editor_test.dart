@@ -80,6 +80,7 @@ void main() {
         await tester.tap(
           find.byKey(const ValueKey('file-entry-programs-protocol.culs')),
           buttons: kSecondaryMouseButton,
+          kind: PointerDeviceKind.mouse,
         );
         await tester.pumpAndSettle(
           const Duration(milliseconds: 100),

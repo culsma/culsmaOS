@@ -23,6 +23,7 @@ def server(tmp_path):
     with ConsoleHTTPHarness(server) as http: yield http,headers,resident,tokens
 
 
+@pytest.mark.integration
 def test_http_and_mcp_protect_physical_confirmation_with_the_same_auth_owner(server):
     http,headers,resident,tokens=server
     body={'action':'begin','run_id':'run-1','request_id':'r1','fingerprint':'a'*64}
@@ -35,6 +36,7 @@ def test_http_and_mcp_protect_physical_confirmation_with_the_same_auth_owner(ser
     assert len(resident.calls)==3
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('extra',[{'origin':'human'},{'caller':'admin'},{'capabilities':['setup:confirm']},{'token':'secret'}])
 def test_transport_rejects_authority_and_origin_in_request_arguments(server,extra):
     http,headers,resident,_=server

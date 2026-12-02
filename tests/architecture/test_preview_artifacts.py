@@ -44,6 +44,7 @@ class TestPreviewArtifacts:
         revision = subprocess.check_output(['git','-C',str(tmp_path),'rev-parse','HEAD'],text=True).strip()
         return {'revision':revision}
 
+    @pytest.mark.integration
     def test_wrong_revision_rejects_before_creating_output(self, tmp_path):
         source=tmp_path/'source';source.mkdir();metadata=self.repository(source)
         output=tmp_path/'wheels'
@@ -51,12 +52,14 @@ class TestPreviewArtifacts:
             module.PreviewDependencyBuilder().build({'core':source},{'core':{**metadata,'revision':'0'*40}},output)
         assert not output.exists()
 
+    @pytest.mark.integration
     def test_tracked_changes_reject_without_reverting_user_work(self, tmp_path):
         metadata=self.repository(tmp_path);path=tmp_path/'pyproject.toml';path.write_text('user changes')
         with pytest.raises(ValueError,match='PREVIEW_SOURCE_TRACKED_CHANGES'):
             module.PreviewDependencyBuilder().validate_source(tmp_path,metadata)
         assert path.read_text()=='user changes'
 
+    @pytest.mark.integration
     def test_untracked_notes_are_preserved_and_are_not_part_of_git_archive(self, tmp_path):
         metadata=self.repository(tmp_path);path=tmp_path/'private-note.txt';path.write_text('private')
         module.PreviewDependencyBuilder().validate_source(tmp_path,metadata)

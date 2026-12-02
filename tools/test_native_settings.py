@@ -12,6 +12,7 @@ from culsma_os.console.models import ConsoleSettings
 from culsma_os.console.providers import ConsoleApplicationFactory
 from tests.support.console.http import ConsoleHTTPHarness
 from tests.support.integration.console_labware import native_station
+from tests.support.paths import station_layout_fixture
 
 
 class TestEnvironment:
@@ -48,7 +49,7 @@ def run():
                         assert ready,'Native settings did not become ready'
                         import culsma_driver_hamilton
                         driver=Path(culsma_driver_hamilton.__file__).resolve().parents[2]
-                        source=driver/'examples/test32-water-plate-heat/revision2/test32_water_plate_heat_deck_r2.lay'
+                        source=station_layout_fixture()
                         result=subprocess.run([sys.executable,'-m','tests.support.console.settings_mcp_client',str(shared.endpoint),str(home),str(programs),str(settings.program_store),str(settings.drafts_path),str(source)],cwd=ROOT,env={**os.environ,'PYTHONPATH':sdk+os.pathsep+str(ROOT/'src')+os.pathsep+str(driver/'src')},capture_output=True,text=True,timeout=60)
                         (output/'mcp-e2e.log').write_text(result.stderr+'\n'+result.stdout)
                         assert result.returncode==0,'MCP settings failed; see mcp-e2e.log'

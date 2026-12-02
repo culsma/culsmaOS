@@ -25,6 +25,8 @@ class CompilationInteractor:
         plan = lower_ir_to_plan(typ.ir, analysis=compiled.analysis, entry_resolution=resolve_entry(typ.ir))
         state = init_state(plan)
         state.artifacts["material_state"] = deepcopy(initial)
+        from culsma_os.run_progress.source import RunProgressSource
+        state.artifacts['program_statements'] = RunProgressSource.capture_program_statements(frontend, plan)
         return CompiledProgram(frontend, compiled.ir, sem, typ, plan, state, initial)
 
     def load_material_state(self, path):

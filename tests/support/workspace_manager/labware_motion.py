@@ -24,7 +24,7 @@ return wells[0];'''
 
 
 class MotionFixture:
-    def build(self, directory, change=None, source=SOURCE):
+    def prepare(self, directory, change=None, source=SOURCE):
         plan = TransferMatrixFixture().compile(source, directory)
         mutations = [s for p in plan.plans for s in p.steps if s.op == "Mutation"]
         raw = {"robot_type":"Flex", "api_level":"2.20", "pipette":"flex_1channel_1000", "mount":"left",
@@ -43,6 +43,10 @@ class MotionFixture:
         path.write_text(json.dumps(raw))
         from culsma_os.program_manager.models import HostBuildContext
         context = HostBuildContext(directory/"os.sqlite3", "opentrons-simulator", path, directory/"artifacts")
+        return plan, context
+
+    def build(self, directory, change=None, source=SOURCE):
+        plan, context = self.prepare(directory, change, source)
         return plan, context, OSApplicationFactory().build(context)
 
     def waiting(self, app, plan):

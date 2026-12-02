@@ -16,6 +16,7 @@ from tests.support.processing_engine.processing_thermal import DECLARATIONS, HOL
 
 
 class TestThermalProcessing:
+    @pytest.mark.integration
     def test_transfer_hold_transfer(self, tmp_path):
         plan, context, app = ThermalFixture().build(tmp_path)
         try:
@@ -46,6 +47,7 @@ class TestThermalProcessing:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('body', [
         'let temperature=37C; let interval=30s+30s; with env(thermal=temperature,duration=interval) { hold(sample=w[0]); }',
         'with env(thermal=37C,duration=0.5min) { hold(sample=w[0]); } with env(thermal=4C,duration=1s) { hold(sample=w[0]); }',
@@ -62,6 +64,7 @@ class TestThermalProcessing:
             assert app.host.gateway.port.session.backend.available_tips() == 96
         finally: app.close()
 
+    @pytest.mark.integration
     def test_complete_declared_group_on_module(self, tmp_path):
         source = DECLARATIONS.replace('p[A1]', 'p[A1:B1]') + ' w << [stock:20uL]; with env(thermal=37C,duration=1s) { hold(sample=w); }'
         plan, context, app = ThermalFixture().build(tmp_path, source)
@@ -71,6 +74,7 @@ class TestThermalProcessing:
             assert len(app.host.gateway.port.session.thermal.receipts[0].payload['request']['targets']) == 2
         finally: app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('kind', ['fractional', 'range', 'no-module', 'co2', 'nested', 'collateral'])
     def test_rejects_before_module_actions(self, tmp_path, kind):
         source = DECLARATIONS + HOLD
@@ -99,6 +103,7 @@ class TestThermalProcessing:
         finally:
             app.close()
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('phase', ['set_temperature', 'hold', 'deactivate'])
     def test_unknown_hold_blocks_later_transfer(self, tmp_path, monkeypatch, phase):
         plan, context, app = ThermalFixture().build(tmp_path)
@@ -126,6 +131,7 @@ class TestThermalProcessing:
         finally:
             restarted.close()
 
+    @pytest.mark.integration
     def test_saved_processing_evidence_recovers_without_heat(self, tmp_path, monkeypatch):
         plan, context, app = ThermalFixture().build(tmp_path)
         identity, pending = ThermalFixture().waiting_hold(app, plan)
@@ -150,6 +156,7 @@ class TestThermalProcessing:
             assert restarted.host.material.get(identity)[2] == 3
         finally: restarted.close()
 
+    @pytest.mark.integration
     def test_intent_without_evidence_never_reheats(self, tmp_path, monkeypatch):
         plan, context, app = ThermalFixture().build(tmp_path)
         identity, pending = ThermalFixture().waiting_hold(app, plan)
@@ -181,10 +188,10 @@ class TestThermalProcessing:
         adapter = (root / 'driver_framework/adapters/opentrons.py').read_text()
         assert '.set_temperature' not in adapter and '.delay' not in adapter
 
+    @pytest.mark.integration
     @pytest.mark.parametrize('entry', ['os', 'language'])
     def test_cli_thermal_hold(self, tmp_path, entry):
-        plan, context, app = ThermalFixture().build(tmp_path)
-        app.close()
+        plan, context = ThermalFixture().prepare(tmp_path)
         artifacts = tmp_path / 'cli-artifacts'
         module = 'culsma_os.cli' if entry == 'os' else 'culsma.cli'
         result = subprocess.run([sys.executable, '-m', module, 'run', str(tmp_path/'protocol.culs'),
