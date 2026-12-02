@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:culsma_console/app.dart';
 import 'package:culsma_console/features/console/interactor/console_interactor.dart';
@@ -35,6 +36,15 @@ class WindowRunFixtureApi extends NativeConsoleFixtureApi {
 }
 
 void main() {
+  setUpAll(() async {
+    await (FontLoader('Console')
+          ..addFont(rootBundle.load('assets/fonts/Roboto-Regular.ttf'))
+          ..addFont(rootBundle.load('assets/fonts/Roboto-Medium.ttf')))
+        .load();
+    await (FontLoader(
+      'MaterialIcons',
+    )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  });
   test(
     'only resolved results fold; failure and reconciliation stay visible',
     () {
@@ -183,6 +193,10 @@ void main() {
   testWidgets(
     'two runs fold old results and taskbar restores without resubmitting',
     (tester) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final api = WindowRunFixtureApi();
       final layout = LayoutFixture.controller();
       final console = NativeConsoleInteractor(
@@ -212,9 +226,16 @@ void main() {
       await console.refresh();
       expect(second.minimized, false);
       await tester.pumpWidget(
-        CulsmaConsole(controller: layout, console: console),
+        RepaintBoundary(
+          key: const Key('window-lifecycle-golden'),
+          child: CulsmaConsole(controller: layout, console: console),
+        ),
       );
       await tester.pumpAndSettle();
+      await expectLater(
+        find.byKey(const Key('window-lifecycle-golden')),
+        matchesGoldenFile('../goldens/window-lifecycle-second-result.png'),
+      );
       await tester.tap(find.byKey(const ValueKey('task-run:run-1')));
       await tester.pumpAndSettle();
       expect(identical(console.active, first), true);
@@ -227,6 +248,10 @@ void main() {
       expect(console.windows.where((w) => w.view == 'experiment').length, 2);
       expect(api.startCount, 2);
       expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byKey(const Key('window-lifecycle-golden')),
+        matchesGoldenFile('../goldens/window-lifecycle-restored-result.png'),
+      );
       await tester.pumpWidget(const SizedBox());
       console.dispose();
       layout.dispose();
