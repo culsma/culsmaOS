@@ -638,6 +638,10 @@
         {
           "component": "WorkspaceCataloguePort",
           "path": "src/culsma_os/workspace_manager/models.py"
+        },
+        {
+          "component": "PhysicalLayoutMapping",
+          "path": "src/culsma_os/workspace_manager/mapping.py"
         }
       ]
     },

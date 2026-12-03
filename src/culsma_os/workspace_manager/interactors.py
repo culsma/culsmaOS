@@ -79,8 +79,6 @@ class SpaceInteractor:
             if self.geometries.get(address.labware) != geometry:
                 raise ValueError("WORKSPACE_PLATE_GEOMETRY_UNSUPPORTED")
             PlateGeometry(*geometry).validate_position(position)
-            if position != address.well:
-                raise ValueError("WORKSPACE_WELL_POSITION_MISMATCH")
             if metadata.get('plate_ref') is not None:
                 from culsma.runtime.material.refs import resolve_plate_reference, MaterialReferenceError
                 try:
@@ -164,7 +162,7 @@ class SpaceInteractor:
                 raise ValueError("WORKSPACE_LAYOUT_STALE")
             if b.capacity_uL > self.capacities.get((b.labware, b.well), 0):
                 raise ValueError("WORKSPACE_CAPACITY_STALE")
-            if b.carrier_id is not None and (b.carrier_geometry is None or self.geometries.get(b.labware) != b.carrier_geometry or b.carrier_position != b.well):
+            if b.carrier_id is not None and (b.carrier_geometry is None or self.geometries.get(b.labware) != b.carrier_geometry):
                 raise ValueError("WORKSPACE_LAYOUT_STALE")
 
     def locate(self, run_id, reference):
@@ -773,7 +771,7 @@ class WorkspacePlanningInteractor:
         if 'processing_labware' in demand and location['labware'] not in demand['processing_labware']:
             return False
         if demand.get('carrier') is not None:
-            return (location.get('geometry') == demand['geometry'] and location['well'] == demand['well'])
+            return (location.get('geometry') == demand['geometry'])
         return True
 
     def plan(self, demands, catalogue, preferences=None):
@@ -819,13 +817,11 @@ class WorkspacePlanningInteractor:
             options = []
             if group[0].get('carrier'):
                 for labware in sorted({p['labware'] for p in locations}):
-                    rows = []
-                    for demand in group:
-                        candidate = next((p for p in locations if p['labware'] == labware and self.compatible(demand, p)), None)
-                        if candidate is None:
-                            break
-                        rows.append(candidate)
-                    if len(rows) == len(group):
+                    from .mapping import PhysicalLayoutMapping
+                    rows = PhysicalLayoutMapping().allocate_sequence_to_columns(
+                        group, [p for p in locations if p['labware'] == labware], self.compatible,
+                        fixed, preferred, column_first=len(catalogue.get('pipetting_channels', ())) > 1)
+                    if rows is not None:
                         options.append(rows)
             else:
                 options = [[p] for p in locations if self.compatible(group[0], p)]

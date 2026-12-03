@@ -199,6 +199,13 @@ def test_bundled_hamilton_configuration_is_complete_without_addon(tmp_path, monk
     assert not p.addon.exists()
     config = json.loads((selected.state/'deck.json').read_text())
     assert config['execution_selection'] == {'mode':'simulation', 'simulator':'local_model'}
+    assert config['execution']['channel']['available_indices'] == list(range(1, 9))
+    assert config['execution_strategy'] == 'stepwise'
+    example = selected.programs/'Multichannel/columns.culs'
+    assert example.read_bytes() == (ROOT/'examples/hamilton-multichannel/columns.culs').read_bytes()
+    example.write_text('user multichannel experiment')
+    selected.initialize()
+    assert example.read_text() == 'user multichannel experiment'
     assert all(config['execution']['capacities_uL'][name] == 2200
                for name in ('DWP96_E2', 'DWP96_E4'))
     assert set(config['processing']) >= {'hhs', 'magnet'}

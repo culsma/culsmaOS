@@ -25,6 +25,22 @@ class ProgramSourceInteractor:
             raise ConsoleProgramError('PROGRAM_IMPORT_OUTSIDE_LIBRARY')
         return module+'.culs'
 
+    def referenced_sources(self, program, source_name):
+        """Resolve includes relative to their source; retain the older parser contract."""
+        import posixpath
+        if not hasattr(program,'source_includes'):
+            return tuple(self.import_target(d.name) for d in program.library_imports)
+        targets=[]
+        for declaration in program.source_includes:
+            path=declaration.path
+            if not isinstance(path,str) or not path.endswith('.culs') or path.startswith('/') or '\\' in path:
+                raise ConsoleProgramError('PROGRAM_IMPORT_OUTSIDE_LIBRARY')
+            target=posixpath.normpath(posixpath.join(posixpath.dirname(source_name),path))
+            if target=='..' or target.startswith('../'):
+                raise ConsoleProgramError('PROGRAM_IMPORT_OUTSIDE_LIBRARY')
+            targets.append(target)
+        return tuple(targets)
+
     def capture_program(self,program_id):
         sources={};pending=[program_id]
         while pending:
@@ -34,7 +50,7 @@ class ProgramSourceInteractor:
             if len(sources)>256 or sum(len(v.encode()) for v in sources.values())>2000000:raise ConsoleProgramError('PROGRAM_LIBRARY_TOO_LARGE')
             try:program=parse(value)
             except Exception:continue  # Compilation returns the existing diagnostic for invalid syntax.
-            for declaration in program.library_imports:pending.append(self.import_target(declaration.name))
+            pending.extend(self.referenced_sources(program,name))
         return self.sources.store_snapshot(sources)
 
     def review(self, program_id, snapshot_id):
@@ -49,9 +65,7 @@ class ProgramSourceInteractor:
             if name in visited: continue
             visited.add(name)
             program = parse_file(snapshot.directory/name)
-            for declaration in program.library_imports:
-                module = declaration.name
-                target = self.import_target(module)
+            for target in self.referenced_sources(program,name):
                 if target not in snapshot.files:
                     raise ConsoleProgramError('PROGRAM_IMPORT_NOT_FOUND')
                 pending.append(target)

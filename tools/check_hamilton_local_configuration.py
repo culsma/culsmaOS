@@ -46,20 +46,29 @@ def run_local_configuration(bundle, output, program='configuration-check.culs'):
     state = simulation['state']
     volumes = {name: Decimal(vessel['volume_uL']) for name, vessel in state['vessels'].items()
                if Decimal(vessel['volume_uL'])}
-    expected = {'loading:DWP96_E2/F4': Decimal(100), 'loading:DWP96_E4/F4': Decimal(150),
-                'loading:T40_EPI2ML_BLUE/1': Decimal(100), 'loading:T40_EPI2ML_BLUE/2': Decimal(50)}
     if program == 'configuration-check.culs':
+        expected_locations = {'DWP96_E2/A1': Decimal(100), 'DWP96_E4/A1': Decimal(150),
+                              'T40_EPI2ML_BLUE/1': Decimal(100), 'T40_EPI2ML_BLUE/2': Decimal(50)}
+        expected = {state['aliases'][location]: amount for location, amount in expected_locations.items()}
         assert volumes == expected, volumes
         assert state['hhs_cycle_count'] == 1
         assert Decimal(state['virtual_time_seconds']) == 305
-    else:
+    elif program == 'pm180.culs':
         assert result['result']['execution']['completed_steps'] == 45
         events = [event for attempt in simulation['attempts'].values() for event in attempt['events']]
         draw = [event for event in events if event['kind'] == 'aspirate'
-                and event['location'] == 'DWP96_E4/F4' and Decimal(event['volume_uL']) == 160]
+                and Decimal(event['volume_uL']) == 160]
         assert len(draw) == 1, draw
         assert draw[0]['parameters']['capacitiveLLD'] == '0'
         assert Decimal(draw[0]['parameters']['liquidHeight']) > 0
+    else:
+        assert sorted(volumes.values()) == sorted([Decimal(560), Decimal(80),
+                                                   *map(Decimal, range(10, 81, 10))]), volumes
+        events = [event for attempt in simulation['attempts'].values() for event in attempt['events']]
+        assert {event['channel'] for event in events if event['kind'] == 'aspirate'} == set(range(1, 9))
+        assert any(len({event['channel'] for event in events
+                        if event['kind'] == 'dispense' and event['line'] == line}) == 8
+                   for line in {event['line'] for event in events if event['kind'] == 'dispense'})
     assert not state['tip_attached'] and state['magnetic_producer'] is None
     assert all(state['plate_locations'][plate] == 'deck:' + plate for plate in ('DWP96_E2', 'DWP96_E4'))
     summary = {'status': result['status'], 'run_id': run_id, 'hardware_dispatched': False,
@@ -92,6 +101,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bundle', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--program', choices=['configuration-check.culs', 'pm180.culs'], default='configuration-check.culs')
+    parser.add_argument('--program', choices=['configuration-check.culs', 'pm180.culs', 'multichannel/columns.culs'], default='configuration-check.culs')
     args = parser.parse_args()
     print(json.dumps(run_local_configuration(args.bundle, args.output, args.program)))

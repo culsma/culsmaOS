@@ -77,6 +77,10 @@ class MacPreviewProduct:
         defaults = self.resources/'defaults' if self.profile=='opentrons-simulator' else self.hamilton_configuration/'defaults'
         self.seed_file(self.state / 'deck.json', defaults / 'deck.json')
         self.seed_file(self.programs / 'Transfer/transfer.culs', defaults / 'transfer.culs')
+        multichannel = self.hamilton_configuration / 'multichannel/columns.culs'
+        if self.profile == 'hamilton-local' and multichannel.is_file():
+            self.private_directory(self.programs / 'Multichannel')
+            self.seed_file(self.programs / 'Multichannel/columns.culs', multichannel)
 
     def command(self, mode):
         shared = ['--home', str(self.workspace), '--program-root', str(self.programs)]

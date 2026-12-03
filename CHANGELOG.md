@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4rc3 — Internal pre-release, 2026-12-03
+
+- Bind logical batch members to compatible column positions and preserve explicit loading bindings and dependencies.
+- Bundle Hamilton 0.1.3rc3 with multi-channel transfer, mixing, pooling, sparse masks, retained magnetic access and per-channel receipts. Share HSL monitoring result parsing to avoid VENUS stack overflow in larger methods.
+- Ship the eight-channel local simulation configuration and a normal CULS multichannel example with the Mac app. Preserve existing user configuration; apply the new defaults explicitly when upgrading.
+- Bundle Opentrons 0.1.1rc1 with the module scheduling and progress interfaces required by this OS.
+- Bundle the published Culsma 1.0.12rc1 runtime in both isolated package environments. Include current run progress and finished-window folding updates.
+
 ## 0.2.3 — 2026-11-27
 
 - Install the Opentrons simulator from its public driver release alongside Culsma 1.0.11. The Hamilton installation extra and Windows product builder use the SHA-256-pinned public Hamilton driver 0.1.2.

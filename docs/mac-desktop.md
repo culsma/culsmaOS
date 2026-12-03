@@ -1,4 +1,4 @@
-# CulsmaOS 0.2.4rc2 for Mac
+# CulsmaOS 0.2.4rc3 for Mac
 
 Apple Silicon Mac, macOS 15 or later. This application runs the official
 Opentrons simulator locally. It does not connect to physical instruments.
@@ -7,7 +7,7 @@ or separate Python installation are needed.
 
 ## Install and try
 
-1. Download the `.dmg` from the [Mac pre-release](https://github.com/culsma/culsmaOS/releases/tag/0.2.4rc2).
+1. Download the `.dmg` from the [Mac pre-release](https://github.com/culsma/culsmaOS/releases/tag/internal-0.2.4rc3).
 2. Open it and drag **CulsmaOS.app** into **Applications**. Eject the disk image.
 3. Open **CulsmaOS**. The app is ad-hoc signed, not Apple notarized.
    If macOS blocks it, review **System Settings → Privacy & Security → Open Anyway**.
@@ -23,8 +23,10 @@ Closing the UI leaves its local resident running so that MCP can still inspect i
 
 ## Hamilton local simulation
 
-The app includes Hamilton 0.1.3rc2, complete local workstation defaults, E2/E4
-plate mappings, thermal holding and magnetic separation. Select `hamilton-local`
+The app includes Hamilton 0.1.3rc3, complete local workstation defaults, E2/E4
+plate mappings, thermal holding, magnetic separation and eight independent simulated
+channels. Compatible group transfers use multiple channels; the default keeps
+stepwise execution for protocols combining different instruments. Select `hamilton-local`
 with the workstation selection procedure below and restart the app. A new user
 gets the complete configuration automatically.
 
@@ -45,6 +47,18 @@ updated. The app also includes the unchanged PM180 example at
 `Contents/Resources/hamilton/configuration-check.culs`. Copy either file into
 `~/Culsma Hamilton/projects/` to open it from Files. PM180 has passed all 45 steps
 in the Hamilton local model. Physical transfer accuracy requires device testing.
+
+## Try multichannel pipetting
+
+After selecting Hamilton and applying the bundled defaults to an existing station,
+open **Files → Multichannel → columns.culs**. The example fills eight wells with
+different volumes, mixes each well five times, then pools 10 µL from each well.
+The expected result is 560 µL in stock, 10–80 µL in the eight sample wells, and
+80 µL in the pool. The original CULS identities are preserved in the loading map;
+logical well names need not equal the physical positions chosen for execution.
+
+The local configuration declares channels 1–8 for the model. This does not
+change or certify a physical workstation. The app includes Culsma 1.0.12rc1.
 
 ## Connect an external AI
 

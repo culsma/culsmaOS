@@ -53,7 +53,13 @@ class DriverGatewayInteractor:
         self.require_selection(intent, context)
         self.validate_material(context, bindings)
         with_material = getattr(self.port, "prepare_with_material", None)
-        if callable(with_material):
+        channel_transfer=getattr(self.port,'prepare_channel_transfer',None)
+        channels=getattr(self.port,'describe_pipetting_channels',None)
+        if callable(channel_transfer) and callable(channels) and len(intent.aliquots)>1:
+            from culsma_os.device_manager.instruments.pipetting.batching.planning import PipettingBatchPlanning
+            batches=PipettingBatchPlanning().plan_group((intent,),channels()['available'])
+            vendor_plan=self.prepare_vendor(channel_transfer,intent.step_id,intent,bindings,context.expected_material,batches.as_dict())
+        elif callable(with_material):
             vendor_plan = self.prepare_vendor(with_material, intent.step_id, intent, bindings, context.expected_material)
         else:
             vendor_plan = self.prepare_vendor(self.port.prepare, intent.step_id, intent, bindings)
@@ -107,7 +113,14 @@ class DriverGatewayInteractor:
         if self.legacy_method_selections is not None:
             self.legacy_method_selections.require_unbound(context.run_id)
         operations = intent.operations
-        vendor = self.prepare_vendor(port.prepare_batch, intent.step_id, intent.step_id, operations)
+        channel_batch = getattr(port,'prepare_channel_batch',None)
+        channels = getattr(port,'describe_pipetting_channels',None)
+        if callable(channel_batch) and callable(channels):
+            from culsma_os.device_manager.instruments.pipetting.batching.planning import PipettingBatchPlanning
+            batches=PipettingBatchPlanning().plan_operations(operations,channels()['available'])
+            vendor=self.prepare_vendor(channel_batch,intent.step_id,intent.step_id,operations,batches.as_dict())
+        else:
+            vendor = self.prepare_vendor(port.prepare_batch, intent.step_id, intent.step_id, operations)
         description = port.describe_batch(vendor)
         if description.get('member_step_ids') != list(identities):
             raise ValueError('BATCH_OPERATION_COVERAGE_INVALID')
@@ -188,8 +201,15 @@ class DriverGatewayInteractor:
         self.feedback.require_unit(context, "batch")
         for intent in intents:
             self.require_selection(intent, context)
+        channel_prepare = getattr(self.port, 'prepare_channel_group', None)
+        channel_capability = getattr(self.port, 'describe_pipetting_channels', None)
         with_material = getattr(self.port, "prepare_group_with_material", None)
-        if callable(with_material):
+        if callable(channel_prepare) and callable(channel_capability):
+            from culsma_os.device_manager.instruments.pipetting.batching.planning import PipettingBatchPlanning
+            batches = PipettingBatchPlanning().plan_group(intents, channel_capability()['available'])
+            vendor_plan = self.prepare_vendor(channel_prepare, step_id, step_id, intents, bindings,
+                                             context.expected_material, batches.as_dict())
+        elif callable(with_material):
             vendor_plan = self.prepare_vendor(with_material, step_id, step_id, intents, bindings, context.expected_material)
         else:
             vendor_plan = self.prepare_vendor(self.port.prepare_group, step_id, step_id, intents, bindings)

@@ -35,7 +35,7 @@ class TestArchitecture:
         service_modules = {
             'lifecycle_manager': {'console_service.py', 'service_ports.py', 'station_service.py'},
             'recovery_manager': {'cancellation.py'},
-            'workspace_manager': {'floor_plan.py'},
+            'workspace_manager': {'floor_plan.py', 'mapping.py'},
             'driver_framework': {'execution_mode.py'},
             'run_progress': {'execution.py', 'source.py', 'presentation.py'},
             'remote_access': {'ports.py', 'desktop.py'},

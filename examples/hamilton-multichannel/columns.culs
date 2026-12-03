@@ -1,0 +1,21 @@
+// Run through Culsma OS with a configured Hamilton workstation.
+// Logical wells are bound to physical locations during loading preparation.
+let stock = tube(capacity=2000uL, load=[
+  content(kind=ContentKind.FORMULATION,type=ContentType.BUFFER,code="PBS"):1000uL
+]);
+let assay = plate(format="96well",carrier_id="Assay",capacity=2000uL);
+assay[A1:H1] << [series(stock,[20uL,30uL,40uL,50uL,60uL,70uL,80uL,90uL])];
+let samples = assay[A1:H1];
+repeat 5 {
+  samples[0] << [samples[0]:10uL];
+  samples[1] << [samples[1]:10uL];
+  samples[2] << [samples[2]:10uL];
+  samples[3] << [samples[3]:10uL];
+  samples[4] << [samples[4]:10uL];
+  samples[5] << [samples[5]:10uL];
+  samples[6] << [samples[6]:10uL];
+  samples[7] << [samples[7]:10uL];
+}
+let pool = assay[A2];
+pool[0] << [samples[0]:10uL,samples[1]:10uL,samples[2]:10uL,samples[3]:10uL,
+            samples[4]:10uL,samples[5]:10uL,samples[6]:10uL,samples[7]:10uL];

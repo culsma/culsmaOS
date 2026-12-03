@@ -77,7 +77,6 @@ class TestPlate96:
 
     @pytest.mark.integration
     @pytest.mark.parametrize('problem,code',[
-        ('wrong-position','WORKSPACE_WELL_POSITION_MISMATCH'),
         ('wrong-geometry','WORKSPACE_PLATE_GEOMETRY_UNSUPPORTED'),
         ('tiprack-as-plate','WORKSPACE_PLATE_GEOMETRY_UNSUPPORTED'),
         ('missing-binding','WORKSPACE_BINDING_MISSING'),
@@ -95,7 +94,6 @@ class TestPlate96:
         context=fixture.context(tmp_path,plan)
         raw=json.loads(context.config_path.read_text())
         keys=[k for k,v in raw['bindings'].items() if v['labware'].startswith('plate')]
-        if problem=='wrong-position':raw['bindings'][keys[0]]['well']='H12'
         if problem=='wrong-geometry':raw['labware']['plate1']['load_name']='opentrons_24_tuberack_eppendorf_2ml_safelock_snapcap'
         if problem=='tiprack-as-plate':raw['labware']['plate1']['load_name']='opentrons_96_tiprack_300ul'
         if problem=='missing-binding':del raw['bindings'][keys[0]]
@@ -322,3 +320,22 @@ a << [stock:40uL]; b << [a[0]:20uL]; stock << [b[0]:20uL];'''
         assert not context.database_path.exists()
         record_property("coverage",json.dumps({"status":"expected_rejection","diagnostic":"DRV_OT_WELL_UNKNOWN"}))
 
+
+
+@pytest.mark.integration
+def test_explicit_physical_remapping_preserves_logical_plate_identity(tmp_path):
+    fixture=PlateFixture()
+    plan=fixture.compile(PlateFixture.source_text,tmp_path)
+    context=fixture.context(tmp_path,plan)
+    raw=json.loads(context.config_path.read_text())
+    key=next(k for k,v in raw['bindings'].items() if v['labware'].startswith('plate'))
+    raw['bindings'][key]['well']='H12'
+    context.config_path.write_text(json.dumps(raw))
+    app=OSApplicationFactory().build(context)
+    try:
+        result=app.execute(plan,init_state(plan))
+        assert result.ok,[d.to_dict() for d in result.diagnostics]
+        commands=app.host.gateway.port.session.backend.protocol.commands()
+        assert any('H12' in str(command) for command in commands)
+    finally:
+        app.close()

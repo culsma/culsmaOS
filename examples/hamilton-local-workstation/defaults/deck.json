@@ -25287,7 +25287,27 @@
       "index": 1,
       "min_volume_uL": 10,
       "max_volume_uL": 300,
-      "volume_resolution_uL": 0.1
+      "volume_resolution_uL": 0.1,
+      "installed_indices": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "available_indices": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
     },
     "liquid_class": "HighVolumeFilter_Water_DispenseJet_Empty",
     "tips": {

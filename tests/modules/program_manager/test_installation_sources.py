@@ -41,3 +41,11 @@ def test_invalid_scope_never_reaches_resident(tmp_path):
     for scope in (None,[],{},'outside'):
         with pytest.raises(ConsoleProgramError):f.interactor.execute(f.credential,ConsoleProgramRequest('inspect','transfer.culs',source_scope=scope))
     assert f.calls==[]
+
+
+def test_include_resolution_uses_source_directory_and_blocks_library_escape():
+    from culsma.parser.parser import parse
+    owner=ProgramSourceInteractor(None,None,None)
+    assert owner.referenced_sources(parse('include "../shared.culs";'),'nested/entry.culs')==('shared.culs',)
+    with pytest.raises(ConsoleProgramError,match='PROGRAM_IMPORT_OUTSIDE_LIBRARY'):
+        owner.referenced_sources(parse('include "../outside.culs";'),'entry.culs')

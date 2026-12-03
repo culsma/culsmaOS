@@ -21,6 +21,7 @@ class MacProductBuilder:
             shutil.copytree(source / name, addon / name)
         for name in ('configuration-check.culs', 'pm180.culs'):
             shutil.copy2(source / name, addon / name)
+        shutil.copytree(root / 'examples/hamilton-multichannel', addon / 'multichannel')
 
     def check_hamilton_configuration(self, root, resources, output):
         environment = {name: value for name, value in os.environ.items()
@@ -37,6 +38,11 @@ class MacProductBuilder:
             str(root/'tools/check_hamilton_local_configuration.py'),
             '--bundle', str(resources/'hamilton'), '--program', 'pm180.culs',
             '--output', str(output/'hamilton-pm180-check')],
+            env=environment, check=True, timeout=180)
+        subprocess.run([str(resources/'runtime/bin/python3.11'), '-B',
+            str(root/'tools/check_hamilton_local_configuration.py'),
+            '--bundle', str(resources/'hamilton'), '--program', 'multichannel/columns.culs',
+            '--output', str(output/'hamilton-multichannel-check')],
             env=environment, check=True, timeout=180)
 
     def digest(self, path):

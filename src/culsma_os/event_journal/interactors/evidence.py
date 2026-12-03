@@ -165,6 +165,11 @@ class EvidenceInteractor:
             raise ValueError("COLLECTIVE_EVIDENCE_INCOMPLETE")
         if shared.outcome == "completed" and shared.payload.get("member_step_ids") != step_ids:
             raise ValueError("COLLECTIVE_EVIDENCE_COVERAGE_INVALID")
+        outcomes = shared.payload.get('member_outcomes')
+        if outcomes is not None and (not isinstance(outcomes,dict) or set(outcomes)!=set(step_ids)
+                or any(v not in ('completed','rejected','unknown') for v in outcomes.values())
+                or shared.outcome=='completed' and any(v!='completed' for v in outcomes.values())):
+            raise ValueError('COLLECTIVE_MEMBER_OUTCOME_INVALID')
         facts = []
         for identity, step_id in zip(identities, step_ids):
             member_attempt = self.find_attempt(identity)
@@ -173,7 +178,7 @@ class EvidenceInteractor:
                 raise ValueError("COLLECTIVE_MEMBER_INTENT_MISMATCH")
             facts.append(self.ingest(ExecutionEvidence(
                 f"{member_attempt.attempt_id}:wave-receipt", attempt.run_id, identity,
-                member_attempt.attempt_id, attempt.mode, shared.outcome,
+                member_attempt.attempt_id, attempt.mode, outcomes[step_id] if outcomes is not None else shared.outcome,
                 {"shared_evidence_id": shared.evidence_id, "evidence_scope": "derived_wave_member",
                  "member_step_id": step_id,
                  "shared_feedback": shared.payload.get("os_feedback")}, {})))
