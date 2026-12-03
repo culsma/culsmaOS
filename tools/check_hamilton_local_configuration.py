@@ -55,8 +55,11 @@ def run_local_configuration(bundle, output, program='configuration-check.culs'):
         assert Decimal(state['virtual_time_seconds']) == 305
     elif program == 'pm180.culs':
         assert result['result']['execution']['completed_steps'] == 45
+        sample = plan['bindings']['entry.s7::well::F4::alloc']
+        sample_location = f"{sample['labware']}/{sample['well']}"
         events = [event for attempt in simulation['attempts'].values() for event in attempt['events']]
         draw = [event for event in events if event['kind'] == 'aspirate'
+                and event['location'] == sample_location
                 and Decimal(event['volume_uL']) == 160]
         assert len(draw) == 1, draw
         assert draw[0]['parameters']['capacitiveLLD'] == '0'
