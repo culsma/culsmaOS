@@ -89,7 +89,7 @@
       "path": "frontend/console/test/goldens/native-experiment-1100.png",
       "kind": "golden",
       "source": "Reviewed deterministic Flutter baseline; source: frontend/console/test/console/migration_golden_test.dart",
-      "sha256": "e3859cb550e95764517f235703acb3aa98c7847479af18c83fe129c13e91b4d2"
+      "sha256": "9373e9730127f31a7b6f4fec1f2305e6bc614e0113fdc020fcd3e34f3d9d26e6"
     },
     {
       "path": "frontend/console/test/goldens/native-files-1100.png",
@@ -347,13 +347,13 @@
       "path": "frontend/console/test/goldens/run-progress-1100.png",
       "kind": "test-golden",
       "source": "Reviewed Flutter 3.47.7 run progress panel screenshot; simulation status only",
-      "sha256": "38dbec45886cd015b6e857b56aa8b2cde61ab975377f1b7f597828b3d51ceae2"
+      "sha256": "37394c8216f995cd9f32f96719b167a277442c7758670ecea2c63d3f2a5095f3"
     },
     {
       "path": "frontend/console/test/goldens/run-progress-390.png",
       "kind": "test-golden",
       "source": "Reviewed Flutter 3.47.7 run progress panel screenshot; simulation status only",
-      "sha256": "31a646b7df4eaf6ca22a877994ed85df015cc0af8e80c64a7d29e361dd118bd4"
+      "sha256": "02820b4e458bdf6662aa76c0e2d88c314554894c3e7d8ab784870049ede0092a"
     },
     {
       "path": "frontend/console/test/goldens/floor-plan-deck-bounds-1100.png",
@@ -444,6 +444,30 @@
       "kind": "application-icon",
       "source": "Unmodified Flutter Windows runner template icon (flutter_template_images 5.0.0).",
       "sha256": "c098d3fc85cacff98b8e69811b48e9f0d852fcee278132d794411d978869cbf8"
+    },
+    {
+      "path": "frontend/console/test/goldens/run-progress-observed-1100.png",
+      "kind": "test-golden",
+      "source": "Flutter console widget test rendering of run progress or window lifecycle fixtures.",
+      "sha256": "101864024c9d9be8aac9955b484caebc33163bc65e9d2edb2e7255c9bf6dbc6d"
+    },
+    {
+      "path": "frontend/console/test/goldens/run-progress-observed-390.png",
+      "kind": "test-golden",
+      "source": "Flutter console widget test rendering of run progress or window lifecycle fixtures.",
+      "sha256": "9db9bab7ac2da22fe316e75f563bacf79e178ba6c7f9f30e74d9883083d68561"
+    },
+    {
+      "path": "frontend/console/test/goldens/window-lifecycle-restored-result.png",
+      "kind": "test-golden",
+      "source": "Flutter console widget test rendering of run progress or window lifecycle fixtures.",
+      "sha256": "8aed95cd2b0e79d815545e49c38a607979f82a71fed4b75963f88c723143c85e"
+    },
+    {
+      "path": "frontend/console/test/goldens/window-lifecycle-second-result.png",
+      "kind": "test-golden",
+      "source": "Flutter console widget test rendering of run progress or window lifecycle fixtures.",
+      "sha256": "0b1ede945dd17d7f13c3800dbd355481a436391bc91cc31aeb862ce1e3aa553d"
     }
   ]
 }
