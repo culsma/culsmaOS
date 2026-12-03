@@ -7,6 +7,7 @@
 - Ship the eight-channel local simulation configuration and a normal CULS multichannel example with the Mac app. Preserve existing user configuration; apply the new defaults explicitly when upgrading.
 - Bundle Opentrons 0.1.1rc1 with the module scheduling and progress interfaces required by this OS.
 - Bundle the published Culsma 1.0.12rc1 runtime in both isolated package environments. Include current run progress and finished-window folding updates.
+- Capture file dependencies from both current includes and older parser import declarations, so installed program snapshots retain their complete source closure.
 
 ## 0.2.3 — 2026-11-27
 

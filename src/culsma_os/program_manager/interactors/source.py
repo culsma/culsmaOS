@@ -28,10 +28,8 @@ class ProgramSourceInteractor:
     def referenced_sources(self, program, source_name):
         """Resolve includes relative to their source; retain the older parser contract."""
         import posixpath
-        if not hasattr(program,'source_includes'):
-            return tuple(self.import_target(d.name) for d in program.library_imports)
-        targets=[]
-        for declaration in program.source_includes:
+        targets=[self.import_target(d.name) for d in getattr(program,'library_imports',())]
+        for declaration in getattr(program,'source_includes',()):
             path=declaration.path
             if not isinstance(path,str) or not path.endswith('.culs') or path.startswith('/') or '\\' in path:
                 raise ConsoleProgramError('PROGRAM_IMPORT_OUTSIDE_LIBRARY')

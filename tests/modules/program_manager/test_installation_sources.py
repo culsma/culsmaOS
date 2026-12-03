@@ -24,9 +24,9 @@ def test_installation_executes_selected_snapshot_without_scanning_other_files(tm
     with pytest.raises(ConsoleProgramError):f.interactor.execute(f.credential,ConsoleProgramRequest('start','transfer.culs',view['snapshot_id'],'wrong-scope'))
 
 
-def test_installation_snapshot_includes_import_closure_only(tmp_path):
+def test_installation_snapshot_includes_source_closure_only(tmp_path):
     f=ProgramCommandFixture(tmp_path)
-    f.source.write_text('import library;\nlet source = tube(capacity = 200uL);')
+    f.source.write_text('include "library.culs";\nlet source = tube(capacity = 200uL);')
     (f.root/'library.culs').write_text('protocol helper() {}')
     repo=FileProgramSourceRepository(f.root,f.root/'state',selected_only=True)
     owner=ProgramSourceInteractor(repo,f.source_interactor.compilation,f.source_interactor.semantics,selected_only=True)
@@ -34,6 +34,14 @@ def test_installation_snapshot_includes_import_closure_only(tmp_path):
     assert set(snapshot.files)=={'transfer.culs','library.culs'}
     owner.validate_imports(snapshot,'transfer.culs')
     assert not (f.root/'state').is_symlink()
+
+
+def test_referenced_sources_retains_imports_from_older_parser_contracts():
+    owner=ProgramSourceInteractor(None,None,None)
+    imports=[SimpleNamespace(name='library')]
+    assert owner.referenced_sources(SimpleNamespace(library_imports=imports),'entry.culs')==('library.culs',)
+    program=SimpleNamespace(library_imports=imports,source_includes=[SimpleNamespace(path='shared.culs')])
+    assert owner.referenced_sources(program,'nested/entry.culs')==('library.culs','nested/shared.culs')
 
 
 def test_invalid_scope_never_reaches_resident(tmp_path):
