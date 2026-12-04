@@ -57,7 +57,9 @@ class DriverGatewayInteractor:
         channels=getattr(self.port,'describe_pipetting_channels',None)
         if callable(channel_transfer) and callable(channels) and len(intent.aliquots)>1:
             from culsma_os.device_manager.instruments.pipetting.batching.planning import PipettingBatchPlanning
-            batches=PipettingBatchPlanning().plan_group((intent,),channels()['available'])
+            capability = channels()
+            batches = PipettingBatchPlanning().plan_group((intent,), capability['available'],
+                select_head=capability.get('head96', False))
             vendor_plan=self.prepare_vendor(channel_transfer,intent.step_id,intent,bindings,context.expected_material,batches.as_dict())
         elif callable(with_material):
             vendor_plan = self.prepare_vendor(with_material, intent.step_id, intent, bindings, context.expected_material)
@@ -117,7 +119,9 @@ class DriverGatewayInteractor:
         channels = getattr(port,'describe_pipetting_channels',None)
         if callable(channel_batch) and callable(channels):
             from culsma_os.device_manager.instruments.pipetting.batching.planning import PipettingBatchPlanning
-            batches=PipettingBatchPlanning().plan_operations(operations,channels()['available'])
+            capability = channels()
+            batches = PipettingBatchPlanning().plan_operations(operations, capability['available'],
+                select_head=capability.get('head96', False))
             vendor=self.prepare_vendor(channel_batch,intent.step_id,intent.step_id,operations,batches.as_dict())
         else:
             vendor = self.prepare_vendor(port.prepare_batch, intent.step_id, intent.step_id, operations)
@@ -206,7 +210,9 @@ class DriverGatewayInteractor:
         with_material = getattr(self.port, "prepare_group_with_material", None)
         if callable(channel_prepare) and callable(channel_capability):
             from culsma_os.device_manager.instruments.pipetting.batching.planning import PipettingBatchPlanning
-            batches = PipettingBatchPlanning().plan_group(intents, channel_capability()['available'])
+            capability = channel_capability()
+            batches = PipettingBatchPlanning().plan_group(intents, capability['available'],
+                select_head=capability.get('head96', False))
             vendor_plan = self.prepare_vendor(channel_prepare, step_id, step_id, intents, bindings,
                                              context.expected_material, batches.as_dict())
         elif callable(with_material):
@@ -226,11 +232,12 @@ class DriverGatewayInteractor:
             self.feedback.require_unit(context, "wave")
             specs = description["waves"]
             vendor_waves = self.port.wave_plans(vendor_plan)
+            channel_capacity = self.device.get(context.device_id).transfer_channels
             flattened = [i for wave in specs for i in wave["member_step_ids"]]
             if (len(specs) != len(vendor_waves) or len(flattened) != len(members)
                     or len(set(flattened)) != len(members) or set(flattened) != {i.step_id for i in intents}
                     or len({wave["step_id"] for wave in specs}) != len(specs)
-                    or any(len(wave["member_step_ids"]) != 8 for wave in specs)):
+                    or any(not 1 <= len(wave["member_step_ids"]) <= channel_capacity for wave in specs)):
                 raise ValueError("COLLECTIVE_WAVE_COVERAGE_INVALID")
             by_step = {m.intent.step_id: m for m in members}
             ordinal = {m.intent.step_id: i for i, m in enumerate(members)}

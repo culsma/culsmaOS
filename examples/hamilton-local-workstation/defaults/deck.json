@@ -25288,6 +25288,28 @@
       "min_volume_uL": 10,
       "max_volume_uL": 300,
       "volume_resolution_uL": 0.1,
+      "head96": {
+        "tip_models": {
+          "HTF_L": {
+            "volume_range_uL": [
+              10,
+              1000
+            ],
+            "liquid_classes": {
+              "HighVolumeFilter_Water_DispenseJet_Empty": "HighVolumeFilter_96COREHead1000ul_Water_DispenseJet_Empty"
+            }
+          },
+          "ST_L": {
+            "volume_range_uL": [
+              10,
+              300
+            ],
+            "liquid_classes": {
+              "StandardVolume_Water_DispenseJet_Empty": "StandardVolume_96COREHead1000ul_Water_DispenseJet_Empty"
+            }
+          }
+        }
+      },
       "installed_indices": [
         1,
         2,

@@ -33,7 +33,7 @@ def test_logical_positions_can_remap_but_fixed_loads_remain_fixed():
 
 @pytest.mark.integration
 @pytest.mark.parametrize('strategy',['stepwise','batch'])
-@pytest.mark.parametrize('scenario',['transfer','magnetic','pool','mix'])
+@pytest.mark.parametrize('scenario',['transfer','magnetic','pool','mix','head96'])
 def test_normal_culs_group_reaches_hamilton_local_model(tmp_path,strategy,scenario):
     magnetic=scenario=='magnetic'
     import json
@@ -68,6 +68,17 @@ with env(field=magnetic_rack) {
     if scenario=='mix':
         source.write_text(source.read_text()+'\nlet wells=assay[A1:H1]; repeat 5 {\n'+ '\n'.join(
             f'wells[{i}] << [wells[{i}]:10uL];' for i in range(8))+'\n}')
+    if scenario == 'head96':
+        # The first rack fills the plate. A separate staged support contains two columns.
+        config['layout']['labware']['staged_tips'] = {**config['layout']['labware']['tips'], 'site':'2'}
+        execution['tips']['available_positions'] = [str(i) for i in range(1,17)] + [f'staged_tips/{i}' for i in range(1,17)]
+        tip_model = config['layout']['labware']['tips']['model']
+        execution['channel']['head96'] = {'tip_models':{tip_model:{
+            'volume_range_uL':[10,300], 'liquid_classes':{execution['liquid_class']:'Water_96'},
+            'prepared_tip_supports':{'staged_tips':[str(i) for i in range(1,17)]}}}}
+        source.write_text(source.read_text().split('assay[A1:H1]')[0] + 'assay[A1:H2] << [stock:30uL];\n'
+            + 'let samples=assay[A1:H2]; let outputs=assay[A3:H4];\n'
+            + '\n'.join(f'outputs[{i}] << [samples[{i}]:20uL];' for i in range(16)))
     config_path=tmp_path/'deck.json' ;config_path.write_text(json.dumps(config))
     template={'schema':'culsma_hamilton_local_loadout_v1','profile':{
         'profile_id':'test','channel_index':1,'min_volume_uL':'10','max_volume_uL':'300',
@@ -98,6 +109,15 @@ with env(field=magnetic_rack) {
         assert result.ok,[d.to_dict() for d in result.diagnostics]
         state=app.host.gateway.port.backend.snapshot()
         events=[e for a in state['attempts'].values() for e in a['events']]
+        if scenario == 'head96':
+            aspirates = [e for e in events if e['kind']=='aspirate']
+            assert len(aspirates) == 32
+            assert len(state['state']['used_tips']) == 32
+            # Explicit, separate scalar statements are independent only in a batch run.
+            if strategy == 'batch':
+                assert [e['function'] for e in aspirates].count('Head96Aspirate') == 16
+                assert len({e['line'] for e in aspirates if e['function']=='Head96Aspirate'}) == 1
+            return
         if magnetic:
             assert float(state['state']['virtual_time_seconds'])==300
             assert len([e for e in events if e['kind']=='magnetic_wait'])==1
@@ -110,3 +130,15 @@ with env(field=magnetic_rack) {
             assert len([e for e in events if e['kind']=='aspirate'])==16
     finally:
         app.close()
+
+
+def test_head_selection_windows_span_channel_batches_but_stop_at_processing_and_dependencies():
+    planner = PipettingBatchPlanning()
+    a = [transfer(str(i),'source'+str(i),'target'+str(i)) for i in range(32)]
+    b = [transfer('b'+str(i),'target'+str(i),'out'+str(i)) for i in range(16)]
+    ops = [SimpleNamespace(intent=i) for i in [*a,*b,object(),*[
+        transfer('z'+str(i),'final'+str(i),'end'+str(i)) for i in range(2)]]]
+    result = planner.plan_operations(ops,range(1,9),select_head=True)
+    assert [len(g) for g in result.as_dict()['independent_steps']] == [32,16,2]
+    assert [len(b.members) for b in result.batches] == [8,8,8,8,8,8,2]
+    assert 'independent_steps' not in planner.plan_group(a,range(1,9)).as_dict()

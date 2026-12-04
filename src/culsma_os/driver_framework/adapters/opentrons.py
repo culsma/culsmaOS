@@ -62,7 +62,12 @@ class OpentronsExecutionAdapter:
             raise DevicePreparationError(error.code, str(error)) from error
 
     def convert_intent(self, intent):
-        return TransferIntent(
+        from culsma_os.device_manager.instruments.pipetting.models import PipetteMixIntent
+        intent_type = TransferIntent
+        if isinstance(intent, PipetteMixIntent):
+            from culsma_opentrons.operations.models import PipetteMixIntent as VendorMix
+            intent_type = VendorMix
+        return intent_type(
             intent.step_id,
             ResolvedContainerRef(intent.target.container_id),
             tuple(
@@ -206,6 +211,8 @@ class OpentronsExecutionAdapter:
 
     def prepare_group(self, group_id, intents, bindings):
         try:
+            if any(isinstance(i, (CentrifugeFractionTransferIntent, MagneticFlowthroughTransferIntent)) for i in intents):
+                raise DevicePreparationError("OPENTRONS_GROUP_SELECTION_UNSUPPORTED", "Selected fractions require their producer-specific preparation")
             return self.session.prepare_group(group_id, tuple(self.convert_intent(i) for i in intents),
                 tuple(SimulatorBinding(ResolvedContainerRef(b.reference.container_id),
                                        WellAddress(b.labware, b.well)) for b in bindings))

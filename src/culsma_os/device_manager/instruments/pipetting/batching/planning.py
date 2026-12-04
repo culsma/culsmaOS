@@ -4,7 +4,7 @@ from .models import ChannelMember, ChannelBatch, PipettingBatches
 
 
 class PipettingBatchPlanning:
-    def plan_group(self, intents, channels):
+    def plan_group(self, intents, channels, *, select_head=False):
         channels = tuple(channels)
         if not channels or len(set(channels)) != len(channels) or any(type(c) is not int or c < 1 for c in channels):
             raise ValueError('PIPETTING_CHANNEL_CAPABILITY_INVALID')
@@ -19,9 +19,32 @@ class PipettingBatchPlanning:
             current.append((intent,aliquot_index))
         if current:
             batches.append(self.assign_channels_to_transfers(current, channels))
-        result = PipettingBatches(tuple(batches))
+        result = PipettingBatches(tuple(batches), self.independent_step_groups(intents) if select_head else ())
         self.validate_action_coverage(intents, result)
         return result
+
+    def independent_step_groups(self, intents):
+        """Keep material dependencies and producer boundaries across channel-sized batches."""
+        groups, current = [], []
+        sources, targets = set(), set()
+        producer = None
+        for intent in intents:
+            incoming = {item.source.container_id for item in intent.aliquots}
+            destination = intent.target.container_id
+            owner = getattr(intent, 'producer_step_id', None)
+            if current and (targets & incoming or destination in sources or destination in targets or owner != producer):
+                if len(current) > 1:
+                    groups.append(tuple(current))
+                sources.clear()
+                targets.clear()
+                current = []
+            current.append(intent.step_id)
+            sources.update(incoming)
+            targets.add(destination)
+            producer = owner
+        if len(current) > 1:
+            groups.append(tuple(current))
+        return tuple(groups)
 
     def transfer_members(self, intents):
         members=[]
@@ -32,17 +55,18 @@ class PipettingBatchPlanning:
                 members.append((intent,None))
         return members
 
-    def plan_operations(self, operations, channels):
-        batches, transfers = [], []
+    def plan_operations(self, operations, channels, *, select_head=False):
+        groups, transfers = [], []
         for operation in operations:
             if hasattr(operation.intent, 'aliquots'):
                 transfers.append(operation.intent)
             elif transfers:
-                batches.extend(self.plan_group(transfers,channels).batches)
+                groups.append(self.plan_group(transfers, channels, select_head=select_head))
                 transfers=[]
         if transfers:
-            batches.extend(self.plan_group(transfers,channels).batches)
-        return PipettingBatches(tuple(batches))
+            groups.append(self.plan_group(transfers, channels, select_head=select_head))
+        return PipettingBatches(tuple(b for g in groups for b in g.batches),
+                                tuple(steps for g in groups for steps in g.independent_steps))
 
     def transfers_depend_on_each_other(self, earlier, later):
         earlier_sources = {a.source.container_id for a in earlier.aliquots}

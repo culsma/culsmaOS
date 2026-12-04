@@ -131,7 +131,7 @@ class TestMultichannelOS:
 
     @pytest.mark.integration
     @pytest.mark.parametrize('case',['tube','missing','horizontal','unequal','scalar'])
-    def test_os_multichannel_rejects_before_actions(self,tmp_path,case):
+    def test_os_selects_compatible_nozzles(self,tmp_path,case):
         source=SOURCE
         if case=='missing': source=source.replace('A1:H1','A1:G1')
         if case=='horizontal': source=source.replace('A1:H1','A1:A8')
@@ -140,11 +140,28 @@ class TestMultichannelOS:
         plan,context,app=MultichannelOSFixture().build(tmp_path,source,reservoir=case!='tube')
         try:
             result=app.execute(plan,init_state(plan))
-            assert not result.ok
-            assert not app.host.gateway.port.session.backend.protocol.commands()
+            assert result.ok, [d.message for d in result.diagnostics]
+            receipts = app.host.gateway.port.session.backend.receipts
+            assert sum(r.instrument["active_channels"] for r in receipts) == (7 if case == "missing" else 1 if case == "scalar" else 8)
             assert not app.client.lifecycle.operations.resource.occupied()
-            assert any('DRV_OT_MULTICHANNEL' in d.message for d in result.diagnostics)
         finally:app.close()
+
+    @pytest.mark.integration
+    def test_zero_volume_member_and_scalar_mix_keep_material_and_tip_counts(self, tmp_path):
+        source = SOURCE.replace("A1:H1", "A1:C1").replace("stock:20uL", "series(stock,[20uL,0uL,20uL])")
+        source += " let samples=assay[A1:C1]; samples[0] << [samples[0]:10uL];"
+        plan, _, app = MultichannelOSFixture().build(tmp_path, source)
+        try:
+            result = app.execute(plan, init_state(plan))
+            assert result.ok, [d.message for d in result.diagnostics]
+            assert result.state.artifacts["material_state"] == run(plan, StubDriver()).state.artifacts["material_state"]
+            receipts = app.host.gateway.port.session.backend.receipts
+            assert len(receipts) == 3
+            mix = receipts[-1].operation.commands[0]
+            assert mix.source_address == mix.target_address
+            assert all(r.instrument["active_channels"] == 1 for r in receipts)
+        finally:
+            app.close()
 
     def test_collective_material_registration_is_atomic(self):
         connection=sqlite3.connect(':memory:')
@@ -170,3 +187,17 @@ class TestMultichannelOS:
         assert '.backend' not in adapter and '.pipette' not in adapter
         assert not any('Repository' in alias.name for node in ast.walk(ast.parse(adapter)) if isinstance(node,ast.ImportFrom) for alias in node.names)
 
+
+
+def test_reorder_projection_rejects_reversing_a_dependency():
+    from types import SimpleNamespace
+    from culsma_os.program_manager.interactors.projection import GroupProjectionInteractor
+
+    def member(step_id, source, target):
+        return SimpleNamespace(prepared=SimpleNamespace(runtime_step=SimpleNamespace(step_id=step_id),
+            material_result=SimpleNamespace(delta={"target":target, "sources":[{"source":source}]})))
+    independent = [member("a", "stock", "one"), member("b", "stock", "two")]
+    projection = GroupProjectionInteractor(None)
+    projection.require_independent_reordering(independent, ["b", "a"])
+    with pytest.raises(ValueError, match="DEPENDENCY"):
+        projection.require_independent_reordering([independent[0],member("b", "one", "two")], ["b", "a"])

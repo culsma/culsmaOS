@@ -12,6 +12,7 @@ class TransferRequest:
     run_id: str
     pending: PendingEffect
     allocation_steps: tuple[PlanStep, ...] = ()
+    contains_logical_members: bool = False
 
 
 @dataclass(frozen=True)

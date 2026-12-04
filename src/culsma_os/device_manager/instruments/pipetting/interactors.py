@@ -45,12 +45,12 @@ class PipettingExecutionPreparationInteractor(PipettingCapabilityInteractor):
     def prepare_execution(self, effect_id, intent, context, bindings, completion_unit='operation'):
         return self.gateway.prepare(effect_id, intent, context, bindings, completion_unit=completion_unit)
 
-    def prepare_group(self, effect_id, step_id, member_ids, intents, context, bindings):
+    def prepare_group(self, effect_id, step_id, member_ids, intents, context, bindings, *, memberwise=False):
         from .models import TransferGroupIntent
         from culsma_os.driver_framework.models import PreparedTransferGroup
         if not intents or len(intents) != len(member_ids):
             raise ValueError('TRANSFER_GROUP_EMPTY')
-        if getattr(self.gateway, 'supports_collective_execution', False):
+        if not memberwise and getattr(self.gateway, 'supports_collective_execution', False):
             return self.gateway.prepare_collective_group(effect_id, step_id, member_ids, intents, context, bindings)
         plans = tuple(self.prepare_execution(identity, intent, context, bindings, completion_unit='member')
                       for identity, intent in zip(member_ids, intents))

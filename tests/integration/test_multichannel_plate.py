@@ -170,7 +170,7 @@ class TestMultichannelPlateOS:
             assert [evidence.find_evidence(w['effect_id']).consumed_resources for w in ids]==[{'tips':8}]*12
         finally:app.close()
 
-    def test_gated_plate_is_rejected_before_physical_reordering(self,tmp_path):
+    def test_gated_plate_preserves_semantic_order(self,tmp_path):
         source=SOURCE.replace('assay[A1:H12] << [stock:20uL];','let flag=true; flag=false; flag=true; if flag { assay[A1:H12] << [stock:20uL]; }')
         plan,context,app=WholePlateFixture().build(tmp_path,source)
         # A static if-true is folded away; this fixture must retain a real gate.
@@ -178,9 +178,9 @@ class TestMultichannelPlateOS:
         assert group.gate.get('runtime_conditions')
         try:
             result=app.execute(plan,init_state(plan))
-            assert not result.ok
-            assert any('TRANSFER_REORDER_PROFILE_UNSUPPORTED' in d.message for d in result.diagnostics)
-            assert not app.host.gateway.port.session.backend.protocol.commands()
+            assert result.ok, [d.message for d in result.diagnostics]
+            assert [r.operation.commands[0].target_address.well for r in app.host.gateway.port.session.backend.receipts] == [
+                f"{row}{column}" for row in "ABCDEFGH" for column in range(1, 13)]
             assert not app.client.lifecycle.operations.resource.occupied()
         finally:app.close()
 

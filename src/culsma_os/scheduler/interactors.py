@@ -262,7 +262,8 @@ class GroupOperationInteractor:
                 return self.dispatch_no_action(run_id, pending)
             physical_pending = replace(pending, members=physical,
                 source_member_ids=tuple(m.prepared.runtime_step.step_id for m in physical))
-            plan = self.transfer.prepare_group(TransferRequest(run_id, physical_pending, self.execution.allocations(run_id)))
+            plan = self.transfer.prepare_group(TransferRequest(run_id, physical_pending, self.execution.allocations(run_id),
+                contains_logical_members=len(physical) != len(pending.members)))
             if len(physical) != len(pending.members) and (plan.waves or plan.vendor_plan is not None):
                 raise ValueError("TRANSFER_MIXED_COLLECTIVE_PROFILE_UNSUPPORTED")
             projections = ()

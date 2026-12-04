@@ -75,5 +75,11 @@ class TransferPreparationInteractor(TransferIntentInteractor):
         intents = tuple(self.resolve_intent(member) for member in pending.members)
         for intent in intents:
             self.preparation.validate_intent(intent, self.device.get(self.device_id))
+        device = self.device.get(self.device_id)
+        can_run_members = device.feedback_capabilities and "member" in device.feedback_capabilities.completion_units
+        needs_member_order = (request.contains_logical_members
+                              or any((m.prepared.runtime_step.gate or {}).get("runtime_conditions") for m in pending.members)
+                              or any(getattr(i, "producer_step_id", None) for i in intents))
         return self.preparation.prepare_group(pending.effect_id, pending.step_id,
-            tuple(m.effect_id for m in pending.members), intents, context, layout.bindings)
+            tuple(m.effect_id for m in pending.members), intents, context, layout.bindings,
+            memberwise=bool(can_run_members and needs_member_order))

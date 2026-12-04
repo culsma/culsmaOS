@@ -164,7 +164,13 @@ class RecoveryInteractor:
         if self.projection is None:
             raise ValueError("OS_GROUP_PROJECTION_NOT_CONFIGURED")
         projections = self.projection.prepare(pending, description["waves"])
-        if self.projection.certificate(pending, projections) != description.get("reorder_certificate"):
+        expected = self.projection.certificate(pending, projections)
+        recorded = description.get("reorder_certificate")
+        # Existing 96-well receipts used a narrower rule. Replay still checks the
+        # exact ordered effects and both material fingerprints before accepting it.
+        if isinstance(recorded, dict) and recorded.get("rule") == "uniform_common_source_distinct_targets_v1":
+            expected = {**expected, "rule": recorded["rule"]}
+        if expected != recorded:
             self.state.mark_reconciliation_required(run_id, "COLLECTIVE_CERTIFICATE_MISMATCH")
             return RecoveryDecision(run_id, "wait", "COLLECTIVE_CERTIFICATE_MISMATCH")
         projected = {p.effect_id: p for p in projections}
