@@ -33,7 +33,7 @@ def test_logical_positions_can_remap_but_fixed_loads_remain_fixed():
 
 @pytest.mark.integration
 @pytest.mark.parametrize('strategy',['stepwise','batch'])
-@pytest.mark.parametrize('scenario',['transfer','magnetic','pool','mix','head96'])
+@pytest.mark.parametrize('scenario',['transfer','magnetic','pool','mix','head96','head96_staging'])
 def test_normal_culs_group_reaches_hamilton_local_model(tmp_path,strategy,scenario):
     magnetic=scenario=='magnetic'
     import json
@@ -68,7 +68,7 @@ with env(field=magnetic_rack) {
     if scenario=='mix':
         source.write_text(source.read_text()+'\nlet wells=assay[A1:H1]; repeat 5 {\n'+ '\n'.join(
             f'wells[{i}] << [wells[{i}]:10uL];' for i in range(8))+'\n}')
-    if scenario == 'head96':
+    if scenario in ('head96', 'head96_staging'):
         # The first rack fills the plate. A separate staged support contains two columns.
         config['layout']['labware']['staged_tips'] = {**config['layout']['labware']['tips'], 'site':'2'}
         execution['tips']['available_positions'] = [str(i) for i in range(1,17)] + [f'staged_tips/{i}' for i in range(1,17)]
@@ -76,6 +76,15 @@ with env(field=magnetic_rack) {
         execution['channel']['head96'] = {'tip_models':{tip_model:{
             'volume_range_uL':[10,300], 'liquid_classes':{execution['liquid_class']:'Water_96'},
             'prepared_tip_supports':{'staged_tips':[str(i) for i in range(1,17)]}}}}
+        if scenario == 'head96_staging':
+            execution['tips']['available_positions'] = [str(i) for i in range(1,33)]
+            policy = execution['channel']['head96']['tip_models'][tip_model]
+            policy.update(prepared_tip_supports={'staged_tips': []}, staging_supports=['staged_tips'])
+            execution['channel']['head96']['timing'] = {
+                'profile_id':'test-assumed-seconds', 'head_change_seconds':2,
+                'call_seconds':{
+                    'channels':{'tip_pickup':1,'tip_return':1,'tip_eject':1,'aspirate':100,'dispense':100},
+                    'head96':{'tip_pickup':2,'tip_eject':2,'aspirate':1,'dispense':1}}}
         source.write_text(source.read_text().split('assay[A1:H1]')[0] + 'assay[A1:H2] << [stock:30uL];\n'
             + 'let samples=assay[A1:H2]; let outputs=assay[A3:H4];\n'
             + '\n'.join(f'outputs[{i}] << [samples[{i}]:20uL];' for i in range(16)))
@@ -109,7 +118,7 @@ with env(field=magnetic_rack) {
         assert result.ok,[d.to_dict() for d in result.diagnostics]
         state=app.host.gateway.port.backend.snapshot()
         events=[e for a in state['attempts'].values() for e in a['events']]
-        if scenario == 'head96':
+        if scenario in ('head96', 'head96_staging'):
             aspirates = [e for e in events if e['kind']=='aspirate']
             assert len(aspirates) == 32
             assert len(state['state']['used_tips']) == 32
@@ -117,6 +126,9 @@ with env(field=magnetic_rack) {
             if strategy == 'batch':
                 assert [e['function'] for e in aspirates].count('Head96Aspirate') == 16
                 assert len({e['line'] for e in aspirates if e['function']=='Head96Aspirate'}) == 1
+                if scenario == 'head96_staging':
+                    assert len([e for e in events if e['kind']=='tip_eject' and e['location'].startswith('staged_tips/')]) == 16
+                    assert sum(a['consumed_tips'] for a in state['attempts'].values()) == 32
             return
         if magnetic:
             assert float(state['state']['virtual_time_seconds'])==300
