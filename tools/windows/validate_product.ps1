@@ -41,7 +41,9 @@ if ((Get-FileHash $qaArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $qaR
 }
 Invoke-Checked $python @('-I','-c',
     "import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter='data')",$qaArchive,$qa)
-Push-Location (Join-Path $qa ('culsma_driver_hamilton-' + $manifest.hamilton_version))
+$qaDirectory = $qaRelease.directory
+if (!$qaDirectory) { $qaDirectory = 'culsma_driver_hamilton-' + $manifest.hamilton_version }
+Push-Location (Join-Path $qa $qaDirectory)
 try {
     Invoke-Checked $packaged @('-I','-c',
         "import os, sys; sys.path.extend([sys.argv.pop(1), os.getcwd()]); import pytest; raise SystemExit(pytest.main())",
