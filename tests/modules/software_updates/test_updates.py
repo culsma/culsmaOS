@@ -10,7 +10,35 @@ import zipfile
 import pytest
 from culsma_os.software_updates.repository import SoftwareUpdates
 from culsma_os.software_updates.packages import inspect_wheel, validate_dependencies
-from culsma_os.software_updates.bootstrap import package_paths, selected_packages
+from culsma_os.software_updates.bootstrap import package_paths, selected_packages, update_storage_path
+
+
+def test_update_storage_path_is_absolute_and_idempotent(tmp_path):
+    root = update_storage_path(tmp_path / 'updates')
+    assert root.is_absolute()
+    assert update_storage_path(root) == root
+    if sys.platform == 'win32':
+        assert str(root).startswith('\\\\?\\')
+
+
+@pytest.mark.integration
+def test_long_package_paths_survive_stage_rename_selection_and_import(tmp_path):
+    # Real station failure: staging had shorter paths than the final SHA256 directory.
+    resource = 'profiles/labware/' + 'long_container_profile_' * 4 + '.json'
+    _, manifest = make_wheel(tmp_path / 'upload', extra={
+        'culsma_driver_hamilton/' + resource: '{"volume":2000}',
+        'culsma_driver_hamilton-1.0.dist-info/licenses/src/deep/vendor/LICENSE.txt': 'license',
+    })
+    updates = SoftwareUpdates(tmp_path / ('station-' + 'x' * 40) / 'software-updates')
+    staged = updates.stage(manifest, None)
+    updates.select(staged['generation'], None)
+    site = Path(package_paths(updates.root)[0])
+    assert len(str(site / 'culsma_driver_hamilton' / resource)) > 260
+    loader = Path(__import__('culsma_os.software_updates.bootstrap', fromlist=['x']).__file__)
+    code = ("import runpy;runpy.run_path(%r)['activate_startup'](%r);"
+            "import importlib.resources as r;print(r.files('culsma_driver_hamilton').joinpath(%r).read_text())"
+            % (str(loader), str(updates.root), resource))
+    assert json.loads(subprocess.check_output([sys.executable, '-I', '-c', code], text=True)) == {'volume':2000}
 
 
 def make_wheel(root, version='1.0', requirements=(), extra=None):

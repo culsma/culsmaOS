@@ -24,7 +24,8 @@ try {
         "import sys; sys.path.append(sys.argv.pop(1)); import pytest; raise SystemExit(pytest.main())",
         $testDependencies,'-q','tests/modules/remote_access','tests/modules/lifecycle_manager/test_station_service.py',
         'tests/modules/lifecycle_manager/test_run_cancellation.py',
-        'tests/modules/file_system/test_windows_host.py','tests/architecture/test_test_layers.py')
+        'tests/modules/file_system/test_windows_host.py','tests/architecture/test_test_layers.py',
+        'tests/modules/software_updates')
 } finally { Pop-Location }
 # The matching release source archive supplies only the tests and their fixtures.
 $qa = "$Output.driver-qa-" + [guid]::NewGuid().ToString('N').Substring(0,8)

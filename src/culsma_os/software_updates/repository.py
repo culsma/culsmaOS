@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import zipfile
-from .bootstrap import selected_packages, package_paths
+from .bootstrap import selected_packages, package_paths, update_storage_path
 from .packages import inspect_wheel, validate_dependencies
 
 
@@ -17,7 +17,7 @@ def canonical_json(value):
 
 class SoftwareUpdates:
     def __init__(self, root):
-        self.root = Path(root).resolve()
+        self.root = update_storage_path(root)
 
     @contextmanager
     def write_lock(self):

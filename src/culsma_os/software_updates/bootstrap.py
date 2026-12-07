@@ -6,8 +6,17 @@ from pathlib import Path
 import sys
 
 
+def update_storage_path(root):
+    """Use Windows extended paths for both package verification and later imports."""
+    resolved = str(Path(root).resolve())
+    if os.name == 'nt' and not resolved.startswith('\\\\?\\'):
+        resolved = ('\\\\?\\UNC\\' + resolved[2:] if resolved.startswith('\\\\')
+                    else '\\\\?\\' + resolved)
+    return Path(resolved)
+
+
 def selected_packages(root):
-    root = Path(root).resolve()
+    root = update_storage_path(root)
     pointer = root / 'selected.json'
     if not pointer.exists():
         return {'generation': None, 'packages': {}}
@@ -26,7 +35,7 @@ def selected_packages(root):
 
 
 def package_paths(root, selection=None):
-    root = Path(root).resolve()
+    root = update_storage_path(root)
     paths = []
     selection = selected_packages(root) if selection is None else selection
     for record in selection['packages'].values():
