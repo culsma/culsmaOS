@@ -254,3 +254,7 @@ Author and version metadata are provided in [CITATION.cff](CITATION.cff).
 
 culsmaOS is licensed under [Apache-2.0](LICENSE). External plugins and vendor
 packages have their own licenses.
+
+### Component updates
+
+The internal MCP/CLI update channel can stage and select OS Python code and driver wheels independently of the native App. Selection activates on a fresh application start. Existing installations first need a product build containing the startup loader. See [component updates](docs/software-updates.md).

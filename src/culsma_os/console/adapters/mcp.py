@@ -2,6 +2,7 @@
 from typing import Any, Literal
 from functools import wraps
 from .settings_mcp import MCPSettingsTools
+from culsma_os.software_updates.adapters import MCPSoftwareUpdateTools, SoftwareUpdateError
 from .instrument_profiles import MCPInstrumentProfileTools
 from culsma_os.device_manager.instruments.models import ModuleProfileError
 from culsma_os.device_manager.models import DeviceProfileQueryError
@@ -18,8 +19,9 @@ from culsma_os.console_interaction.models import ViewStateReadRequest, ViewReque
 from culsma_os.program_manager.models import SetupInteractionRequest, ConsoleProgramRequest, ConsoleReadRequest
 
 
-class MCPServerAdapter(MCPSettingsTools, MCPInstrumentProfileTools):
-    def __init__(self, setup, programs, observation, view_reads=None, view_requests=None, supplies=None, file_reads=None, file_workspace=None, configuration=None, bindings=None, activation=None, labware=None, developer_tests=None, station_selection=None, instrument_profiles=None, workflow_simulation=None, station_service=None, setup_confirmation=None):
+class MCPServerAdapter(MCPSettingsTools, MCPInstrumentProfileTools, MCPSoftwareUpdateTools):
+    def __init__(self, setup, programs, observation, view_reads=None, view_requests=None, supplies=None, file_reads=None, file_workspace=None, configuration=None, bindings=None, activation=None, labware=None, developer_tests=None, station_selection=None, instrument_profiles=None, workflow_simulation=None, station_service=None, setup_confirmation=None, software_updates=None):
+        self.software_updates = software_updates
         self.setup_confirmation = setup_confirmation
         self.station_service = station_service
         self.workflow_simulation = workflow_simulation
@@ -72,6 +74,12 @@ class MCPServerAdapter(MCPSettingsTools, MCPInstrumentProfileTools):
             server.tool(name=method.__name__, description=description, structured_output=True,
                 annotations=ToolAnnotations(readOnlyHint=read_only, destructiveHint=not read_only,
                                             idempotentHint=read_only, openWorldHint=False))(self.tool_function(method))
+        if self.software_updates is not None:
+            for method, readonly in ((self.software_update_status, True), (self.stage_software_update, False),
+                                     (self.select_software_update, False), (self.rollback_software_update, False)):
+                server.tool(name=method.__name__, description=method.__doc__, structured_output=True,
+                    annotations=ToolAnnotations(readOnlyHint=readonly, destructiveHint=False,
+                        idempotentHint=readonly, openWorldHint=False))(self.tool_function(method))
         if self.setup_confirmation is not None:
             server.tool(name='confirm_loading', description=self.confirm_loading.__doc__, structured_output=True,
                 annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True,
@@ -128,7 +136,7 @@ class MCPServerAdapter(MCPSettingsTools, MCPInstrumentProfileTools):
             try:
                 return method(*args, **kwargs)
             except (ConsoleAccessError, StationSelectionError, FileReadError, ViewInteractionError,
-                    ConsoleReadError, ConsoleProgramError, SupplyReplacementError, ConfigurationError, DeviceProfileQueryError, ModuleProfileError) as error:
+                    ConsoleReadError, ConsoleProgramError, SupplyReplacementError, ConfigurationError, DeviceProfileQueryError, ModuleProfileError, SoftwareUpdateError) as error:
                 raise ToolError(f'{error.code} ({error.kind})') from None
         return call
 

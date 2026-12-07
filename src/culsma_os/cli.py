@@ -145,7 +145,30 @@ class CulsmaOSCLI:
         service.add_argument('--method-id')
         service.add_argument('--bundle-sha256')
         service.add_argument('--acknowledge-clearance',action='store_true')
+        update = commands.add_parser('software-update', help='Stage/select/rollback Python components without reinstalling the App')
+        update.add_argument('action', choices=('status', 'stage', 'select', 'rollback'))
+        update.add_argument('--root', type=Path, required=True)
+        update.add_argument('--manifest', type=Path)
+        update.add_argument('--generation')
+        update.add_argument('--expected-generation')
         args = parser.parse_args(argv)
+        if args.command == 'software-update':
+            from culsma_os.software_updates.repository import SoftwareUpdates
+            updates = SoftwareUpdates(args.root)
+            if args.action == 'status':
+                result = updates.status()
+            elif args.action == 'stage':
+                if args.manifest is None:
+                    parser.error('--manifest is required for staging')
+                result = updates.stage(args.manifest, args.expected_generation)
+            elif args.action == 'select':
+                if args.generation is None:
+                    parser.error('--generation is required for selection')
+                result = updates.select(args.generation, args.expected_generation)
+            else:
+                result = updates.rollback(args.expected_generation)
+            print(json.dumps(result, indent=2))
+            return
         if args.command in {'remote-mcp', 'remote-serve', 'remote-grant'}:
             try:
                 CulsmaOSCLI.remote_access(args)

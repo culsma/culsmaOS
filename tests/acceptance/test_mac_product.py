@@ -15,6 +15,8 @@ def product(tmp_path):
     defaults=resources/'defaults';defaults.mkdir(parents=True)
     (defaults/'deck.json').write_text('{"mode":"simulation"}')
     (defaults/'transfer.culs').write_text('let sample=tube(capacity=200uL);return sample;')
+    import shutil
+    shutil.copyfile(ROOT/'src/culsma_os/software_updates/bootstrap.py', resources/'updates_bootstrap.py')
     for name in ('simulator','mcp'):(resources/'packages'/name).mkdir(parents=True)
     home=tmp_path/'User';home.mkdir()
     return MacPreviewProduct(resources,home,tmp_path)

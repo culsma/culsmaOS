@@ -6,7 +6,7 @@ from .models import CallerContext, ConsoleAccessError, UseCaseObservationPort
 
 
 AUTOMATION_CAPABILITIES = frozenset({
-    'configuration:drafts', 'configuration:activate', 'files:read', 'files:write',
+    'software:update', 'configuration:drafts', 'configuration:activate', 'files:read', 'files:write',
     'consumables:simulate', 'programs:execute', 'setup:operate', 'setup:confirm',
     'console:views:read', 'console:views:request',
 })
@@ -47,7 +47,7 @@ class TokenInteractor:
         digest = hashlib.sha256(raw_credential[7:].encode()).hexdigest()
         current = self.repository.current()
         if current is not None and hmac.compare_digest(current, digest):
-            return CallerContext('local-console-process', frozenset({'configuration:drafts','configuration:activate',
+            return CallerContext('local-console-process', frozenset({'software:update','configuration:drafts','configuration:activate',
                 'files:read','files:write','consumables:simulate','programs:execute','setup:operate','setup:confirm','console:views:read','console:views:request','remote:manage'}))
         automation = self.repository.current_automation()
         if automation is not None and hmac.compare_digest(automation, digest):

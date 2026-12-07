@@ -1,3 +1,4 @@
+from culsma_os.device_manager.instruments.pipetting.material import source_material_types
 from culsma_os.device_manager.models import DeviceAccessPort
 from culsma_os.workspace_manager.models import WorkspaceAccessPort
 from culsma_os.driver_framework.models import DriverGatewayPort
@@ -123,7 +124,7 @@ class TransferIntentInteractor:
                 source_position = pending.exclusive_physical_id(identity)
                 if source_position == pending.physical_id(target):
                     raise ValueError("TRANSFER_SEPARATION_PARTS_SHARE_LOCATION")
-                aliquots.append(TransferAliquot(ResolvedContainerRef(source_position), volume))
+                aliquots.append(TransferAliquot(ResolvedContainerRef(source_position), volume, source_material_types(pending.before_material_state, source_container)))
         return tuple(aliquots)
 
     def is_empty_movement(self, delta, source):
@@ -213,7 +214,7 @@ class PipetteMixSelectionInteractor:
         requirements = TransferConstraintInteractor().resolve((step.gate or {}).get('constraint', {}))
         conditions = TransferEnvironmentInteractor().resolve(pending)
         return TransferExecutionDecision(PipetteMixIntent(step.step_id, identity,
-            (TransferAliquot(identity, volume),), step.span, requirements, **conditions))
+            (TransferAliquot(identity, volume, source_material_types(pending.before_material_state, pending.before_material_state['containers'][target])),), step.span, requirements, **conditions))
 
 
 class MagneticTransferInteractor:
@@ -272,7 +273,7 @@ class MagneticTransferInteractor:
             return TransferExecutionDecision(None)
         return TransferExecutionDecision(MagneticFlowthroughTransferIntent(step.step_id,
             ResolvedContainerRef(pending.exclusive_physical_id(target)),
-            (TransferAliquot(ResolvedContainerRef(pending.physical_id(selection.source_id)), float(volume)),), step.span,
+            (TransferAliquot(ResolvedContainerRef(pending.physical_id(selection.source_id)), float(volume), source_material_types(pending.before_material_state, selection.part)),), step.span,
             requirements=requirements, producer_step_id=selection.state_record["step_id"]))
 
     def resolve_named_flowthrough(self, pending, reference):
@@ -297,7 +298,7 @@ class MagneticTransferInteractor:
         requirements = TransferConstraintInteractor().resolve((step.gate or {}).get("constraint", {}))
         return TransferExecutionDecision(MagneticFlowthroughTransferIntent(step.step_id,
             ResolvedContainerRef(pending.exclusive_physical_id(target)),
-            (TransferAliquot(ResolvedContainerRef(output[0]), volume),), step.span,
+            (TransferAliquot(ResolvedContainerRef(output[0]), volume, source_material_types(state, state["containers"][identity])),), step.span,
             requirements=requirements, producer_step_id=output[1]))
 
 class CentrifugeTransferInteractor:
@@ -360,7 +361,7 @@ class CentrifugeTransferInteractor:
         if volume == 0:
             return TransferExecutionDecision(None)
         return TransferExecutionDecision(fractions[selection.slot][1](step.step_id, ResolvedContainerRef(target),
-            (TransferAliquot(ResolvedContainerRef(selection.source_id), float(volume)),), step.span,
+            (TransferAliquot(ResolvedContainerRef(selection.source_id), float(volume), source_material_types(pending.before_material_state, selection.part)),), step.span,
             producer_step_id=selection.state_record["step_id"]))
 
 class TransferConstraintInteractor:

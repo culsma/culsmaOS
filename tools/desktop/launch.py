@@ -125,6 +125,8 @@ class MacPreviewProduct:
                           CULSMA_OS_STATION_ROOT=str(self.state / 'stations'))
         sys.dont_write_bytecode = True
         sys.path.insert(0, str(site))
+        import runpy
+        runpy.run_path(str(self.resources / 'updates_bootstrap.py'))['activate_startup'](self.base_state / 'software-updates')
 
     def station_profiles(self):
         return [

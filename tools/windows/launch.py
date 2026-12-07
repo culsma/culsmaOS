@@ -61,6 +61,8 @@ class WindowsProduct:
         return station
 
     def run(self, mode='desktop'):
+        import runpy
+        runpy.run_path(str(self.resources / 'updates_bootstrap.py'))['activate_startup'](self.state / 'software-updates')
         station = self.initialize()
         from culsma_os.cli import CulsmaOSCLI
         if mode in {'status', 'stop'}:

@@ -136,6 +136,7 @@ class MacProductBuilder:
             subprocess.run(['/usr/bin/xcrun','strip','-S','-x',str(resources/'Native/culsma_console.app'/name)],check=True)
         self.validate_native_paths(resources/'Native/culsma_console.app')
         shutil.copy2(root/'tools/desktop/launch.py',resources/'launch.py')
+        shutil.copy2(root/'src/culsma_os/software_updates/bootstrap.py',resources/'updates_bootstrap.py')
         defaults=resources/'defaults';defaults.mkdir()
         for name in ('deck.json','transfer.culs'):shutil.copy2(root/'examples/transfer'/name,defaults/name)
         for name in ('LICENSE','THIRD_PARTY_NOTICES.md'):

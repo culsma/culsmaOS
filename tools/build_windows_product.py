@@ -76,6 +76,7 @@ class WindowsProductBuilder:
         for dll in vc_runtime.glob('*.dll'):
             shutil.copy2(dll, product/'Native'/dll.name)
         shutil.copy2(root/'tools/windows/launch.py', product/'launch.py')
+        shutil.copy2(root/'src/culsma_os/software_updates/bootstrap.py', product/'updates_bootstrap.py')
         shutil.copy2(root/'tools/windows/prepare_upgrade.py', product/'prepare_upgrade.py')
         (product/'defaults').mkdir()
         for name in ('deck.json', 'loadout.json', 'transfer.culs'):

@@ -19,8 +19,11 @@ class TransferRequest:
 class TransferAliquot:
     source: ResolvedContainerRef
     volume_uL: float
+    material_types: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if not isinstance(self.material_types, tuple) or any(not isinstance(t, str) or not t for t in self.material_types):
+            raise ValueError('TRANSFER_MATERIAL_TYPES_INVALID')
         if not isinstance(self.source, ResolvedContainerRef):
             raise TypeError("source must be ResolvedContainerRef")
         if (

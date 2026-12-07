@@ -59,7 +59,7 @@ class ConsoleApplicationFactory:
         path = settings.view_store_path or settings.socket_path.with_name(settings.socket_path.name + '.views.sqlite3')
         station_id = hashlib.sha256(str(settings.socket_path.resolve()).encode()).hexdigest()
         observer = ConsoleActivityInteractor(SqliteViewInteractionRepository(path, station_id))
-        for name in ('configuration','bindings','activation','programs','setup','setup_confirmation','setup_commands','labware','file_workspace','instrument_profiles','station_service'):
+        for name in ('configuration','bindings','activation','programs','setup','setup_confirmation','setup_commands','labware','file_workspace','instrument_profiles','station_service','software_updates'):
             owner=getattr(application,name,None)
             if owner is not None:
                 owner.observer=observer
@@ -150,6 +150,10 @@ class ConsoleApplicationFactory:
         profiles = profiles or RemoteDeviceProfileInteractor(resident)
         from culsma_os.workspace_manager.interactors import LabwareConfigurationInteractor
         from culsma_os.developer_tools.interactors import DeveloperTestInteractor
+        import os
+        from culsma_os.software_updates.adapters import SoftwareUpdateInteractor
+        update_root = os.environ.get('CULSMA_OS_UPDATE_ROOT')
+        updates = SoftwareUpdateInteractor(tokens, update_root, source.sources.root) if update_root and source.sources.root is not None else None
         bridge = MCPServerAdapter(SetupInteractionInteractor(tokens,resident),
             ConsoleProgramInteractor(tokens,source,resident,{"installation":self.installation_source(settings)}),
             AutomationObservationInteractor(tokens,ConsoleCommandInteractor(resident)),view_reads,view_requests,SupplyInteractionInteractor(tokens,resident),self.build_files(settings,tokens,source),file_workspace=self.build_workspace(tokens,source),
@@ -162,5 +166,5 @@ class ConsoleApplicationFactory:
             instrument_profiles=self.build_instrument_profiles(settings,tokens,repository),
             workflow_simulation=ConsoleWorkflowSimulationSettingInteractor(tokens,resident),
             station_service=ConsoleStationServiceInteractor(tokens,resident),
-            setup_confirmation=SetupConfirmationInteractor(tokens,resident))
+            setup_confirmation=SetupConfirmationInteractor(tokens,resident), software_updates=updates)
         return MCPHostInteractor(tokens,self.observe_operations(settings,bridge))

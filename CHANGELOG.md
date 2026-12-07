@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4rc4 — Internal Windows pre-release, 2026-12-07
+
+- Stage, verify, select and roll back Python component updates through MCP or CLI; activate them on application restart without reinstalling the desktop bundle.
+- Carry source material types through transfer and mixing plans so drivers can select the appropriate liquid method.
+- Include the component loader in both product launchers. This Windows build retains Hamilton 0.1.3rc4 as its baseline; Hamilton 0.1.3rc5 is installed separately to verify the update channel.
+
 ## 0.2.4rc3 — Internal pre-release, 2026-12-03
 
 - Bind logical batch members to compatible column positions and preserve explicit loading bindings and dependencies.
