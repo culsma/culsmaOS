@@ -48,7 +48,8 @@ try {
     Invoke-Checked $packaged @('-I','-c',
         "import os, sys; sys.path.extend([sys.argv.pop(1), os.getcwd()]); import pytest; raise SystemExit(pytest.main())",
         $testDependencies,'-q','tests/test_station_sdk_records.py','tests/test_station_labware.py','tests/test_mounted_traverse.py',
-        'tests/aspiration/test_magnetic_profiles.py')
+        'tests/aspiration/test_magnetic_profiles.py','tests/test_processing_load_sequence.py',
+        'tests/test_hhs_parallel.py')
 } finally { Pop-Location }
 
 $installer = Join-Path $Output 'Install.ps1'
