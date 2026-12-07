@@ -4,6 +4,18 @@ import pytest
 
 from tools.build_windows_product import WindowsProductBuilder
 from tools.windows.prepare_upgrade import prepare_upgrade
+from tools.windows.smoke_product import WindowsProductSmoke
+
+
+def test_windows_smoke_uses_the_release_manifest_versions():
+    sources = {'os_version': '0.2.4rc3', 'culsma_version': '1.0.12rc1',
+               'hamilton_version': '0.1.3rc3', 'mcp_version': '2.3.0'}
+    assert WindowsProductSmoke().expected_packages(sources) == {
+        'culsma-os': '0.2.4rc3', 'culsma': '1.0.12rc1',
+        'culsma-driver-hamilton': '0.1.3rc3', 'mcp': '2.3.0'}
+    del sources['hamilton_version']
+    with pytest.raises(KeyError):
+        WindowsProductSmoke().expected_packages(sources)
 
 
 def test_product_requires_driver_wheels_without_the_standalone_agent(tmp_path):

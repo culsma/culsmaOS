@@ -64,17 +64,23 @@ try {
 $qa = "$Output.driver-qa"
 New-Item -ItemType Directory -Path $qa | Out-Null
 $qaArchive = Join-Path $qa 'tests.tar.gz'
-Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/culsma/culsma-driver-hamilton/releases/download/v0.1.2/culsma_driver_hamilton-0.1.2.tar.gz' -OutFile $qaArchive
-if ((Get-FileHash $qaArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ea987d711335e51b9a2ce9cb4e7d2a7f0a317ab5413493015fc921bfb7eeb913') {
+$manifest = Get-Content -LiteralPath $SourceManifest -Raw | ConvertFrom-Json
+$qaRelease = $manifest.hamilton_qa
+if (!$qaRelease.url -or !$qaRelease.sha256 -or !$manifest.hamilton_version) {
+    throw 'Hamilton matching test release is missing from source manifest.'
+}
+Invoke-WebRequest -UseBasicParsing -Uri $qaRelease.url -OutFile $qaArchive
+if ((Get-FileHash $qaArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $qaRelease.sha256) {
     throw 'Hamilton test source archive checksum mismatch.'
 }
 Invoke-Checked $python @('-I','-c',
     "import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter='data')",$qaArchive,$qa)
-Push-Location (Join-Path $qa 'culsma_driver_hamilton-0.1.2')
+Push-Location (Join-Path $qa ('culsma_driver_hamilton-' + $manifest.hamilton_version))
 try {
     Invoke-Checked $packaged @('-I','-c',
         "import os, sys; sys.path.extend([sys.argv.pop(1), os.getcwd()]); import pytest; raise SystemExit(pytest.main())",
-        $testDependencies,'-q','tests/test_station_sdk_records.py','tests/test_station_labware.py','tests/test_mounted_traverse.py')
+        $testDependencies,'-q','tests/test_station_sdk_records.py','tests/test_station_labware.py','tests/test_mounted_traverse.py',
+        'tests/aspiration/test_magnetic_profiles.py')
 } finally { Pop-Location }
 
 $installer = Join-Path $Output 'Install.ps1'

@@ -11,11 +11,15 @@ import time
 
 
 class WindowsProductSmoke:
+    def expected_packages(self, sources):
+        return {name: sources[key] for name, key in (
+            ('culsma-os', 'os_version'), ('culsma', 'culsma_version'),
+            ('culsma-driver-hamilton', 'hamilton_version'), ('mcp', 'mcp_version'))}
+
     def run(self, product):
         sources = json.loads((product/'Product.json').read_text(encoding='utf-8'))['sources']
         assert len(sources['culsma']) == 40
-        expected = {'culsma-os':'0.2.3','culsma':sources['culsma_version'],'culsma-driver-hamilton':'0.1.2',
-                    'mcp':'2.3.0'}
+        expected = self.expected_packages(sources)
         for name, version in expected.items():
             assert importlib.metadata.version(name) == version, name
         assert importlib.util.find_spec('culsma_hamilton_agent') is None
