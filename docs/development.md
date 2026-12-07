@@ -658,8 +658,15 @@ submission so it cannot execute with different parameters.
 ### Build and upgrade the complete Windows product
 
 Use clean Git snapshots of CulsmaOS and the Culsma language runtime. Record their
-full commit IDs as `os` and `culsma` in the JSON source manifest and the language
-version as `culsma_version`. Run `tools/windows/build.ps1` on the Windows
+full commit IDs as `os` and `culsma` in the JSON source manifest. Record exact
+package versions as `os_version`, `culsma_version`, `hamilton_version`, and
+`mcp_version`; installed-product smoke tests compare these with package metadata.
+Include `hamilton_qa.url` and `hamilton_qa.sha256` for the matching driver release's
+source archive, which supplies the tests and fixtures, including low-volume
+aspiration. If build tooling is newer than the application baseline, also record
+its commit and the hashes of the substituted build/test files. Do not substitute
+application source or uncommitted changes silently.
+Run `tools/windows/build.ps1` on the Windows
 builder with `-LanguageSource`, `-SourceManifest`, and a new `-Output`.
 The build downloads the Hamilton wheel pinned by the OS's `hamilton` extra,
 checks its SHA-256 before installation, and records its source in `Product.json`.
