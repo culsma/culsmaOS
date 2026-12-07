@@ -14,7 +14,7 @@ dependencies = ["culsma>=1.0.11,<1.1"]
 # Install the MCP bridge in its own environment; vendor simulators pin conflicting dependencies.
 mcp = ["mcp==2.3.0"]
 simulator = ["culsma-opentrons-simulator @ https://github.com/culsma/culsma-driver-opentrons/releases/download/internal-0.1.1rc1/culsma_opentrons_simulator-0.1.1rc1-py3-none-any.whl#sha256=18007da95a641a1d7b375920c3e7d957de541e5aac400cbaccabfff4434e3de1"]
-hamilton = ["culsma-driver-hamilton @ https://github.com/culsma/culsma-driver-hamilton/releases/download/internal-0.1.3rc3/culsma_driver_hamilton-0.1.3rc3-py3-none-any.whl#sha256=4cb2eedcd6a63ffbe97d994843bc50f4cbbd2a83ace26410521d061fae86933f"]
+hamilton = ["culsma-driver-hamilton @ https://github.com/culsma/culsma-driver-hamilton/releases/download/internal-0.1.3rc4/culsma_driver_hamilton-0.1.3rc4-py3-none-any.whl#sha256=cb9d75b8f7c7a2578533d1eb071c7ec5e87e84b6bf31ab20454be4cd22e8bffc"]
 dev = ["pytest>=8,<9", "coverage==7.10.7", "pytest-cov==7.0.0"]
 [project.scripts]
 culsma-os = "culsma_os.cli:CulsmaOSCLI.main"
