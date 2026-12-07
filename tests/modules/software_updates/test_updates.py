@@ -161,6 +161,7 @@ def test_mcp_uploaded_bundle_and_update_share_program_workspace(tmp_path, monkey
     assert adapter.software_update_status()['generation'] is None
 
 
+@pytest.mark.integration
 def test_real_mcp_sdk_dispatches_update_commands(tmp_path):
     pytest.importorskip('mcp.server.mcpserver')
     import asyncio
