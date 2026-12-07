@@ -1,6 +1,7 @@
 # Python component updates
 
-Implemented locally; requires a product build containing `updates_bootstrap.py`.
+Available in the Windows internal build `internal-0.2.4rc4-windows2`; requires a
+product build containing `updates_bootstrap.py`.
 Previously installed Apps need one normal installer upgrade to acquire this loader.
 Thereafter Hamilton/Opentrons driver wheels, Culsma and OS Python code can be updated
 without rebuilding or replacing the native application. Native Flutter binaries,
@@ -44,6 +45,9 @@ Python/version requirements and reverse requirements on changed components are c
 The bundled installation and station files are not overwritten. Concurrent updates
 use a process lock plus an expected-generation check. Driver discovery uses normal
 Python entry points from the selected package paths.
+On Windows, storage and import paths use extended-path syntax so deeply nested
+wheel resources remain readable after moving into the final SHA256 directory.
+This does not require changing the workstation's system-wide long-path setting.
 
 Checks: `tests/modules/software_updates`, `tests/acceptance/test_mac_product.py`,
 `tests/acceptance/test_windows_product.py`. Fresh-process activation and rollback are
