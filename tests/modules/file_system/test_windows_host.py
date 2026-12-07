@@ -63,6 +63,7 @@ def test_loopback_transport_refuses_missing_or_wrong_capability(tmp_path):
 
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows reparse points and sharing rules')
+@pytest.mark.integration
 def test_windows_junction_escape_and_rename_are_blocked(tmp_path):
     root = tmp_path/'workspace';root.mkdir()
     outside = tmp_path/'outside';outside.mkdir()

@@ -23,6 +23,7 @@ from culsma_os.remote_access.providers import RemoteAccessFactory
 from tests.support.integration.resident_host import ResidentHarness
 
 
+@pytest.mark.integration
 def test_remote_mcp_cli_reads_live_resident_and_enforces_grant(tmp_path, capsys):
     station = 'test-station'
     token_file = tmp_path / 'token'
