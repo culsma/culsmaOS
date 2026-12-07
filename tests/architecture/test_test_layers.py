@@ -44,3 +44,19 @@ def test_native_fixture_is_optional_only_when_not_configured(monkeypatch, tmp_pa
         station_layout_fixture()
     path.write_text('fixture')
     assert station_layout_fixture() == path
+
+
+def test_asyncio_internal_socketpair_does_not_allow_application_binding():
+    import asyncio
+
+    async def compute():
+        return 42
+
+    assert asyncio.run(compute()) == 42
+    left, right = socket.socketpair()
+    with left, right:
+        left.sendall(b'x')
+        assert right.recv(1) == b'x'
+    with socket.socket() as application:
+        with pytest.raises(pytest.fail.Exception, match='UNIT_BOUNDARY'):
+            application.bind(('127.0.0.1', 0))

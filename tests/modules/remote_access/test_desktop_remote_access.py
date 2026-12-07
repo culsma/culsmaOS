@@ -12,6 +12,7 @@ from culsma_os.console.models import ConsoleSettings
 from culsma_os.remote_access.desktop import DesktopRemoteAccess
 
 
+@pytest.mark.integration
 def test_pairing_survives_restart_and_revoke_closes_access(tmp_path):
     tokens = TokenInteractor(SessionCredentialRepository())
     local = 'Bearer ' + tokens.issue_console_session()

@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 function Invoke-Checked([string]$Command, [string[]]$Arguments) {
-    & $Command @Arguments
+    & $Command @Arguments | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "$Command exited with code $LASTEXITCODE." }
 }
 $source = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path

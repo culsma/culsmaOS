@@ -5,6 +5,17 @@ import sys
 
 import pytest
 
+SOCKET_BIND = socket.socket.bind
+SOCKET_PAIR = socket.socketpair
+
+
+def create_internal_socket_pair(*args, **kwargs):
+    # Windows implements socketpair with a temporary loopback listener. asyncio
+    # uses it internally for wakeups; this does not start an application server.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(socket.socket, 'bind', SOCKET_BIND)
+        return SOCKET_PAIR(*args, **kwargs)
+
 
 def classify_test_layer(item):
     if '/tests/integration/' in item.path.as_posix():
@@ -21,6 +32,7 @@ def enforce_unit_boundaries(monkeypatch):
     monkeypatch.setattr(OSApplicationFactory, 'build', reject_integration_dependency)
     monkeypatch.setattr(subprocess, 'Popen', reject_integration_dependency)
     monkeypatch.setattr(socket.socket, 'bind', reject_integration_dependency)
+    monkeypatch.setattr(socket, 'socketpair', create_internal_socket_pair)
     backend = sys.modules.get('culsma_opentrons.backend')
     if backend is not None:
         monkeypatch.setattr(backend.OfficialSimulatorBackend, '__init__', reject_integration_dependency)
