@@ -21,6 +21,11 @@ async def exercise(app, env):
             return result.structured_content
         tools=(await client.list_tools()).tools
         assert {'station_selection_status','select_station_for_next_start'}<={tool.name for tool in tools}
+        assert {'software_update_status','stage_software_update','select_software_update',
+                'rollback_software_update'} <= {tool.name for tool in tools}
+        updates = await call('software_update_status')
+        assert updates['activation'] == 'next_application_start'
+        assert not updates['restart_required']
         selection=await call('station_selection_status')
         assert selection['connected_profile']=='opentrons-simulator'
         for _ in range(300):
