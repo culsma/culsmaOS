@@ -1,6 +1,6 @@
 # Python component updates
 
-Available in the Windows internal build `internal-0.2.4rc4-windows2`; requires a
+Available in Windows `internal-0.2.4rc4-windows2` and Mac `internal-0.2.4rc5`; requires a
 product build containing `updates_bootstrap.py`.
 Previously installed Apps need one normal installer upgrade to acquire this loader.
 Thereafter Hamilton/Opentrons driver wheels, Culsma and OS Python code can be updated

@@ -1,4 +1,4 @@
-# CulsmaOS 0.2.4rc3 for Mac
+# CulsmaOS 0.2.4rc5 for Mac
 
 Apple Silicon Mac, macOS 15 or later. This application runs the official
 Opentrons simulator locally. It does not connect to physical instruments.
@@ -7,7 +7,7 @@ or separate Python installation are needed.
 
 ## Install and try
 
-1. Download the `.dmg` from the [Mac pre-release](https://github.com/culsma/culsmaOS/releases/tag/internal-0.2.4rc3).
+1. Download the `.dmg` from the [Mac pre-release](https://github.com/culsma/culsmaOS/releases/tag/internal-0.2.4rc5).
 2. Open it and drag **CulsmaOS.app** into **Applications**. Eject the disk image.
 3. Open **CulsmaOS**. The app is ad-hoc signed, not Apple notarized.
    If macOS blocks it, review **System Settings → Privacy & Security → Open Anyway**.
@@ -21,9 +21,23 @@ Configuration and logs are under `~/Library/Application Support/culsmaOS/desktop
 Upgrades reuse the earlier workspace and settings directories when present. Quit the old desktop and stop its resident before opening the new app. Update any existing MCP client command to the new application path.
 Closing the UI leaves its local resident running so that MCP can still inspect it.
 
+## Component updates
+
+This version includes the component-update loader. Users of 0.2.4rc3 or earlier
+must replace the App once to obtain it. Afterward, compatible Hamilton/Opentrons
+driver, Culsma language and OS Python updates can be installed through the connected
+MCP client without replacing the App. Finish active work, stop the resident, quit
+and restart the App, then reconnect MCP to activate the selected update.
+
+Updates are explicitly requested; there is no automatic background download.
+Native UI, Python runtime and new external runtime dependencies still require a
+complete App upgrade. See [component updates](software-updates.md) for staging,
+activation, version checks and rollback. Existing experiment files and history
+are preserved.
+
 ## Hamilton local simulation
 
-The app includes Hamilton 0.1.3rc3, complete local workstation defaults, E2/E4
+The app includes Hamilton 0.1.3rc6, complete local workstation defaults, E2/E4
 plate mappings, thermal holding, magnetic separation and eight independent simulated
 channels. Compatible group transfers use multiple channels; the default keeps
 stepwise execution for protocols combining different instruments. Select `hamilton-local`
