@@ -15,6 +15,18 @@ from zipfile import ZipFile
 
 
 class MacProductBuilder:
+    def validate_os_dependencies(self, inventory, requirements):
+        from packaging.requirements import Requirement
+        from packaging.utils import canonicalize_name
+        for environment, records in inventory.items():
+            versions = {canonicalize_name(row['name']): row['version'] for row in records}
+            for requirement in map(Requirement, requirements):
+                if requirement.marker and not requirement.marker.evaluate({'extra': '', 'python_version': '3.11'}):
+                    continue
+                version = versions.get(canonicalize_name(requirement.name))
+                if version is None or not requirement.specifier.contains(version, prereleases=True):
+                    raise ValueError(f'PRODUCT_OS_DEPENDENCY_MISSING: {environment}: {requirement}')
+
     def copy_hamilton_configuration(self, root, addon):
         source = root / 'examples/hamilton-local-workstation'
         for name in ('defaults', 'profiles'):
@@ -146,6 +158,7 @@ class MacProductBuilder:
         self.clean_python_tree(resources)
         # Wheel/site metadata is included with all third-party license files.
         inventory=self.package_inventory(resources/'packages')
+        self.validate_os_dependencies(inventory, tomllib.loads((root/'pyproject.toml').read_text())['project']['dependencies'])
         if not all(any(p['name']=='culsma-os' and p['version']==version for p in items) for items in inventory.values()):
             raise ValueError('PRODUCT_OS_VERSION_MISMATCH')
         pins=json.loads((root/'tools/desktop/dependencies-lock.json').read_text())

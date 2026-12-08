@@ -225,3 +225,21 @@ def test_bundled_hamilton_configuration_is_complete_without_addon(tmp_path, monk
     (selected.state/'deck.json').write_text('user config')
     selected.initialize()
     assert (selected.state/'deck.json').read_text() == 'user config'
+
+
+def test_mac_pinned_environments_include_os_update_dependencies():
+    import tomllib
+    spec = importlib.util.spec_from_file_location('mac_builder', ROOT / 'tools/build_mac_product.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    builder = module.MacProductBuilder()
+    inventory = json.loads((ROOT / 'tools/desktop/dependencies-lock.json').read_text())['environments']
+    requirements = tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']['dependencies']
+    builder.validate_os_dependencies(inventory, requirements)
+    missing = {**inventory, 'mcp': [row for row in inventory['mcp'] if row['name'] != 'packaging']}
+    with pytest.raises(ValueError, match='PRODUCT_OS_DEPENDENCY_MISSING: mcp: packaging'):
+        builder.validate_os_dependencies(missing, requirements)
+    outdated = {**inventory, 'mcp': [dict(row, version='23.0') if row['name'] == 'packaging' else row
+                                    for row in inventory['mcp']]}
+    with pytest.raises(ValueError, match='PRODUCT_OS_DEPENDENCY_MISSING: mcp: packaging'):
+        builder.validate_os_dependencies(outdated, requirements)
