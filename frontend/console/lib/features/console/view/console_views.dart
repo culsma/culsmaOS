@@ -6,6 +6,8 @@ import 'settings_view.dart';
 import '../interactor/console_interactor.dart';
 import '../model/console_model.dart';
 import 'labware_dialog.dart';
+import 'supply_panel.dart';
+import 'position_dialog.dart';
 import 'recorded_deck.dart';
 import 'system_information_view.dart';
 import 'file_browser_view.dart';
@@ -304,6 +306,26 @@ class WorkstationRecordsState extends State<WorkstationRecords> {
         const Text(
           'Click a position to place, replace or remove its contents. No physical loading is inferred.',
         ),
+        NativeSupplyPanel(console: c),
+        for (final name in c.supplies.state.data?['movable_labware'] ?? [])
+          ListTile(
+            title: Text(name),
+            subtitle: Text(
+              'Recorded location: ${c.supplies.state.data?['positions']?[name] ?? 'Unknown'}',
+            ),
+            trailing: OutlinedButton(
+              onPressed: c.working
+                  ? null
+                  : () => showPositionUpdate(context, c, name),
+              child: const Text('Update plate location…'),
+            ),
+          ),
+        if (c.supplies.pending != null)
+          TextButton(
+            onPressed: c.supplies.busy ? null : c.supplies.check,
+            child: const Text('Check pending state update'),
+          ),
+        if (c.supplies.message != null) Text(c.supplies.message!),
         if (c.labware.message != null) Text(c.labware.message!),
         if (c.labware.error != null && !c.labware.editing)
           Text(c.labware.error!),

@@ -26,6 +26,39 @@ class FileConsoleMutationRepository implements ConsoleMutationRepository {
   }
 
   void validate(String slot, Map<String, dynamic> value) {
+    if (slot == 'workspace-state') {
+      final stock = value.containsKey('resource_id');
+      final keys = stock
+          ? {'action', 'request_id', 'resource_id', 'available_positions'}
+          : {'action', 'request_id', 'labware_positions'};
+      final positions = value['labware_positions'];
+      if (value.keys.toSet().difference(keys).isNotEmpty ||
+          value.length != keys.length ||
+          value['action'] != 'update' ||
+          value['request_id'] is! String ||
+          !RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value['request_id']) ||
+          (stock
+              ? value['resource_id'] is! String ||
+                    (value['resource_id'] as String).isEmpty ||
+                    value['available_positions'] is! List ||
+                    (value['available_positions'] as List).any(
+                      (p) => p is! String || p.isEmpty,
+                    ) ||
+                    (value['available_positions'] as List).toSet().length !=
+                        (value['available_positions'] as List).length
+              : positions is! Map ||
+                    positions.isEmpty ||
+                    positions.entries.any(
+                      (e) =>
+                          e.key is! String ||
+                          (e.key as String).isEmpty ||
+                          e.value is! String ||
+                          (e.value as String).isEmpty,
+                    ))) {
+        throw const FormatException('CONSOLE_MUTATION_RECORD_INVALID');
+      }
+      return;
+    }
     if (slot.startsWith('control:')) {
       if (value.keys.any(
             (k) => !{'action', 'request_id', 'run_id'}.contains(k),

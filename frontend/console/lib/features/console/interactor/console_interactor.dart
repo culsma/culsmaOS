@@ -129,6 +129,7 @@ class NativeConsoleInteractor extends ChangeNotifier {
       labware.blocked ||
       setup.dirty ||
       supplies.editing ||
+      supplies.state.positionEditing ||
       supplies.pending != null ||
       supplies.blocked;
   bool get working =>

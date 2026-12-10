@@ -4093,8 +4093,24 @@
         ]
       },
       {
+        "id": "TIP_50ulF_L.rck",
+        "label": "50 \u00b5L conductive filter tip rack",
+        "category": "labware",
+        "parents": [
+          "CAR_5TIP"
+        ]
+      },
+      {
         "id": "ST_L.rck",
         "label": "Standard 300 \u00b5L tip rack",
+        "category": "labware",
+        "parents": [
+          "CAR_5TIP"
+        ]
+      },
+      {
+        "id": "STF_L.rck",
+        "label": "Standard 300 \u00b5L filter tip rack",
         "category": "labware",
         "parents": [
           "CAR_5TIP"

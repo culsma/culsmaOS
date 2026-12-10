@@ -73,8 +73,12 @@ class NativeRunOutcomeView extends StatelessWidget {
     final internal = workflow?['steps'] as List? ?? [];
     final awaitingSetup = run['status'] == 'awaiting_setup';
     final preparation = awaitingSetup || guidance['kind'] == 'preparation';
-    final currentSupply = console.supplies.data;
-    final available = currentSupply?['stock']?['available'] as List?;
+    final counts = console.supplies.racks.values
+        .map((r) => r['available_count'])
+        .toList();
+    final available = counts.isEmpty || counts.any((v) => v == null)
+        ? null
+        : counts.fold<int>(0, (a, v) => a + (v as int));
     final replace = actions.contains('replace_tips');
     return ListView(
       padding: const EdgeInsets.all(24),
@@ -168,7 +172,7 @@ class NativeRunOutcomeView extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text(
-                        'Current tip supply: ${available.length} available',
+                        'Current tip supply: ${available} available',
                         key: const Key('run-tip-availability'),
                       ),
                     ),
@@ -195,9 +199,7 @@ class NativeRunOutcomeView extends StatelessWidget {
                     spacing: 12,
                     runSpacing: 12,
                     children: [
-                      if (replace &&
-                          console.supplies.supported &&
-                          currentSupply?['mode'] == 'simulation')
+                      if (replace && console.supplies.supported)
                         FilledButton.icon(
                           key: const Key('run-replace-tips'),
                           onPressed: console.working
@@ -207,9 +209,7 @@ class NativeRunOutcomeView extends StatelessWidget {
                           label: const Text('Replace tip box…'),
                         ),
                       if (actions.contains('open_workstation') ||
-                          replace &&
-                              (!console.supplies.supported ||
-                                  currentSupply?['mode'] != 'simulation'))
+                          replace && !console.supplies.supported)
                         OutlinedButton(
                           onPressed: () {
                             console.open('workstation');

@@ -117,6 +117,15 @@ class NativeConsoleFixtureApi extends FakeConsoleApi {
         'next_offset': null,
       };
     }
+    if (path == '/api/v1/workspace/state') {
+      return {
+        'editable': true,
+        'stock_editable': false,
+        'supplies': {},
+        'positions': {},
+        'movable_labware': [],
+      };
+    }
     if (path == '/api/v1/consumables')
       return {'supported': false, 'reason': 'Test device has no stock port.'};
     if (path == '/api/v1/programs') {

@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import '../interactor/labware_interactor.dart';
 import '../interactor/console_interactor.dart';
 import 'supply_panel.dart';
+import 'position_dialog.dart';
 
 class NativeLabwareDialog extends StatelessWidget {
   final NativeLabwareInteractor controller;
-  final VoidCallback? replaceTips;
+  final VoidCallback? replaceTips, updatePosition;
   const NativeLabwareDialog({
     super.key,
     required this.controller,
     this.replaceTips,
+    this.updatePosition,
   });
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -66,6 +68,11 @@ class NativeLabwareDialog extends StatelessWidget {
                         onPressed: c.busy || c.changed ? null : replaceTips,
                         child: const Text('Replace tip box…'),
                       ),
+                    ),
+                  if (updatePosition != null)
+                    OutlinedButton(
+                      onPressed: enabled && !c.changed ? updatePosition : null,
+                      child: const Text('Update plate location…'),
                     ),
                   if (t['current_model'] != null)
                     Text('Current model: ${t['current_model']}'),
@@ -202,6 +209,8 @@ Future<void> showLabwareEditor(
   Map<String, dynamic> desired,
 ) async {
   if (console.labware.editing) return;
+  await console.supplies.refresh();
+  if (!context.mounted) return;
   final loading = console.labware.edit(
     desired,
     settingsBlocked:
@@ -216,9 +225,18 @@ Future<void> showLabwareEditor(
     builder: (_) => NativeLabwareDialog(
       controller: console.labware,
       replaceTips:
-          desired['item'] == console.supplies.data?['resource_id'] &&
+          console.supplies.resources.contains(desired['item']) &&
               console.supplies.supported
-          ? () => showTipReplacement(context, console)
+          ? () => showTipReplacement(
+              context,
+              console,
+              resourceId: desired['item'],
+            )
+          : null,
+      updatePosition:
+          (console.supplies.state.data?['movable_labware'] as List? ?? [])
+              .contains(desired['item'])
+          ? () => showPositionUpdate(context, console, desired['item'])
           : null,
     ),
   );

@@ -37,7 +37,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Register new box'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Save availability'));
       await tester.pumpAndSettle();
       expect(api.replacements, 1);
       expect(api.startCount, 0);

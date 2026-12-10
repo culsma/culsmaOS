@@ -31,11 +31,11 @@ void main() {
       expect(find.textContaining('10 / 13'), findsNothing);
       await tester.tap(find.byKey(const Key('run-replace-tips')));
       await tester.pumpAndSettle();
-      expect(find.text('Replace simulated tip box'), findsOneWidget);
+      expect(find.text('Update tip availability'), findsOneWidget);
       expect(api.replacements, 0);
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Register new box'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Save availability'));
       await tester.pumpAndSettle();
       expect(find.text('Current tip supply: 6 available'), findsOneWidget);
       expect(api.replacements, 1);
@@ -81,7 +81,7 @@ void main() {
     },
   );
   testWidgets(
-    'physical loading is directed to the workstation rather than a simulated refill',
+    'physical stock uses the same declaration panel without starting a run',
     (tester) async {
       final layout = LayoutFixture.controller(),
           api = GuidanceStockApi()..mode = 'physical';
@@ -90,8 +90,7 @@ void main() {
       await c.refresh();
       await tester.pumpWidget(CulsmaConsole(controller: layout, console: c));
       await tester.pumpAndSettle();
-      expect(find.text('Review workstation'), findsOneWidget);
-      expect(find.byKey(const Key('run-replace-tips')), findsNothing);
+      expect(find.byKey(const Key('run-replace-tips')), findsOneWidget);
       expect(api.replacements, 0);
       expect(api.startCount, 0);
       await tester.pumpWidget(const SizedBox());

@@ -12,27 +12,27 @@ class SupplyApi extends NativeConsoleFixtureApi {
   Map<String, dynamic>? request;
   int replacements = 0;
   Map<String, dynamic> get stock => {
-    'supported': true,
-    'revision': revision,
-    'resource_id': 'tips',
-    'position_choices': ['1', '2'],
-    'stock': {
-      'ready': true,
-      'used': ['1', '2'],
-      'available': [],
-      'load_id': 'initial',
+    'device_id': 'robot',
+    'mode': 'physical',
+    'editable': true,
+    'stock_editable': true,
+    'supplies': {
+      'tips': {
+        'position_choices': ['1', '2'],
+        'available_count': applied ? 2 : 0,
+        'used_count': applied ? 0 : 2,
+        'current_load': {'request_id': revision},
+        'history': [],
+      },
     },
-    'pending': [],
-    'history': [],
-    'current_load': applied ? {'request_id': request!['request_id']} : null,
   };
   @override
   Future<Map<String, dynamic>> command(
     String path,
     Map<String, dynamic> body,
   ) async {
-    if (body['action'] == 'show') return stock;
-    if (body['action'] == 'replace') {
+    if (body['action'] == 'read') return stock;
+    if (body['action'] == 'update') {
       replacements++;
       request = Map.of(body);
       if (lost) throw ConsoleApiError('UNKNOWN', responseUnknown: true);
@@ -112,11 +112,11 @@ void main() {
           home: Scaffold(body: NativeSupplyDialog(controller: c)),
         ),
       );
-      expect(find.text('Replace simulated tip box'), findsOneWidget);
+      expect(find.text('Update tip availability'), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Register new box'),
+              find.widgetWithText(FilledButton, 'Save availability'),
             )
             .onPressed,
         isNull,
@@ -126,7 +126,7 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Register new box'),
+              find.widgetWithText(FilledButton, 'Save availability'),
             )
             .onPressed,
         isNotNull,

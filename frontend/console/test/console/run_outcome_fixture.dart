@@ -1,5 +1,4 @@
 import 'fixture.dart';
-import 'mutation_fixture.dart';
 
 const diagnostic =
     'BATCH_PREPARATION_REJECTED: No available tip positions are declared for this run.';
@@ -29,31 +28,32 @@ class GuidanceStockApi extends NativeConsoleFixtureApi {
   Map<String, dynamic>? replacement;
   String mode = 'simulation';
   Map<String, dynamic> get stock => {
-    'supported': true,
+    'device_id': 'robot',
     'mode': mode,
-    'resource_id': 'tips',
-    'revision': originalFingerprint,
-    'position_choices': ['1', '2', '3', '4', '5', '6'],
-    'stock': {
-      'ready': true,
-      'available': replacements == 0 ? [] : ['1', '2', '3', '4', '5', '6'],
-      'used': replacements == 0 ? ['1', '2', '3', '4', '5', '6'] : [],
-      'load_id': replacements == 0 ? 'old' : replacement!['request_id'],
+    'editable': true,
+    'stock_editable': true,
+    'supplies': {
+      'tips': {
+        'position_choices': ['1', '2', '3', '4', '5', '6'],
+        'available_count': replacements == 0
+            ? 0
+            : (replacement!['available_positions'] as List).length,
+        'used_count': replacements == 0 ? 6 : 0,
+        'current_load': replacement == null
+            ? null
+            : {'request_id': replacement!['request_id']},
+        'history': [],
+      },
     },
-    'pending': [],
-    'history': [],
-    'current_load': replacement == null
-        ? null
-        : {'request_id': replacement!['request_id']},
   };
   @override
   Future<Map<String, dynamic>> command(
     String path,
     Map<String, dynamic> body,
   ) async {
-    if (path == '/api/v1/consumables') {
-      if (body['action'] == 'show') return stock;
-      if (body['action'] == 'replace') {
+    if (path == '/api/v1/workspace/state') {
+      if (body['action'] == 'read') return stock;
+      if (body['action'] == 'update') {
         replacements++;
         replacement = Map.of(body);
       }

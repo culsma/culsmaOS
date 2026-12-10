@@ -4,18 +4,20 @@ import '../interactor/supply_interactor.dart';
 
 Future<void> showTipReplacement(
   BuildContext context,
-  NativeConsoleInteractor console,
-) async {
+  NativeConsoleInteractor console, {
+  String? resourceId,
+}) async {
   final c = console.supplies;
   if (c.editing ||
       console.layout.dirty ||
       console.layout.busy ||
       console.layout.writeUncertain ||
-      console.layout.pendingRequest != null)
+      console.layout.pendingRequest != null ||
+      console.labware.pending != null)
     return;
   await c.refresh();
   if (!context.mounted) return;
-  c.open();
+  c.open(resourceId);
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -30,74 +32,29 @@ class NativeSupplyPanel extends StatelessWidget {
   const NativeSupplyPanel({super.key, required this.console});
   @override
   Widget build(BuildContext context) {
-    final c = console.supplies, d = c.data;
-    if (d == null)
-      return c.error == null ? const SizedBox.shrink() : Text(c.error!);
-    if (!c.supported)
-      return ExpansionTile(
-        title: const Text('Consumables'),
-        children: [
-          Text(d['reason'] ?? 'Replacement is not supported by this backend.'),
-        ],
-      );
-    final stock = d['stock'],
-        available = (stock['available'] as List).length,
-        used = (stock['used'] as List).length;
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Tips · $available available · $used used in current box',
-              style: Theme.of(context).textTheme.titleMedium,
+    final c = console.supplies;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final resource in c.resources)
+          ListTile(
+            title: Text(resource),
+            subtitle: Text(
+              '${c.racks[resource]['available_count'] ?? 'Unknown'} available from records',
             ),
-            Text(
-              '${d['resource_id']} · local simulation · load ${stock['load_id']}',
-            ),
-            const Text(
-              'Declared model inventory; no physical loading is detected.',
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: c.busy || console.layout.dirty
+            trailing: OutlinedButton(
+              onPressed: c.busy
                   ? null
-                  : () => showTipReplacement(context, console),
-              icon: const Icon(Icons.inventory_2_outlined),
-              label: const Text('Replace tip box…'),
-            ),
-            if (c.message != null) Text(c.message!),
-            if (c.error != null)
-              Text(c.error!, style: const TextStyle(color: Color(0xff924e25))),
-            if (c.pending != null)
-              TextButton(
-                onPressed: c.busy ? null : () => c.check(),
-                child: const Text('Check retained replacement request'),
-              ),
-            for (final request in d['pending'] as List? ?? [])
-              TextButton(
-                onPressed: c.busy ? null : () => c.check(request['request_id']),
-                child: const Text('Resolve pending station replacement'),
-              ),
-            ExpansionTile(
-              title: const Text('Tip-box loading history'),
-              children: [
-                for (final record in d['history'] as List? ?? [])
-                  ListTile(
-                    title: Text(
-                      '${record['status']} · ${(record['positions'] as List).length} declared positions',
+                  : () => showTipReplacement(
+                      context,
+                      console,
+                      resourceId: resource,
                     ),
-                    subtitle: Text(
-                      '${record['request_id']} · prior lifetime consumption ${record['baseline']}',
-                    ),
-                  ),
-              ],
+              child: const Text('Update tips…'),
             ),
-          ],
-        ),
-      ),
+          ),
+        if (c.error != null) Text(c.error!),
+      ],
     );
   }
 }
@@ -110,13 +67,15 @@ class NativeSupplyDialog extends StatelessWidget {
     animation: controller,
     builder: (context, _) {
       final c = controller;
-      if (!c.editing)
+      if (!c.editing) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (context.mounted && Navigator.of(context).canPop())
             Navigator.of(context).pop();
         });
+      }
+      final enabled = !c.busy && c.pending == null;
       return AlertDialog(
-        title: const Text('Replace simulated tip box'),
+        title: const Text('Update tip availability'),
         content: SizedBox(
           width: 540,
           child: SingleChildScrollView(
@@ -124,45 +83,69 @@ class NativeSupplyDialog extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Source: ${c.data?['resource_id'] ?? 'Unavailable'}'),
-                const SizedBox(height: 12),
+                Text(
+                  c.data?['mode'] == 'physical'
+                      ? 'Physical workstation'
+                      : 'Simulation workstation',
+                ),
                 const Text(
-                  'Register a new box at this tip source. The previous box and its consumption remain in the loading history. Liquid quantities and prior runs are unchanged.',
+                  'Record the fresh tips currently available in this box. Previous usage remains in history.',
                 ),
                 if (c.busy) const LinearProgressIndicator(),
-                if (c.error != null) ...[
-                  const Text(
-                    'The tip-box update needs attention. Review the supply status below before trying again.',
-                    style: TextStyle(color: Color(0xff924e25)),
-                  ),
-                  ExpansionTile(
-                    title: const Text('Technical details'),
-                    children: [SelectableText(c.error!)],
-                  ),
-                ],
-                if (c.supported && c.data?['stock']?['ready'] != true)
-                  const Text(
-                    'Tip stock is not verified. Review the workstation and resolve outstanding operations before registering another box.',
+                if (c.error != null)
+                  Text(
+                    c.error!,
+                    style: const TextStyle(color: Color(0xff924e25)),
                   ),
                 if (!c.supported)
-                  Text(c.data?['reason'] ?? 'This backend is unsupported.')
-                else if (c.pending != null ||
-                    (c.data?['pending'] as List? ?? []).isNotEmpty) ...[
                   const Text(
-                    'Replacement is unresolved. Do not declare another box until its receipt is reconciled.',
+                    'No editable tip sources are configured for this station.',
+                  ),
+                if (c.state.data?['editable'] == false)
+                  const Text(
+                    'Finish or review the current run before changing station state.',
+                  ),
+                if (c.resources.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('tip-source-${c.resourceId}'),
+                    initialValue: c.resourceId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Tip box'),
+                    items: c.resources
+                        .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                        .toList(),
+                    onChanged: enabled ? c.selectResource : null,
+                  ),
+                Text(
+                  '${c.data?['available_count'] ?? 'Unknown'} available from records',
+                ),
+                if (c.pending != null) ...[
+                  const Text(
+                    'A previous update is awaiting a receipt. Check it before making another change.',
                   ),
                   TextButton(
-                    onPressed: c.busy
-                        ? null
-                        : () => c.check(
-                            c.pending?['request_id'] ??
-                                c.data!['pending'][0]['request_id'],
-                          ),
-                    child: const Text('Check replacement status'),
+                    onPressed: c.busy ? null : c.check,
+                    child: const Text('Check update status'),
                   ),
-                ] else ...[
-                  const SizedBox(height: 16),
-                  const Text('Positions containing new simulated tips'),
+                  if (c.state.pendingSlot == 'workspace-state')
+                    TextButton(
+                      onPressed: c.busy ? null : c.state.retry,
+                      child: const Text('Retry saved update'),
+                    ),
+                ] else if (c.supported) ...[
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      TextButton(
+                        onPressed: enabled ? () => c.selectAll(true) : null,
+                        child: const Text('Full box'),
+                      ),
+                      TextButton(
+                        onPressed: enabled ? () => c.selectAll(false) : null,
+                        child: const Text('Empty box'),
+                      ),
+                    ],
+                  ),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -171,32 +154,49 @@ class NativeSupplyDialog extends StatelessWidget {
                           (p) => FilterChip(
                             label: Text(p),
                             selected: c.selected.contains(p),
-                            onSelected: c.busy ? null : (v) => c.choose(p, v),
+                            onSelected: enabled ? (v) => c.choose(p, v) : null,
                           ),
                         )
                         .toList(),
                   ),
-                  const SizedBox(height: 12),
-                  Text('${c.selected.length} positions selected'),
+                  Text('${c.selected.length} available positions selected'),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
                     value: c.acknowledged,
-                    onChanged: c.busy ? null : (v) => c.acknowledge(v ?? false),
-                    title: const Text(
-                      'Declare a new simulated box with these available positions',
+                    onChanged: enabled
+                        ? (v) => c.acknowledge(v ?? false)
+                        : null,
+                    title: Text(
+                      c.data?['mode'] == 'physical'
+                          ? 'I have checked this box; these are its available fresh tips'
+                          : 'Use these available tips in the simulation',
                     ),
                   ),
                   if (c.stale)
                     const Text(
-                      'Supply state changed. Close and reopen before replacing the box.',
+                      'This box changed. Close and reopen before saving.',
                     ),
                 ],
+                if ((c.data?['history'] as List? ?? []).isNotEmpty)
+                  ExpansionTile(
+                    title: const Text('Tip-box loading history'),
+                    children: [
+                      for (final row in c.data!['history'])
+                        ListTile(
+                          title: Text(
+                            '${row['status']} · ${(row['positions'] as List).length} declared positions',
+                          ),
+                          subtitle: Text(
+                            '${row['recorded_at'] ?? row['request_id']}',
+                          ),
+                        ),
+                    ],
+                  ),
               ],
             ),
           ),
         ),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         actions: [
           TextButton(
             onPressed: c.busy ? null : c.close,
@@ -204,7 +204,7 @@ class NativeSupplyDialog extends StatelessWidget {
           ),
           FilledButton(
             onPressed: c.canApply ? c.apply : null,
-            child: Text(c.busy ? 'Registering…' : 'Register new box'),
+            child: Text(c.busy ? 'Saving…' : 'Save availability'),
           ),
         ],
       );
