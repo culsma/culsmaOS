@@ -1,0 +1,10 @@
+// Additional simulation case: create a known fill before the 5 uL draw.
+// Does not replace the unknown-fill live-detection test in 02-small-transfer.culs.
+let reservoir = tube(label="Water reservoir", capacity=60mL, load=[
+  content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):200uL
+]);
+let stock = tube(label="Water tube filled by this program", capacity=2mL);
+let target = tube(label="Small water transfer collection", capacity=2mL);
+stock << [reservoir:200uL];
+target << [stock:5uL];
+return target;

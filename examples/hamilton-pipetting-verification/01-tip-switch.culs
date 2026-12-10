@@ -1,0 +1,9 @@
+// Water only. Tip models and rack positions belong to workstation configuration.
+let stock = tube(label="Water reservoir", capacity=60mL, load=[
+  content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):160uL
+]);
+let target = tube(label="Tip switching water collection", capacity=2mL);
+target << [stock:5uL];
+target << [stock:150uL];
+target << [stock:5uL];
+return target;

@@ -1,0 +1,12 @@
+// Independent water test. Preserve 150 uL per cycle and exactly five cycles.
+let stock = tube(label="Water reservoir", capacity=60mL, load=[
+  content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):205uL
+]);
+let assay = plate(label="Water mixing verification", format=PlateFormat.WELL_96, capacity=2mL);
+let wells = assay[A1];
+let sample = wells[0];
+sample << [stock:205uL];
+repeat cycle in schedule(start=1,end=5,step=1) {
+  sample << [sample:150uL];
+}
+return sample;

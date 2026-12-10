@@ -1,0 +1,7 @@
+// Water surrogate for the later 5 uL bead transfer. Not bead-method validation.
+let stock = tube(label="Water in reagent tube", capacity=2mL, load=[
+  content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):5uL
+]);
+let target = tube(label="Small water transfer collection", capacity=2mL);
+target << [stock:5uL];
+return target;
