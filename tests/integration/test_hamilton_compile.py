@@ -17,7 +17,7 @@ class TestHamiltonCompile:
 
             evidence = (
                 OSApplicationFactory()
-                .build_hamilton_compiler()
+                .execution_factory('hamilton-venus').build_compiler()
                 .compile(build_reference_transfer_request())
             )
             assert (

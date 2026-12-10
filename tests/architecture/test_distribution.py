@@ -13,7 +13,7 @@ class TestDistribution:
         project=tomllib.loads((ROOT/'pyproject.toml').read_text())['project']
         contract=json.loads((ROOT/'tools/distribution/manifest.json').read_text())
         core,simulator=contract['sources']['core'],contract['sources']['simulator']
-        assert project['dependencies'] == ['culsma>=1.0.11,<1.1']
+        assert project['dependencies'] == ['culsma>=1.0.11,<1.1', 'packaging>=24,<27']
         # The immutable 0.2.0 preview manifest remains provenance, not today's package pin.
         simulator_pin, = [line for line in (ROOT/'requirements/release-downloads.txt').read_text().splitlines()
                           if line.startswith('culsma-opentrons-simulator @ ')]
@@ -27,7 +27,7 @@ class TestDistribution:
     def test_console_names_remain_owned_by_each_package(self):
         project=tomllib.loads((ROOT/'pyproject.toml').read_text())['project']
         assert set(project['scripts'])=={'culsma-os'}
-        assert project['entry-points']['culsma.program_executors']['os-opentrons-simulator'].startswith('culsma_os.')
+        assert not project.get('entry-points', {}).get('culsma.program_executors', {})
 
     def test_simulator_fixtures_are_fixed_and_owned_by_this_suite(self):
         fixture=ROOT/'tests/fixtures/driver_framework/opentrons'
@@ -49,11 +49,11 @@ class TestDistributionAudit:
         requirement = 'culsma==1.0.8' if problem == 'dependency' else 'culsma<1.1,>=1.0.11'
         console='culsma' if problem=='console' else 'culsma-os'
         entries=f'[console_scripts]\n{console} = culsma_os.cli:CulsmaOSCLI.main\n'
-        if problem!='handoff':
-            entries+='[culsma.program_executors]\nos-opentrons-simulator = culsma_os.bootstrap:OpentronsProgramExecutorFactory\n'
+        if problem=='vendor-handoff':
+            entries+='[culsma.program_executors]\nos-opentrons-simulator = culsma_opentrons.integrations.culsma_os.providers:OpentronsProgramExecutorFactory\n'
         if problem=='executor-collision':
-            entries+='opentrons-simulator = culsma_os.bootstrap:LanguageProgramExecutorFactory\n'
-        metadata=f'Name: culsma-os\nVersion: 0.1.0\nRequires-Dist: {requirement}\n'
+            entries+='[culsma.program_executors]\nopentrons-simulator = culsma_os.bootstrap:LanguageProgramExecutorFactory\n'
+        metadata=f'Name: culsma-os\nVersion: 0.1.0\nRequires-Dist: {requirement}\nRequires-Dist: packaging>=24,<27\n'
         with zipfile.ZipFile(directory/'culsma_os-0.1.0-py3-none-any.whl','w') as archive:
             archive.writestr('culsma_os-0.1.0.dist-info/METADATA',metadata)
             archive.writestr('culsma_os-0.1.0.dist-info/entry_points.txt',entries)
@@ -109,7 +109,7 @@ class TestDistributionAudit:
             audit.inspect(directory)
 
     @pytest.mark.parametrize('problem,diagnostic', [
-        ('executor-collision','EXECUTOR_OWNERSHIP_INVALID'),('console','CONSOLE_OWNERSHIP_INVALID'),('handoff','HANDOFF_MISSING'),
+        ('executor-collision','EXECUTOR_OWNERSHIP_INVALID'),('console','CONSOLE_OWNERSHIP_INVALID'),('vendor-handoff','EXECUTOR_OWNERSHIP_INVALID'),
         ('input','SOURCE_INPUT_MISSING'),('state','LOCAL_STATE_INCLUDED'),
         ('code','CODE_MISMATCH'),('dependency','DEPENDENCY_CONTRACT_INVALID'),
         ('design','INTERNAL_DESIGN_INCLUDED'),('rendered-design','INTERNAL_DESIGN_INCLUDED'),

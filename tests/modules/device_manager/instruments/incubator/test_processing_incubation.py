@@ -1,3 +1,4 @@
+from tests.support.paths import opentrons_adapter_path
 from tests.support.paths import ROOT
 import ast
 import json
@@ -113,7 +114,7 @@ class TestIncubationProcessing:
             if isinstance(node,ast.ImportFrom):
                 assert not (node.module or '').startswith(('culsma_opentrons','opentrons'))
                 assert not any('Repository' in name.name for name in node.names)
-        adapter = (root/'driver_framework/adapters/opentrons.py').read_text()
+        adapter = opentrons_adapter_path().read_text()
         assert '.set_and_wait_for_temperature' not in adapter
         assert '.capture(' not in adapter
 

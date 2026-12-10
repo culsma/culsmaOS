@@ -1,3 +1,4 @@
+from tests.support.paths import opentrons_adapter_path
 from tests.support.paths import ROOT
 from pathlib import Path
 import ast
@@ -18,6 +19,7 @@ class TestArchitecture:
             "device_manager",
             "developer_tools",  # Detached driver diagnostics; no execution authority.
             "driver_framework",
+            "software_updates",  # Installed package inspection and update lifecycle.
             "event_journal",
             "run_progress",  # Display observations, source mapping and projection.
             "recovery_manager",
@@ -35,17 +37,22 @@ class TestArchitecture:
         service_modules = {
             'lifecycle_manager': {'console_service.py', 'service_ports.py', 'station_service.py'},
             'recovery_manager': {'cancellation.py'},
-            'workspace_manager': {'floor_plan.py', 'mapping.py'},
+            'workspace_manager': {'floor_plan.py', 'mapping.py', 'state'},
             'driver_framework': {'execution_mode.py'},
             'run_progress': {'execution.py', 'source.py', 'presentation.py'},
             'remote_access': {'ports.py', 'desktop.py'},
+            'software_updates': {'bootstrap.py', 'packages.py', 'adapters.py'},
         }
         function_owners = {
             'device_manager/instruments/station_settings.py',
+            'device_manager/instruments/pipetting/material.py',
             'device_manager/instruments/centrifuge/balance.py',  # Pure material-load calculation.
             'device_manager/instruments/centrifuge/rounds.py',  # Balanced plate pairing policy.
             'workspace_manager/floor_plan.py',
             'driver_framework/execution_mode.py',
+            'software_updates/bootstrap.py',
+            'software_updates/packages.py',
+            'software_updates/repository.py',
         }
         for path in SRC.rglob("*.py"):
             tree = ast.parse(path.read_text())
@@ -84,7 +91,7 @@ class TestArchitecture:
                         "culsma_os.program_manager"
                     ), path
         assert (
-            "ResourceInteractor"
+            "WorkspaceOccupancyInteractor"
             not in (SRC / "driver_framework/interactors.py").read_text()
         )
         assert (
@@ -109,7 +116,7 @@ class TestArchitecture:
         assert "OfficialSimulatorBackend" not in plugin_source
         assert "DeckConfiguration" not in plugin_source
         assert "OT_API_CONFIG_DIR" not in plugin_source
-        adapter = (SRC / "driver_framework/adapters/opentrons.py").read_text()
+        adapter = opentrons_adapter_path().read_text()
         assert ".backend" not in adapter and ".pipette" not in adapter
         assert ".translator" not in adapter
         for file in [
@@ -120,8 +127,11 @@ class TestArchitecture:
             assert "stroke_id" not in text and "pick_up_tip" not in text
             assert 'description["transfers"]' not in text
         for path in SRC.rglob("*.py"):
-            if "adapters" not in path.parts and path.name != "bootstrap.py":
-                assert "culsma_opentrons" not in path.read_text(), path
+            for node in ast.walk(ast.parse(path.read_text())):
+                names = ([node.module or ''] if isinstance(node, ast.ImportFrom)
+                         else [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
+                assert not any(name.startswith(('culsma_opentrons', 'culsma_driver_hamilton'))
+                               for name in names), path
 
     def test_external_cli_has_only_adapter_responsibilities(self):
         tree = ast.parse((SRC / "cli.py").read_text())

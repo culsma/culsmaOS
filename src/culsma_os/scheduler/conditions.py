@@ -148,10 +148,25 @@ class BatchProcessingConditionInteractor:
     def __init__(self, processing, snapshot):
         self.processing, self.snapshot = processing, snapshot
         self.retained = []
+        self.retained_environment = None
+
+    @staticmethod
+    def field_environment(pending):
+        """Keep the source ENV identity, including its source span, through a batch."""
+        from culsma_os.program_manager.interactors.magnetic_intents import MagneticEnvironmentInteractor
+        step = pending.prepared.runtime_step
+        if not MagneticEnvironmentInteractor.has_outer_field(step):
+            return None
+        gate = step.gate or {}
+        return gate.get('env_layers', [{'env': gate.get('env', {})}])
 
     def before_effect(self, pending):
         from culsma_os.program_manager.interactors.magnetic_intents import MagneticEnvironmentInteractor
         new_scope = MagneticEnvironmentInteractor.starts_field_scope(pending)
+        environment = self.field_environment(pending)
+        if (self.retained and self.retained_environment is not None
+                and environment is not None and environment != self.retained_environment):
+            return self.finish()
         return () if MagneticEnvironmentInteractor().retains(pending) and not new_scope else self.finish()
 
     def describe(self, pending, intent, layout, positions):
@@ -168,6 +183,7 @@ class BatchProcessingConditionInteractor:
         condition={'kind':'magnetic_field','release_kind':'driver_managed_removal',
                    'targets':[target.container_id for target in intent.targets]}
         self.retained.append((pending.effect_id, intent, module, layout.bindings))
+        self.retained_environment = self.field_environment(pending)
         return {'operation_kind':'magnetic_separation','module_id':module,
                 'retained_condition':condition,'request':asdict(intent)}
 
@@ -182,4 +198,5 @@ class BatchProcessingConditionInteractor:
                 {'operation_kind':'magnetic_release','module_id':module,'system_effect':'condition_release',
                  'request':asdict(intent),'phases':{'verify_removed':'returned'}}))
         self.retained=[]
+        self.retained_environment = None
         return tuple(result)

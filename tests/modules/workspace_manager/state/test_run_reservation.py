@@ -7,7 +7,7 @@ import subprocess
 import sys
 import pytest
 from tests.support.common import FakeSessionFactory, ProgramFixture
-from culsma_os.resource_manager.models import ResourceConflict
+from culsma_os.workspace_manager.state.models import ResourceConflict
 
 
 @pytest.mark.integration

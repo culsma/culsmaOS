@@ -62,7 +62,7 @@ def test_configure_cytomat_from_active_station(tmp_path, monkeypatch):
 
 def test_magnetic_rack_does_not_infer_mount_from_sample_plate(tmp_path, monkeypatch):
     station = native_station(tmp_path, monkeypatch)
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
 
     path = station.context.config_path
     config = json.loads(path.read_text())

@@ -23,9 +23,10 @@ class ConsoleHTTPServer(ThreadingHTTPServer):
     # Browsers fetch the console module graph in a burst on first load.
     request_queue_size = SOMAXCONN
 
-    def __init__(self, settings, commands, configuration=None, sessions=None, programs=None, bindings=None, activation=None, setup=None, setup_confirmation=None, labware=None, view_reads=None, view_requests=None, renderer_sessions=None, supplies=None, file_reads=None, developer_tests=None, file_workspace=None, instrument_profiles=None, workflow_simulation=None, floor_plan=None, instrument_settings=None):
+    def __init__(self, settings, commands, configuration=None, sessions=None, programs=None, bindings=None, activation=None, setup=None, setup_confirmation=None, labware=None, view_reads=None, view_requests=None, renderer_sessions=None, supplies=None, file_reads=None, developer_tests=None, file_workspace=None, instrument_profiles=None, workflow_simulation=None, floor_plan=None, instrument_settings=None, workspace_state=None):
         self.instrument_profiles = instrument_profiles
         self.workflow_simulation = workflow_simulation
+        self.workspace_state = workspace_state
         self.floor_plan = floor_plan
         self.instrument_settings = instrument_settings
         self.view_reads, self.view_requests, self.renderer_sessions = view_reads, view_requests, renderer_sessions
@@ -264,7 +265,7 @@ class ConsoleHTTPHandler(BaseHTTPRequestHandler):
         try:
             url = urlsplit(self.path)
             self.validate_context(True)
-            endpoints = {'/api/v1/instrument-profiles': (self.server.instrument_profiles, InstrumentProfileRequestMapper().parse, 'culsma_instrument_profiles_v1'),'/api/v1/files/workspace':(self.server.file_workspace,self.workspace_request,'culsma_workspace_v1'),'/api/v1/developer/fault-test':(self.server.developer_tests,self.developer_request,'culsma_developer_test_v1'),'/api/v1/files':(self.server.file_reads,self.file_request,'culsma_files_v1'),'/api/v1/consumables':(self.server.supplies,self.supply_request,'culsma_supply_v1'),'/api/v1/console/views/read':(self.server.view_reads,self.view_read_request,'culsma_view_interaction_v1'),
+            endpoints = {'/api/v1/workspace/state': (self.server.workspace_state, lambda payload: payload, 'culsma_workspace_state_v1'),'/api/v1/instrument-profiles': (self.server.instrument_profiles, InstrumentProfileRequestMapper().parse, 'culsma_instrument_profiles_v1'),'/api/v1/files/workspace':(self.server.file_workspace,self.workspace_request,'culsma_workspace_v1'),'/api/v1/developer/fault-test':(self.server.developer_tests,self.developer_request,'culsma_developer_test_v1'),'/api/v1/files':(self.server.file_reads,self.file_request,'culsma_files_v1'),'/api/v1/consumables':(self.server.supplies,self.supply_request,'culsma_supply_v1'),'/api/v1/console/views/read':(self.server.view_reads,self.view_read_request,'culsma_view_interaction_v1'),
                          '/api/v1/console/views/request':(self.server.view_requests,self.view_request,'culsma_view_interaction_v1'),
                          '/api/v1/console/renderer':(self.server.renderer_sessions,self.renderer_request,'culsma_view_interaction_v1'),
                          '/api/v1/configuration/labware':(self.server.labware,self.labware_request,'culsma_configuration_v1'),'/api/v1/setup':(self.server.setup_commands,self.setup_request,'culsma_setup_console_v1'),

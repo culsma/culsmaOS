@@ -1,3 +1,4 @@
+from tests.support.paths import opentrons_adapter_path
 from tests.support.paths import ROOT
 from dataclasses import replace
 from pathlib import Path
@@ -185,7 +186,7 @@ class TestThermalProcessing:
         scheduler = (root / 'scheduler/interactors.py').read_text()
         assert 'self.planners.get(operation)' in scheduler
         assert 'ProcessingInteractor' not in scheduler
-        adapter = (root / 'driver_framework/adapters/opentrons.py').read_text()
+        adapter = opentrons_adapter_path().read_text()
         assert '.set_temperature' not in adapter and '.delay' not in adapter
 
     @pytest.mark.integration

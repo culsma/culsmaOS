@@ -7,7 +7,7 @@ from .models import OperationRequest, OperationConditionPort, ExecutionMode, Run
 from culsma_os.driver_framework.models import OperationPreparationRequest, OperationPreparationPort
 from .rounds.execution import PreparedProcessingRounds
 from .repository import OperationRepository
-from culsma_os.resource_manager.models import ResourceConflict
+from culsma_os.workspace_manager.state.models import ResourceConflict
 from culsma_os.event_journal.models import LogicalCompletion
 from culsma_os.program_manager.models import GroupEffectResolution
 
@@ -693,7 +693,7 @@ class BatchRunExecutionInteractor:
         fact = self.evidence.find_evidence(attempt.effect_id)
         if fact is None and 'dispatch_stages' in attempt.context['description']:
             from .rounds.acknowledged_batches import AcknowledgedBatchStages
-            from culsma_os.resource_manager.models import ExecutionPermit
+            from culsma_os.workspace_manager.state.models import ExecutionPermit
             owner = self.resource.reservations.owned(attempt.run_id) if self.resource.reservations else None
             permit = ExecutionPermit(attempt.effect_id, attempt.attempt_id, tuple(attempt.context['resource_ids']), owner)
             try:

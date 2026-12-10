@@ -37,7 +37,7 @@ class NativeTestVenus:
 def test_bundle_execute_trace_and_cancel(tmp_path, mode, failure):
     from culsma_driver_hamilton.interactors.native_maintenance_interactor import HamiltonNativeMaintenanceInteractor
     from culsma_driver_hamilton.venus.station import VenusStation, VenusStationClient
-    from culsma_hamilton_os.providers import HamiltonVenusTransferInteractor
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonVenusTransferInteractor
 
     traces = tmp_path / 'traces'
     vendor = NativeTestVenus(traces, mode, failure)

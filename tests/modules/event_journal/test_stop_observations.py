@@ -48,3 +48,31 @@ def test_stop_must_match_attempt(field, value):
     proof = {'attempt_id': 'a', 'mode': 'simulation', 'state': 'stopped', 'evidence_ref': 'job', field: value}
     with pytest.raises(ValueError, match='ATTEMPT_STOP_INVALID'):
         journal.record_stop(attempt, proof)
+
+
+def test_stop_preserves_reserved_addresses_separately_from_observed_pickups(tmp_path):
+    from culsma_os.resource_manager.repository import SqliteInventoryUsageRepository
+    from culsma_os.resource_manager.interactors import InventoryUsageInteractor
+    station = SqliteInventoryUsageRepository(sqlite3.connect(':memory:'))
+    repository = SqliteEvidenceRepository(sqlite3.connect(':memory:'))
+    journal = EvidenceInteractor(repository, Mock(), InventoryUsageInteractor(station))
+    attempt = AttemptRecord('attempt', 'run', 'effect', 'physical', {'device_id':'robot', 'description':{
+        'resource_requirements':{'small':2,'large':1},
+        'resource_positions':{'small':['65','66'],'large':['1']}}})
+    repository.record_intent(attempt)
+    receipt = ExecutionEvidence('receipt', 'run', 'effect', 'attempt', 'physical', 'unknown',
+                                {'consumable_positions':{'small':['65']}}, {'small':1})
+    journal.ingest(receipt)
+    journal.request_cancellation('run')
+    stop = journal.record_stop(attempt, {'attempt_id':'attempt','mode':'physical','state':'stopped','evidence_ref':'job'})
+    assert stop['reserved_positions'] == {'small':['66'],'large':['1']}
+    assert stop['reserved_consumption'] == {'small':1,'large':1}
+    assert journal.find_evidence('effect').consumed_resources == {'small':1}
+    expected = [{'consumption':{'small':1}, 'positions':{'small':['65']}},
+                {'consumption':{'small':1,'large':1}, 'positions':{'small':['66'],'large':['1']}}]
+    assert journal.consumable_position_history('robot','physical') == expected
+    assert journal.consumable_position_history('robot','physical','run') == expected
+    journal.synchronize_device_usage('robot')
+    assert journal.consumable_position_history('robot','physical') == expected
+    assert journal.consumable_position_history('robot','simulation') == []
+    station.close()

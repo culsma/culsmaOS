@@ -42,7 +42,7 @@ def test_normal_culs_group_reaches_hamilton_local_model(tmp_path,strategy,scenar
     from culsma_os.bootstrap import OSApplicationFactory
     from culsma_os.program_manager.models import HostBuildContext
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory, HamiltonLocalSimulationBackendFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory, HamiltonLocalSimulationBackendFactory
     original=json.loads((HAMILTON_TRANSFER/'setup.json').read_text())
     execution=original['execution']
     execution['channel'].update(installed_indices=list(range(1,9)),available_indices=list(range(1,9)))

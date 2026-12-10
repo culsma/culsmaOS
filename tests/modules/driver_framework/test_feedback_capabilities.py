@@ -139,7 +139,7 @@ class TestFeedbackCapabilities:
 
     def test_legacy_session_description_has_optional_declaration(self, tmp_path):
         pytest.importorskip("culsma_opentrons")
-        from culsma_os.bootstrap import OpentronsSessionFactory
+        from culsma_opentrons.integrations.culsma_os.providers import OpentronsSessionFactory
         from types import SimpleNamespace
         from unittest.mock import patch
         description = SimpleNamespace(device_id="legacy", mode="simulation", configuration_revision="r1",
@@ -149,7 +149,7 @@ class TestFeedbackCapabilities:
         from culsma_os.driver_framework.execution_mode import ExecutionMode, ExecutionSelection
         config = tmp_path / "deck.json"
         config.write_text('{}')
-        with patch("culsma_os.driver_framework.adapters.opentrons.OpentronsSessionAdapter.create", return_value=session):
+        with patch("culsma_opentrons.integrations.culsma_os.adapters.OpentronsSessionAdapter.create", return_value=session):
             _, snapshot, _, _, _ = OpentronsSessionFactory().build_selected(
                 SimpleNamespace(config_path=config, artifacts_dir=tmp_path),
                 ExecutionSelection(ExecutionMode.SIMULATION, "opentrons"))

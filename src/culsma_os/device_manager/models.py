@@ -41,6 +41,7 @@ class DeviceConfigurationSnapshot:
     # Conditions the driver can maintain during pipetting, independent of a
     # centrifuge's ability to establish them during separation.
     transfer_environment_conditions: dict = field(default_factory=dict)
+    consumable_positions: dict[str, list[str]] = field(default_factory=dict)
 
     def __post_init__(self):
         object.__setattr__(self, 'mode', ExecutionMode(self.mode))

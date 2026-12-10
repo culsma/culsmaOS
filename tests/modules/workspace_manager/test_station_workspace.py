@@ -259,15 +259,19 @@ def test_local_intent_crash_before_station_write_is_recovered_without_dispatch(t
 @pytest.mark.integration
 def test_route_free_profile_cannot_implicitly_reset_existing_station_placement(tmp_path):
     plan,context,app=MotionFixture().build(tmp_path)
-    try:assert app.execute(plan,init_state(plan)).ok
+    try:
+        assert app.execute(plan,init_state(plan)).ok
+        previous = app.client.lifecycle.operations.motions.motion.positions()
     finally:app.close()
     config=json.loads(context.config_path.read_text());config['labware_moves']={}
     path=tmp_path/'without-routes.json';path.write_text(json.dumps(config))
     changed=replace(StationFixture().second(tmp_path,context),config_path=path)
     app=OSApplicationFactory().build(changed)
     try:
-        with pytest.raises(ValueError,match='MOTION_CONFIGURATION_MISMATCH'):
-            app.client.start()
+        app.client.start()
+        assert app.client.lifecycle.operations.motions.motion.positions() == previous
+        report = StationFixture().query(changed)
+        assert report['devices'][0]['positions']['current'] == previous[1]
         assert not app.host.gateway.port.session.backend.protocol.commands()
     finally:app.close()
 
@@ -288,7 +292,7 @@ def test_os_derives_state_directory_from_station_identity(tmp_path):
 
 @pytest.mark.integration
 def test_equal_coordinates_do_not_merge_independent_legacy_proof_histories(tmp_path):
-    from culsma_os.workspace_manager.repository import SqliteLabwarePositionRepository
+    from culsma_os.workspace_manager.state.positions_repository import SqliteLabwarePositionRepository
     plan,context,app=MotionFixture().build(tmp_path)
     try:assert app.execute(plan,init_state(plan)).ok
     finally:app.close()

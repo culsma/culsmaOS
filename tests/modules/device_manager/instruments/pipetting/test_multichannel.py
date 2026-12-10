@@ -1,3 +1,4 @@
+from tests.support.paths import opentrons_adapter_path
 from tests.support.paths import ROOT
 from dataclasses import replace
 import ast
@@ -183,7 +184,7 @@ class TestMultichannelOS:
         for name in ['scheduler/interactors.py','program_manager/interactors/transfer_intents.py','driver_framework/interactors.py']:
             text=(root/name).read_text()
             assert 'culsma_opentrons' not in text and 'pick_up_tip' not in text
-        adapter=(root/'driver_framework/adapters/opentrons.py').read_text()
+        adapter=opentrons_adapter_path().read_text()
         assert '.backend' not in adapter and '.pipette' not in adapter
         assert not any('Repository' in alias.name for node in ast.walk(ast.parse(adapter)) if isinstance(node,ast.ImportFrom) for alias in node.names)
 

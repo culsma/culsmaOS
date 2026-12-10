@@ -25,7 +25,7 @@ def prepare(tmp_path, suffix=''):
     source = tmp_path/'transfer.culs'
     source.write_text((HAMILTON_TRANSFER/'transfer.culs').read_text() + suffix)
     compiled = CompilationInteractor().compile([source])
-    factory = pytest.importorskip('culsma_hamilton_os.providers').HamiltonOSDeviceFactory()
+    factory = pytest.importorskip('culsma_driver_hamilton.integrations.culsma_os.providers').HamiltonOSDeviceFactory()
     catalogue = factory.build_workspace_reader().execute(config)
     checkpoint = HostedRuntimeInteractor().create(compiled.plan, compiled.state, 'preview')
     requirements = SetupRequirementsInteractor(RuntimeCheckpointCodecInteractor()).inspect(checkpoint)
@@ -101,7 +101,7 @@ def test_hamilton_loading_accepts_same_model_plate_and_checks_advertised_drive(t
         'let wells=p[A1];\n'
         f'agit(sample=wells[0],mode=centrifuge,drive={drive},duration=2s);\n')
     compiled = CompilationInteractor().compile([source])
-    factory = pytest.importorskip('culsma_hamilton_os.providers').HamiltonOSDeviceFactory()
+    factory = pytest.importorskip('culsma_driver_hamilton.integrations.culsma_os.providers').HamiltonOSDeviceFactory()
     catalogue = factory.build_workspace_reader().execute(config)
     checkpoint = HostedRuntimeInteractor().create(compiled.plan, compiled.state, 'preview')
     requirements = SetupRequirementsInteractor(RuntimeCheckpointCodecInteractor(), InstrumentPreparationFactory.build_processing())

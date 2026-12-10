@@ -18,6 +18,8 @@ from culsma_os.workspace_manager.models import ResolvedContainerRef, LabwareMove
 class MaterialExpectation:
     reference: ResolvedContainerRef
     volume_uL: float
+    # Declared source loads are protocol inventory, not measured physical fill.
+    physical_volume_known: bool = True
 
 
 @dataclass(frozen=True)

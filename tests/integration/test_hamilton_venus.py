@@ -15,7 +15,7 @@ def test_new_venus_configuration_initializes_and_shutdown_waits(fixture, tmp_pat
     from threading import Event, Thread
     from types import SimpleNamespace
     from unittest.mock import Mock
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     from culsma_driver_hamilton.venus.adapters.venus import VenusLocalApiAdapter
     from culsma_os.lifecycle_manager.station_service import StationServiceInteractor, StationServiceRepository
     from culsma_os.program_manager.interactors.resident import ResidentCommandInteractor
@@ -137,7 +137,7 @@ SYSTEM : End method - complete;'''
 
 @pytest.mark.parametrize('fault', [None, 'lost-start', 'lost-load', 'missing-cleanup', 'monitor-pass', 'monitor-empty', 'monitor-missing'])
 def test_os_calls_venus_through_the_driver(fixture, tmp_path, monkeypatch, fault):
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     from culsma_driver_hamilton.venus.adapters.venus import VenusLocalApiAdapter
     from culsma_driver_hamilton.venus.simulation.interactors import VenusPhysicalExecutionInteractor
 

@@ -8,7 +8,8 @@ import pytest
 
 from culsma.pipeline.plan_nodes import PlanStepTree
 from culsma.runtime.material.args import arg_string
-from culsma_os.bootstrap import OSApplicationFactory, OpentronsSessionFactory
+from culsma_os.bootstrap import OSApplicationFactory
+from culsma_opentrons.integrations.culsma_os.providers import OpentronsSessionFactory
 from culsma_os.developer_tools.adapters.external_fixture import ExternalFixtureSimulator
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
 from culsma_os.program_manager.models import RunRequest

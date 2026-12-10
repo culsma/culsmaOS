@@ -2,7 +2,6 @@ from .models import (
     DeviceExecutionPort,
     PreparedDevicePlan,
     DeviceReceiptMapper,
-    CompilationPort,
 )
 from culsma_os.device_manager.models import DeviceAccessPort
 from contextlib import contextmanager
@@ -324,15 +323,6 @@ class DriverGatewayInteractor:
             return cancel(attempt.attempt_id, attempt.mode, attempt.context['description'])
 
 
-class HamiltonCompilationInteractor:
-
-    def __init__(self, port: CompilationPort):
-        self.port = port
-
-    def compile(self, request):
-        from .models import CompilationEvidence
-
-        return CompilationEvidence(self.port.compile(request))
 
 
 class NormalizedReceiptInteractor:

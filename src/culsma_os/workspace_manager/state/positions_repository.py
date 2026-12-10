@@ -1,61 +1,10 @@
 import json
-from dataclasses import asdict
 from typing import Protocol
-from .models import ResolvedContainerRef
-from .models import LayoutSnapshot, SpaceBinding
-
-
-class SpaceRepository(Protocol):
-
-    def put(self, snapshot: LayoutSnapshot) -> None: ...
-
-    def get(self, run_id: str) -> LayoutSnapshot: ...
-
-
-class SqliteSpaceRepository:
-
-    def __init__(self, connection):
-        self.connection = connection
-        with connection:
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS os_layouts(run_id TEXT PRIMARY KEY,snapshot TEXT)"
-            )
-
-    def put(self, snapshot):
-        with self.connection:
-            self.connection.execute(
-                "INSERT INTO os_layouts VALUES(?,?) ON CONFLICT(run_id) DO UPDATE SET snapshot=excluded.snapshot",
-                (snapshot.run_id, json.dumps(asdict(snapshot))),
-            )
-
-    def get(self, run_id):
-        row = self.connection.execute(
-            "SELECT snapshot FROM os_layouts WHERE run_id=?", (run_id,)
-        ).fetchone()
-        if row is None:
-            raise KeyError(run_id)
-        data = json.loads(row[0])
-        data["bindings"] = tuple(
-            (
-                SpaceBinding(
-                    ResolvedContainerRef(b["reference"]["container_id"]),
-                    b["labware"],
-                    b["well"],
-                    b["capacity_uL"],
-                    b["allocation_step_id"],
-                    b.get("carrier_id"),
-                    b.get("carrier_namespace"),
-                    b.get("carrier_position"),
-                    tuple(b["carrier_geometry"]) if b.get("carrier_geometry") is not None else None,
-                    b.get("carrier_instance_id"),
-                )
-                for b in data["bindings"]
-            )
-        )
-        return LayoutSnapshot(**data)
-
 
 class LabwarePositionRepository(Protocol):
+    def manual_update(self, request_id): ...
+    def manual_updates(self, device_id): ...
+    def update_manual(self, device_id, configuration_revision, initial, expected_revision, positions, record): ...
     def get(self, device_id): ...
     def registration(self, effect_id): ...
     def apply(self, device_id, configuration_revision, initial, expected_revision, positions, registration): ...
@@ -69,13 +18,35 @@ class LabwarePositionRepository(Protocol):
 
 
 class SqliteLabwarePositionRepository:
+    """Position revisions govern updates; configuration_revision is legacy provenance only."""
     def __init__(self, connection, legacy=None, run_store=None):
         self.connection, self.legacy, self.run_store = connection, legacy, run_store
         with connection:
+            connection.execute('CREATE TABLE IF NOT EXISTS os_workspace_updates(request_id TEXT PRIMARY KEY,device_id TEXT NOT NULL,record TEXT NOT NULL)')
             connection.execute("CREATE TABLE IF NOT EXISTS os_labware_positions(device_id TEXT PRIMARY KEY,configuration_revision TEXT,revision INTEGER,positions TEXT)")
             connection.execute("CREATE TABLE IF NOT EXISTS os_motion_registrations(effect_id TEXT PRIMARY KEY,record TEXT)")
             connection.execute("CREATE TABLE IF NOT EXISTS os_station_motion_intents(effect_id TEXT PRIMARY KEY,device_id TEXT,record TEXT)")
             connection.execute("CREATE TABLE IF NOT EXISTS os_workspace_imports(run_store TEXT,device_id TEXT,digest TEXT,PRIMARY KEY(run_store,device_id))")
+
+    def manual_update(self, request_id):
+        row = self.connection.execute('SELECT record FROM os_workspace_updates WHERE request_id=?', (request_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def manual_updates(self, device_id):
+        return [json.loads(row[0]) for row in self.connection.execute(
+            'SELECT record FROM os_workspace_updates WHERE device_id=? ORDER BY rowid', (device_id,))]
+
+    def update_manual(self, device_id, configuration_revision, initial, expected_revision, positions, record):
+        with self.connection:
+            self.connection.execute('INSERT OR IGNORE INTO os_labware_positions VALUES(?,?,0,?)',
+                                    (device_id, configuration_revision, json.dumps(initial, sort_keys=True)))
+            cursor = self.connection.execute('UPDATE os_labware_positions SET revision=revision+1,positions=? '
+                                             'WHERE device_id=? AND revision=?',
+                                             (json.dumps(positions, sort_keys=True), device_id, expected_revision))
+            if cursor.rowcount != 1:
+                raise ValueError('MOTION_POSITION_REVISION_CONFLICT')
+            self.connection.execute('INSERT INTO os_workspace_updates VALUES(?,?,?)',
+                                    (record['request_id'], device_id, json.dumps(record, sort_keys=True)))
 
     def get(self, device_id):
         row = self.connection.execute("SELECT configuration_revision,revision,positions FROM os_labware_positions WHERE device_id=?", (device_id,)).fetchone()
@@ -88,8 +59,8 @@ class SqliteLabwarePositionRepository:
     def apply(self, device_id, configuration_revision, initial, expected_revision, positions, registration):
         with self.connection:
             self.connection.execute("INSERT OR IGNORE INTO os_labware_positions VALUES(?,?,0,?)", (device_id, configuration_revision, json.dumps(initial, sort_keys=True)))
-            cursor = self.connection.execute("UPDATE os_labware_positions SET revision=revision+1,positions=? WHERE device_id=? AND configuration_revision=? AND revision=?",
-                (json.dumps(positions, sort_keys=True), device_id, configuration_revision, expected_revision))
+            cursor = self.connection.execute("UPDATE os_labware_positions SET revision=revision+1,positions=?,configuration_revision=? WHERE device_id=? AND revision=?",
+                (json.dumps(positions, sort_keys=True), configuration_revision, device_id, expected_revision))
             if cursor.rowcount != 1:
                 raise ValueError("MOTION_POSITION_REVISION_CONFLICT")
             self.connection.execute("INSERT INTO os_motion_registrations VALUES(?,?)", (registration["effect_id"], json.dumps(registration, sort_keys=True)))
@@ -126,7 +97,7 @@ class SqliteLabwarePositionRepository:
                     raise ValueError('STATION_WORKSPACE_LEGACY_CHANGED')
                 return
             current = self.get(device_id)
-            if current is not None and current != position:
+            if current is not None and current[1:] != position[1:]:
                 raise ValueError('STATION_WORKSPACE_LEGACY_CONFLICT')
             for effect, record in registrations.items():
                 old = self.registration(effect)

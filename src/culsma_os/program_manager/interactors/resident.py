@@ -1,12 +1,12 @@
 """Resident admission, inspection and execution share the existing OS Interactors."""
 from uuid import uuid4
 from ..models import QueueSubmission, ResidentAdmissionError, RunRequest, RunControlRequest
-from culsma_os.resource_manager.models import ResourceConflict
+from culsma_os.workspace_manager.state.models import ResourceConflict
 from ..repositories.queue import RunQueueRepository
 
 
 class ResidentCommandInteractor:
-    def __init__(self, compilation, tasks, queue: RunQueueRepository, inspector, semantics, codec, status, context, devices, configuration=None, setup_requests=None, layout=None, labware=None, setup_preview=None, supplies=None, fault_tests=None, profile_queries=None, capabilities=None, workflow_setting=None, workflow_planner=None, floor_plan=None, instrument_settings=None, station_service=None):
+    def __init__(self, compilation, tasks, queue: RunQueueRepository, inspector, semantics, codec, status, context, devices, configuration=None, setup_requests=None, layout=None, labware=None, setup_preview=None, supplies=None, fault_tests=None, profile_queries=None, capabilities=None, workflow_setting=None, workflow_planner=None, floor_plan=None, instrument_settings=None, station_service=None, configuration_preparation=None, workspace_state=None):
         self.compilation, self.tasks, self.queue = compilation, tasks, queue
         self.inspector, self.semantics, self.codec = inspector, semantics, codec
         self.status, self.context, self.devices, self.configuration = status, context, devices, configuration
@@ -23,8 +23,13 @@ class ResidentCommandInteractor:
         self.floor_plan = floor_plan
         self.instrument_settings = instrument_settings
         self.station_service = station_service
+        self.configuration_preparation = configuration_preparation
+        self.workspace_state = workspace_state
 
     def execute(self, request):
+        if request.action == 'workspace-state':
+            if self.workspace_state is None: raise ValueError('WORKSPACE_UPDATE_UNAVAILABLE')
+            return self.workspace_state.execute(request.workspace_state_request, request.workspace_state_origin, self.require_idle_configuration)
         if request.action == 'station-service':
             if self.station_service is None: raise ValueError('STATION_SERVICE_UNAVAILABLE')
             return self.station_service.execute(request.station_service_request,self.require_idle_configuration)
@@ -65,7 +70,7 @@ class ResidentCommandInteractor:
             if previous is not None:
                 return self.configuration.public_receipt(previous)
             self.require_idle_configuration()
-            return self.configuration.request(request,self.context,self.status)
+            return self.configuration.request(request,self.context,self.status,self.configuration_preparation)
         if request.action == 'host-status':
             value = self.status.snapshot()
             if self.workflow_setting is not None:
@@ -226,6 +231,9 @@ class ResidentWorkerInteractor:
         finally:
             try:
                 self.application.close()
+            except BaseException:
+                self.status.cleanup_failed = True
+                raise
             finally:
                 self.connection.close()
 
@@ -256,6 +264,8 @@ class ResidentWorkerInteractor:
             self.admitted.add(run_id)
 
     def tick(self):
+        if self.status.activation_pending:
+            return
         setup = self.application.client.tasks.setup
         if setup is not None:
             setup.process_requests()

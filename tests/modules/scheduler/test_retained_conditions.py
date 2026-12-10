@@ -52,3 +52,27 @@ def test_repeated_retention_and_unadvertised_batch_release_are_rejected(tmp_path
     with pytest.raises(ValueError,match='BATCH_RETAINED_CONDITION_UNSUPPORTED'):
         fresh.describe(pending,intent,layout,None)
     assert fresh.finish()==()
+
+
+def test_adjacent_magnetic_environments_release_before_next_batch_activation(tmp_path):
+    owner, pending, intent, layout, _ = values(tmp_path)
+    source = '''let s=tube(capacity=100uL);let d=tube(capacity=100uL);
+      with env(field=magnetic_rack) {hold(s);d << [s:10uL];d << [s:10uL];}
+      with env(field=magnetic_rack) {hold(s);d << [s:10uL];}
+    '''
+    path = tmp_path / 'adjacent.culs'
+    path.write_text(source)
+    plan = CompilationInteractor().compile([path]).plan
+    steps = [s for p in plan.plans for s in p.steps if s.op == 'Mutation']
+    assert len(steps) == 3
+    members = [replace(pending, effect_id=f'run:{i}',
+        prepared=PreparedRuntimeStep(step, step, None)) for i, step in enumerate(steps)]
+    assert owner.field_environment(members[0]) == owner.field_environment(members[1])
+    assert owner.field_environment(members[0]) != owner.field_environment(members[2])
+    owner.describe(members[0], intent, layout, None)
+    assert owner.before_effect(members[1]) == ()
+    release, = owner.before_effect(members[2])
+    assert release.effect_id == 'run:0/condition-release'
+    owner.describe(members[2], intent, layout, None)
+    final, = owner.finish()
+    assert final.effect_id == 'run:2/condition-release'

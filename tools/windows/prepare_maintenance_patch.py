@@ -62,7 +62,7 @@ def prepare(output, os_repository, driver_repository, driver_sources=(), *,
     files.update(committed_files(driver_repository, driver_commit, 'src/'))
     files.update(source_overlays(os_repository, os_sources, ('src/culsma_os/',)))
     files.update(source_overlays(driver_repository, driver_sources,
-        ('src/culsma_driver_hamilton/', 'src/culsma_hamilton_os/')))
+        ('src/culsma_driver_hamilton/', 'src/culsma_driver_hamilton.integrations.culsma_os/')))
     manifest = {'os_backend': os_commit, 'hamilton_backend': driver_commit,
                 'source_selection': 'complete_committed_trees_with_explicit_overlays',
                 'native_ui': 'retained_installed', 'driver_source_overrides': list(driver_sources),

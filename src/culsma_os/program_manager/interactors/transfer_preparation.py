@@ -32,7 +32,9 @@ class TransferPreparationInteractor(TransferIntentInteractor):
                 volume = material_state['containers'][binding.reference.container_id].get('volume_uL')
                 if type(volume) not in (int, float) or not isfinite(volume) or volume < 0:
                     raise ValueError('TRANSFER_MATERIAL_EXPECTATION_INVALID')
-                expectations.append(MaterialExpectation(binding.reference, float(volume)))
+                expectations.append(MaterialExpectation(binding.reference, float(volume),
+                    physical_volume_known=binding.reference.container_id not in
+                        material_state.get("container_content_index", {})))
         return self.preparation.prepare_context(run_id, layout, device, expectations)
 
     def preflight(self, pending, space, device, scope_id, allocation_steps, physical_positions=None):

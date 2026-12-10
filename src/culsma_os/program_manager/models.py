@@ -9,7 +9,7 @@ from culsma.pipeline.plan_nodes import PlanStep
 from culsma.runtime.material.result import MaterialUpdateResult
 from culsma.runtime.executor import RunResult
 from dataclasses import field
-from culsma_os.resource_manager.models import RunReleaseConfirmation
+from culsma_os.workspace_manager.state.models import RunReleaseConfirmation
 
 
 @dataclass(frozen=True)
@@ -327,6 +327,8 @@ class ResidentCommand:
     workflow_revision: int | None = field(default=None, kw_only=True)
     floor_plan_request: dict | None = field(default=None, kw_only=True)
     station_service_request: dict | None = field(default=None, kw_only=True)
+    workspace_state_request: dict | None = field(default=None, kw_only=True)
+    workspace_state_origin: str | None = field(default=None, kw_only=True)
 
 class ResidentAdmissionError(ValueError):
     def __init__(self, code, diagnostics=()):

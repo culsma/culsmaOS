@@ -108,21 +108,23 @@ def test_idle_activation_rebuilds_one_worker(tmp_path):
     finally:resident.stop()
 
 
-def test_activation_start_failure_blocks_submissions(tmp_path):
+def test_activation_start_failure_preserves_working_configuration(tmp_path):
     from tests.support.integration.configuration_activation import RebuildSessionFixture, activation_payload
     sessions=RebuildSessionFixture();resident=ResidentHarness(tmp_path,sessions).start()
     try:
-        resident.client.execute(activation_payload(resident,{'fail_start':True}))
+        original = resident.client.execute({'action':'configuration-status'})['active']['fingerprint']
+        request = activation_payload(resident, {'fail_start': True})
+        resident.client.execute(request)
         resident.wait(lambda:resident.client.execute({'action':'configuration-status'})['receipt']['status']=='failed')
         status=resident.client.execute({'action':'configuration-status'})
-        assert status['host']['status']=='failed' and sessions.ports[0].closed
-        import pytest
-        with pytest.raises(ValueError,match='HOST_WORKER_FAILED'):resident.submit()
-        assert resident.client.execute({'action':'runs'})['runs']==[]
-        # Repair is explicit; there is no automatic rollback or repeated device session.
-        resident.client.execute(activation_payload(resident,{},'explicit-repair'))
-        resident.wait(lambda:resident.client.execute({'action':'configuration-status'})['receipt']['status']=='applied')
-        assert len(sessions.ports)==2
+        resident.wait(lambda:resident.client.execute({'action':'configuration-status'})['host']['status']=='ready')
+        status = resident.client.execute({'action':'configuration-status'})
+        assert status['active']['fingerprint'] == original
+        assert status['active']['origin'] is None
+        assert len(sessions.ports) == 2 and sessions.ports[0].closed
+        assert resident.client.execute(request)['status'] == 'failed'
+        run = resident.submit(request_id='after-rejected-configuration')['run_id']
+        resident.wait(lambda:resident.status(run)['status'] == 'completed')
     finally:resident.stop()
 
 

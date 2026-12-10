@@ -31,9 +31,10 @@ waste << [parts[0]];return s;'''.replace('KEEP',keep)
 @pytest.mark.parametrize('physical_kind', ['tube', 'well'])
 def test_generic_declarations_project_plan_and_bind_without_changing_language_kind(tmp_path, physical_kind):
     import sqlite3
-    from culsma_os.workspace_manager.interactors import WorkspacePlanningInteractor, SpaceInteractor
+    from culsma_os.workspace_manager.interactors import WorkspacePlanningInteractor
+    from culsma_os.workspace_manager.state.bindings import SpaceInteractor
     from culsma_os.workspace_manager.models import WorkspaceAddress
-    from culsma_os.workspace_manager.repository import SqliteSpaceRepository
+    from culsma_os.workspace_manager.state.bindings_repository import SqliteSpaceRepository
     from culsma_os.program_manager.interactors.setup_requirements import SetupDeclarationProjectionInteractor
     source = tmp_path / 'generic.culs'
     source.write_text('''let buffer = container(capacity=20mL,

@@ -3,7 +3,7 @@ import json
 import sqlite3
 import pytest
 from tests.support.common import ProgramFixture, FakeSessionFactory
-from culsma_os.resource_manager.models import ExecutionPermit, ResourceConflict
+from culsma_os.workspace_manager.state.models import ExecutionPermit, ResourceConflict
 
 
 class TestMainChain:

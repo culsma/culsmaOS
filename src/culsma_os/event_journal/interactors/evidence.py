@@ -64,6 +64,14 @@ class EvidenceInteractor:
             raise ValueError('ATTEMPT_STOP_CONSUMPTION_INVALID')
         value = {**proof, 'run_id': attempt.run_id, 'effect_id': attempt.effect_id,
                  'stop_id': attempt.attempt_id + ':stop', 'reserved_consumption': remaining}
+        planned = attempt.context.get('description', {}).get('resource_positions', {})
+        confirmed = receipt.payload.get('consumable_positions', {}) if receipt is not None else {}
+        positions = {}
+        for resource, count in remaining.items():
+            available = [p for p in planned.get(resource, []) if p not in confirmed.get(resource, [])]
+            if count and len(available) == count:
+                positions[resource] = available
+        value['reserved_positions'] = positions
         self.repository.record_stop(attempt.attempt_id, value)
         self.synchronize_stop_usage(attempt, value)
         return value
@@ -71,7 +79,7 @@ class EvidenceInteractor:
     def synchronize_stop_usage(self, attempt, stop):
         if self.usage:
             self.usage.record(ExecutionEvidence(stop['stop_id'], attempt.run_id, attempt.effect_id,
-                attempt.attempt_id, attempt.mode, 'unknown', {'stop': stop}, stop['reserved_consumption']),
+                attempt.attempt_id, attempt.mode, 'unknown', {'stop': stop, 'consumable_positions': stop.get('reserved_positions', {})}, stop['reserved_consumption']),
                 attempt.context['device_id'])
 
     def normalize(self, attempt, receipt):
@@ -138,6 +146,23 @@ class EvidenceInteractor:
             for resource, amount in shared.items():
                 totals[resource] = totals.get(resource, 0) + amount
         return totals
+
+    def consumable_position_history(self, device_id, mode, run_id=None):
+        if self.usage and run_id is None:
+            return self.usage.position_history(device_id, mode)
+        history = []
+        for attempt in self.attempts_for_device(device_id):
+            if attempt.mode != mode or (run_id is not None and attempt.run_id != run_id):
+                continue
+            receipt = self.find_evidence(attempt.effect_id)
+            if receipt is not None:
+                history.append({'consumption': receipt.consumed_resources,
+                                'positions': receipt.payload.get('consumable_positions', {})})
+            stop = self.find_stop(attempt.attempt_id)
+            if stop is not None:
+                history.append({'consumption': stop['reserved_consumption'],
+                                'positions': stop.get('reserved_positions', {})})
+        return history
 
     def find_attempt_by_id(self, attempt_id):
         return self.repository.find_attempt_by_id(attempt_id)

@@ -11,7 +11,8 @@ import sys
 import time
 from uuid import uuid4
 import pytest
-from culsma_os.bootstrap import OSApplicationFactory, OpentronsSessionFactory
+from culsma_os.bootstrap import OSApplicationFactory
+from culsma_opentrons.integrations.culsma_os.providers import OpentronsSessionFactory
 from culsma_os.lifecycle_manager.models import ResidentHostSettings
 from culsma_os.program_manager.adapters.resident import ResidentClientAdapter
 from tests.support.integration.resident_host import ResidentHarness
@@ -60,7 +61,7 @@ class ObservedMotionPort:
 
 def opentrons_motion_database(context):
     from culsma_os.driver_framework.execution_mode import ExecutionSelectionInteractor, motion_state_database
-    from culsma_os.resource_manager.interactors import StationPathInteractor
+    from culsma_os.workspace_manager.state.storage import StationPathInteractor
 
     selection = ExecutionSelectionInteractor().selection(OpentronsSessionFactory(), context)
     return motion_state_database(StationPathInteractor().database_path(context), selection.mode, selection.simulator)

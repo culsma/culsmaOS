@@ -16,9 +16,8 @@ from .program_manager.interactors.run_state import RunStateInteractor
 from .program_manager.interactors.host import OSRunHostInteractor, RunReportInteractor
 from .device_manager.repository import SqliteDeviceRepository
 from .device_manager.interactors import DeviceInteractor
-from .device_manager.models import DeviceConfigurationSnapshot, ExecutionFeedbackCapabilities
-from .workspace_manager.repository import SqliteSpaceRepository
-from .workspace_manager.interactors import SpaceInteractor
+from culsma_os.workspace_manager.state.bindings_repository import SqliteSpaceRepository
+from culsma_os.workspace_manager.state.bindings import SpaceInteractor
 from .driver_framework.interactors import (
     DriverGatewayInteractor,
     NormalizedReceiptInteractor,
@@ -30,8 +29,10 @@ from .device_manager.instruments.pipetting.interactors import PipettingExecution
 from .program_manager.interactors.processing_preparation import ProcessingPreparationInteractor
 from .device_manager.instruments.plate_transport.interactors import PlateTransportExecutionPreparationInteractor
 from .device_manager.instruments.providers import InstrumentPreparationFactory
-from .resource_manager.repository import SqliteResourceRepository, SqliteRunReservationRepository
-from .resource_manager.interactors import ResourceInteractor, ConsumableInteractor, RunReservationInteractor, StationUsageInteractor
+from culsma_os.workspace_manager.state.occupancy_repository import SqliteOccupancyRepository, SqliteRunReservationRepository
+from culsma_os.workspace_manager.state.occupancy import WorkspaceOccupancyInteractor, RunReservationInteractor
+from culsma_os.workspace_manager.state.loading import LoadedConsumablesInteractor, GuardedInventoryUsageInteractor
+from .resource_manager.interactors import InventoryUsageInteractor
 from .program_manager.interactors.safety import RunSafetyInteractor
 from .event_journal.repositories.evidence import SqliteEvidenceRepository
 from .event_journal.repositories.events import SqliteRunEventRepository
@@ -44,78 +45,6 @@ from .recovery_manager.interactors import RecoveryInteractor
 from .lifecycle_manager.interactors import LifecycleInteractor, RunFinalizationInteractor, HostOwnershipInteractor
 
 
-class OpentronsSessionFactory:
-    """Compose OS DTOs from the plugin's public session description."""
-
-    def build_layout_reader(self):
-        try:
-            from culsma_opentrons.layout.interactors import ConfiguredLayoutInteractor
-            from culsma_opentrons.layout.repository import FileLayoutConfigurationRepository
-        except ImportError:
-            return None  # Older execution plugins remain usable without this optional reader.
-        return ConfiguredLayoutInteractor(FileLayoutConfigurationRepository())
-
-    def execution_implementations(self):
-        from .driver_framework.execution_mode import SimulationExecutionImplementation
-        from culsma_opentrons.plugin import SimulatorSessionFactory
-        options = getattr(SimulatorSessionFactory, 'execution_options', None)
-        if options is None:
-            return (SimulationExecutionImplementation('opentrons', 'Opentrons official simulator', self.build_selected),)
-        return tuple(SimulationExecutionImplementation(v['simulator'], v['label'], self.build_selected)
-                     for v in options())
-
-    def legacy_execution_selection(self, configuration):
-        return {'mode': configuration.get('mode', 'simulation'), 'simulator': 'opentrons'}
-
-    def configuration_for_execution(self, configuration, selection):
-        from copy import deepcopy
-        value = deepcopy(configuration)
-        value.pop('execution_selection', None)
-        if 'mode' in value:
-            value['mode'] = selection.mode.value
-        return value
-
-    def build(self, context):
-        from .driver_framework.execution_mode import ExecutionSelectionInteractor
-        return ExecutionSelectionInteractor().build(self, context)
-
-    def build_selected(self, context, selection):
-        from .driver_framework.adapters.opentrons import OpentronsExecutionAdapter, OpentronsSessionAdapter
-
-        import json
-        configuration = self.configuration_for_execution(json.loads(context.config_path.read_text()), selection)
-        session = OpentronsSessionAdapter().create(
-            configuration, context.artifacts_dir,
-            state_dir=getattr(context, "device_state_dir", None))
-        try:
-            description = session.describe_session()
-            snapshot = DeviceConfigurationSnapshot(
-                description.device_id,
-                description.mode,
-                description.configuration_revision,
-                description.shared_resources,
-                supports_transfer=True,
-                transfer_requirements=getattr(description, "transfer_requirements", ()),
-                transfer_selection_capabilities=getattr(session, "transfer_selection_capabilities", lambda: ())(),
-                motion_capabilities=getattr(description, "motion_capabilities", {}),
-                consumable_capacities=description.consumable_capacities,
-                labware_geometries=description.labware_geometries,
-                transfer_channels=description.transfer_channels,
-                processing_capabilities=description.processing_capabilities,
-                instrument_drivers=getattr(session, "instrument_drivers", lambda: None)(),
-                feedback_capabilities=(ExecutionFeedbackCapabilities(description.feedback_completion_units)
-                    if getattr(description, "feedback_completion_units", None) is not None else None),
-            )
-            return (
-                OpentronsExecutionAdapter(session),
-                snapshot,
-                description.positions,
-                description.capacities,
-                NormalizedReceiptInteractor(getattr(session, "fault_mapper", None), fault_schema=2),
-            )
-        except BaseException:
-            session.close()
-            raise
 
 
 class OSApplicationFactory:
@@ -123,11 +52,7 @@ class OSApplicationFactory:
     def __init__(self, session_factories=None, execution_strategy_factory=None):
         self.execution_strategy_factory = (ExecutionStrategyInteractor.configured if execution_strategy_factory is None
                                            else execution_strategy_factory)
-        self.session_factories = (
-            {"opentrons-simulator": OpentronsSessionFactory()}
-            if session_factories is None
-            else session_factories
-        )
+        self.session_factories = {} if session_factories is None else session_factories
 
     def execution_factory(self, driver_name):
         from types import SimpleNamespace
@@ -146,7 +71,7 @@ class OSApplicationFactory:
 
     def build(self, context, *, external_simulation=False):
         from dataclasses import replace
-        from .resource_manager.interactors import StationPathInteractor
+        from culsma_os.workspace_manager.state.storage import StationPathInteractor
         station_path = StationPathInteractor().database_path(context)
         context = replace(context, device_state_dir=StationPathInteractor().device_state_directory(context))
         factory = self.device_factory(context)
@@ -184,10 +109,11 @@ class OSApplicationFactory:
         transfer = TransferPreparationInteractor(space, device, gateway, snapshot.device_id, (CentrifugeTransferInteractor(), MagneticTransferInteractor()),
             preparation=PipettingExecutionPreparationInteractor(gateway),
             transfer_assessor=getattr(port, 'transfer_assessor', None))
-        from .workspace_manager.repository import SqliteLabwarePositionRepository
-        from .workspace_manager.interactors import LabwareMotionInteractor
+        from culsma_os.workspace_manager.state.positions_repository import SqliteLabwarePositionRepository
+        from culsma_os.workspace_manager.state.positions import LabwareMotionInteractor
         motion = LabwareMotionInteractor(SqliteLabwarePositionRepository(connections[9], connections[2],
             str(context.database_path.resolve())), space, snapshot, str(context.database_path.resolve()))
+        device.workspace_positions = motion.repository
         device_processing = InstrumentPreparationFactory.build_processing(gateway, motion)
         processing = ProcessingPreparationInteractor(space, device, gateway, snapshot.device_id,
             devices=device_processing)
@@ -200,11 +126,13 @@ class OSApplicationFactory:
         host = HostedRuntimeInteractor(processing_capabilities=snapshot.processing_capabilities, preflight=preflight, execution_mode=snapshot.mode)
         preparation = PreparationInteractor(host, self.build_workspace_catalog(context), WorkspaceCheckpointInteractor(codec))
         import os
-        from .resource_manager.interactors import StationPathInteractor
+        from culsma_os.workspace_manager.state.storage import StationPathInteractor
         station_id = context.station_id or os.environ.get("CULSMA_OS_STATION_ID", "local")
         station_path = StationPathInteractor().database_path(context)
         station_repository = SqliteRunReservationRepository(DatabaseConnection(station_path).open(), station_path.with_suffix(".dispatch.lock"))
-        usage = StationUsageInteractor(station_repository)
+        from .resource_manager.repository import SqliteInventoryUsageRepository
+        usage = GuardedInventoryUsageInteractor(
+            InventoryUsageInteractor(SqliteInventoryUsageRepository(connections[8])), station_repository)
         evidence = EvidenceInteractor(
             SqliteEvidenceRepository(connections[4]),
             SqliteRunEventRepository(connections[7]),
@@ -212,10 +140,10 @@ class OSApplicationFactory:
         )
         processing.evidence = evidence
         from .resource_manager.repository import SqliteSupplyLoadRepository
-        consumables=ConsumableInteractor(device,evidence,SqliteSupplyLoadRepository(connections[8]))
+        consumables=LoadedConsumablesInteractor(device,evidence,SqliteSupplyLoadRepository(connections[8]))
         device.consumables=consumables
-        resource = ResourceInteractor(
-            SqliteResourceRepository(connections[3]),
+        resource = WorkspaceOccupancyInteractor(
+            SqliteOccupancyRepository(connections[3]),
             consumables,
         )
         state = RunStateInteractor(task_repository, host, evidence)
@@ -323,23 +251,16 @@ class OSApplicationFactory:
         return ResidentHostInteractor(settings,status,HostLeaseFactory().build(settings.context,settings.socket_path),
             commands,ResidentSocketAdapter(settings.socket_path,commands),ResidentWorkerFactory(self),configuration,command_factory)
 
-    def build_hamilton_compiler(self):
-        from culsma_driver_hamilton.assembly import build_transfer_compiler
-        from .driver_framework.adapters.hamilton import HamiltonCompilationAdapter
-        from .driver_framework.interactors import HamiltonCompilationInteractor
-
-        return HamiltonCompilationInteractor(
-            HamiltonCompilationAdapter(build_transfer_compiler())
-        )
 
     def build_device_inspector(self, context):
         from .storage import ReadOnlyDatabaseSnapshot
         from .device_manager.repository import SqliteDeviceInspectionRepository
         from .device_manager.interactors import DeviceInspectionInteractor
-        from .workspace_manager.repository import SqliteWorkspaceInspectionRepository
-        from .workspace_manager.interactors import WorkspaceInspectionInteractor
-        from .resource_manager.repository import SqliteResourceInspectionRepository
-        from .resource_manager.interactors import ResourceInspectionInteractor, StationPathInteractor
+        from culsma_os.workspace_manager.state.positions_repository import SqliteWorkspaceInspectionRepository
+        from culsma_os.workspace_manager.state.positions import WorkspaceInspectionInteractor
+        from culsma_os.workspace_manager.state.inspection_repository import SqliteStateInspectionRepository
+        from culsma_os.workspace_manager.state.inspection import WorkspaceStateInspectionInteractor
+        from culsma_os.workspace_manager.state.storage import StationPathInteractor
         from .event_journal.repositories.inspection import SqliteEvidenceInspectionRepository
         from .event_journal.interactors.inspection import EvidenceInspectionInteractor
         local = ReadOnlyDatabaseSnapshot(context.database_path)
@@ -358,7 +279,7 @@ class OSApplicationFactory:
                 motion = ReadOnlyDatabaseSnapshot(motion_path)
         return DeviceInspectionInteractor(SqliteDeviceInspectionRepository(station, local), local,
             WorkspaceInspectionInteractor(SqliteWorkspaceInspectionRepository(motion, local)),
-            ResourceInspectionInteractor(SqliteResourceInspectionRepository(local, station), station),
+            WorkspaceStateInspectionInteractor(SqliteStateInspectionRepository(local, station), station),
             EvidenceInspectionInteractor(SqliteEvidenceInspectionRepository(local)), station_path, station,
             motion if motion is not station else None)
 
@@ -425,12 +346,6 @@ class LanguageProgramExecutorFactory:
         return LanguageProgramInteractor(OSApplicationFactory().build_program_runner())
 
 
-class OpentronsProgramExecutorFactory:
-    """Explicit OS-hosted CLI entry; the installed standalone plugin keeps its name."""
-    def build(self):
-        from .program_manager.interactors.language_entry import LanguageProgramInteractor
-        return LanguageProgramInteractor(OSApplicationFactory().build_program_runner(),
-                                         device_driver_name='opentrons-simulator')
 
 
 class HostLeaseFactory:
@@ -486,10 +401,13 @@ class ResidentCommandFactory:
         preview = RunSetupPreviewInteractor(workspace_reader,
             configuration, context, SetupRequirementsInteractor(RuntimeCheckpointCodecInteractor(), InstrumentPreparationFactory.build_processing()),
             WorkspacePlanningInteractor(), HostedRuntimeInteractor(), program_check)
-        from .resource_manager.interactors import SupplyReplacementInteractor,StationPathInteractor
+        from culsma_os.workspace_manager.state.loading import SupplyReplacementInteractor
+        from culsma_os.workspace_manager.state.storage import StationPathInteractor
         from .resource_manager.repository import SqliteSupplyLoadRepository
         path=StationPathInteractor().database_path(context)
         supply_connection=DatabaseConnection(path).open()
+        from .resource_manager.repository import SqliteInventoryUsageRepository
+        SqliteInventoryUsageRepository(supply_connection)
         supply_guard=SqliteRunReservationRepository(DatabaseConnection(path).open(),path.with_suffix('.dispatch.lock'))
         replacement_port=getattr(factory,'build_consumable_replacement',lambda context:None)(context)
         supplies=SupplyReplacementInteractor(SqliteSupplyLoadRepository(supply_connection),supply_guard,replacement_port,devices)
@@ -524,7 +442,12 @@ class ResidentCommandFactory:
         station_service = StationServiceInteractor(StationServiceRepository(supply_connection), service_port,
                                                    configuration, permission_port, run_evidence=inspector.evidence.execute,
                                                    native_debug_enabled=os.getenv("CULSMA_OS_NATIVE_DEBUG") == "1")
+        from .lifecycle_manager.interactors import ConfigurationPreparationInteractor
+        from .workspace_manager.state.manual_update import ResidentWorkspaceStateInteractor
         return ResidentCommandInteractor(CompilationInteractor(),inspector.tasks,queue,inspector,
             HostedRuntimeInteractor(),RuntimeCheckpointCodecInteractor(),status,context,
             devices,configuration,setup_requests,layout,labware,preview,supplies,fault_tests,profile_queries,capabilities,workflow,workflow_planner,
-            floor_plan=floor_plan, instrument_settings=instrument_settings, station_service=station_service)
+            floor_plan=floor_plan, instrument_settings=instrument_settings, station_service=station_service,
+            configuration_preparation=ConfigurationPreparationInteractor(snapshot_reader, devices),
+            workspace_state=ResidentWorkspaceStateInteractor(context, devices, supply_guard,
+                getattr(factory, 'build_workspace_state_reader', lambda: snapshot_reader)()))

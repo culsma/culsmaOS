@@ -32,7 +32,7 @@ try {
     & robocopy.exe $source $staged /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw "Could not stage the complete product ($LASTEXITCODE)." }
     $python = Join-Path $staged 'runtime\python.exe'
-    & $python -I -c "from culsma_os.console.adapters.mcp import MCPServerAdapter; from culsma_driver_hamilton.venus.initialization.interactors import VenusInitializationInteractor; from culsma_hamilton_os.providers import HamiltonOSDeviceFactory; assert hasattr(MCPServerAdapter, 'initialize_station') and hasattr(HamiltonOSDeviceFactory, 'build_station_service')"
+    & $python -I -c "from culsma_os.console.adapters.mcp import MCPServerAdapter; from culsma_driver_hamilton.venus.initialization.interactors import VenusInitializationInteractor; from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory; assert hasattr(MCPServerAdapter, 'initialize_station') and hasattr(HamiltonOSDeviceFactory, 'build_station_service')"
     if ($LASTEXITCODE -ne 0) { throw 'Packaged initialization components failed verification.' }
     & $python -I -c "from culsma_driver_hamilton.labware_profiles.catalogue import LabwareProfiles; p=LabwareProfiles(); assert all(p.read(p.path(i)) for i in p.records)"
     if ($LASTEXITCODE -ne 0) { throw 'Packaged labware geometry failed verification.' }

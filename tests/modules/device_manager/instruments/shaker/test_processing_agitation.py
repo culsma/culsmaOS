@@ -1,3 +1,4 @@
+from tests.support.paths import opentrons_adapter_path
 from tests.support.paths import ROOT
 from pathlib import Path
 import ast
@@ -225,7 +226,7 @@ class TestAgitationProcessing:
         root = ROOT/'src/culsma_os'
         scheduler = (root/'scheduler/interactors.py').read_text()
         assert 'agit' not in scheduler and 'OrbitalShake' not in scheduler
-        adapter = (root/'driver_framework/adapters/opentrons.py').read_text()
+        adapter = opentrons_adapter_path().read_text()
         assert '.set_and_wait_for_shake_speed' not in adapter and '.close_labware_latch' not in adapter
         source = (root/'program_manager/interactors/processing_preparation.py').read_text()
         assert 'self.planners.get(' in source

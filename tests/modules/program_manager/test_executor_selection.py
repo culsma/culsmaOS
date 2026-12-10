@@ -5,7 +5,8 @@ import importlib.metadata
 import pytest
 from culsma.driver.models import ProgramExecutionRequest, ProgramExecutionError
 from culsma.driver.interactors import ProgramExecutionInteractor
-from culsma_os.bootstrap import OSApplicationFactory, OpentronsProgramExecutorFactory
+from culsma_os.bootstrap import OSApplicationFactory
+from culsma_opentrons.integrations.culsma_os.providers import OpentronsProgramExecutorFactory
 from culsma_os.program_manager.interactors.language_entry import LanguageProgramInteractor
 
 
@@ -37,7 +38,7 @@ def test_installed_provider_names_resolve_to_distinct_owners():
     registry = importlib.metadata.entry_points(group='culsma.program_executors')
     expected = {
         'opentrons-simulator':'culsma_opentrons.standalone:StandaloneProgramExecutorFactory',
-        'os-opentrons-simulator':'culsma_os.bootstrap:OpentronsProgramExecutorFactory',
+        'os-opentrons-simulator':'culsma_opentrons.integrations.culsma_os.providers:OpentronsProgramExecutorFactory',
     }
     for name, value in expected.items():
         entries = list(registry.select(name=name))

@@ -109,7 +109,7 @@ class LifecycleInteractor:
             return self.tasks.resume_dispatch(run_id)
 
     def cancel_run(self, run_id):
-        from culsma_os.resource_manager.models import ResourceConflict
+        from culsma_os.workspace_manager.state.models import ResourceConflict
         current = self.tasks.get(run_id)
         if current.status in ('completed', 'failed', 'cancelled'):
             return current
@@ -248,6 +248,8 @@ class ResidentStatusInteractor:
         self.blocked_reason = None
         self.rebuild_requested = Event()
         self.rebuild_id = None
+        self.activation_pending = False
+        self.cleanup_failed = False
 
     def request_rebuild(self, request_id):
         with self.lock:
@@ -256,6 +258,8 @@ class ResidentStatusInteractor:
             self.ready = False
             self.error = None
             self.rebuild_id = request_id
+            self.activation_pending = True
+            self.cleanup_failed = False
             self.rebuild_requested.set()
 
     def worker_should_stop(self):
@@ -280,7 +284,7 @@ class ResidentStatusInteractor:
         with self.lock:
             if self.stop_requested.is_set():
                 raise ValueError('HOST_STOPPING')
-            if self.rebuild_requested.is_set():
+            if self.rebuild_requested.is_set() or self.activation_pending:
                 raise ValueError('HOST_RECONFIGURING')
             if self.error:
                 raise ValueError('HOST_WORKER_FAILED')
@@ -289,7 +293,7 @@ class ResidentStatusInteractor:
 
     def snapshot(self):
         with self.lock:
-            return {'status': 'failed' if self.error else 'stopping' if self.stop_requested.is_set() else 'reconfiguring' if self.rebuild_requested.is_set() else 'ready' if self.ready else 'starting',
+            return {'status': 'failed' if self.error else 'stopping' if self.stop_requested.is_set() else 'reconfiguring' if self.rebuild_requested.is_set() or self.activation_pending else 'ready' if self.ready else 'starting',
                     'worker_error': self.error, 'blocked_run': self.blocked_run, 'blocked_reason': self.blocked_reason}
 
 
@@ -299,6 +303,7 @@ class ResidentHostInteractor:
         self.settings, self.status, self.lease = settings, status, lease
         self.commands, self.listener, self.worker_factory = commands, listener, worker_factory
         self.configuration, self.command_factory = configuration, command_factory
+        self.previous_settings = None
 
     def request_stop(self, *args):
         self.status.request_stop()
@@ -313,6 +318,11 @@ class ResidentHostInteractor:
             worker = Thread(target=self.execute_worker, name='culsma-os-execution', daemon=False)
             worker.start()
             while not self.status.stop_requested.is_set() or worker.is_alive():
+                if (self.configuration.in_flight and self.status.error and not worker.is_alive()
+                        and not self.status.stop_requested.is_set()):
+                    if self.restore_previous_configuration():
+                        worker = Thread(target=self.execute_worker, name='culsma-os-execution', daemon=False)
+                        worker.start()
                 if self.status.rebuild_requested.is_set() and not worker.is_alive() and not self.status.stop_requested.is_set():
                     if self.rebuild_worker():
                         worker = Thread(target=self.execute_worker,name='culsma-os-execution',daemon=False)
@@ -336,19 +346,36 @@ class ResidentHostInteractor:
         if self.status.snapshot()['worker_error']:
             self.configuration.fail_rebuild(request_id)
             self.status.rebuild_requested.clear()
+            self.status.activation_pending = False
             return False
         try:
+            self.previous_settings = self.settings
             context = self.configuration.apply(request_id,self.settings.context)
             self.settings = replace(self.settings,context=context)
             commands = self.command_factory.build(context,self.status,self.configuration)
         except Exception as error:
-            self.configuration.fail_rebuild(request_id)
             self.status.rebuild_requested.clear()
             self.status.mark_failed(error)
-            return False
+            return self.restore_previous_configuration()
         self.commands.close()
         self.commands, self.listener.commands = commands, commands
         self.status.rebuild_requested.clear()
+        return True
+
+    def restore_previous_configuration(self):
+        """A failed candidate never becomes the durable startup configuration."""
+        request_id = self.configuration.in_flight or self.status.rebuild_id
+        self.configuration.fail_rebuild(request_id)
+        self.status.activation_pending = False
+        if self.previous_settings is None or self.status.cleanup_failed:
+            return False
+        self.commands.close()
+        self.settings = self.previous_settings
+        self.previous_settings = None
+        self.commands = self.command_factory.build(self.settings.context, self.status, self.configuration)
+        self.listener.commands = self.commands
+        self.status.error = None
+        self.status.ready = False
         return True
 
     def execute_worker(self):
@@ -365,6 +392,7 @@ class ResidentConfigurationInteractor:
         self.fingerprint = None
         self.base_fingerprint = None
         self.in_flight = None
+        self.candidate = None
         self.repository.initialize_activation()
 
     def restore(self, context):
@@ -419,7 +447,7 @@ class ResidentConfigurationInteractor:
             raise ValueError('HOST_CONFIGURATION_REQUEST_CONFLICT')
         return previous,fingerprint
 
-    def request(self, request, context, status):
+    def request(self, request, context, status, preparation=None):
         import re
         if (not isinstance(request.request_id,str) or re.fullmatch(r'[A-Za-z0-9_-]{1,128}',request.request_id) is None
                 or not isinstance(request.configuration,dict) or not isinstance(request.configuration_origin,dict)
@@ -433,6 +461,8 @@ class ResidentConfigurationInteractor:
         if request.configuration_fingerprint != self.fingerprint:
             raise ValueError('HOST_CONFIGURATION_STALE')
         path = self.repository.snapshot(context.database_path.parent/'configurations',request.configuration)
+        if preparation is not None:
+            preparation.validate(path, context.config_path)
         origin = request.configuration_origin
         record = {'config_path':str(path.resolve()),'base_fingerprint':self.base_fingerprint or self.fingerprint,
                   'expected_fingerprint':self.fingerprint,'driver':request.driver,'draft_id':origin['draft_id'],
@@ -448,29 +478,32 @@ class ResidentConfigurationInteractor:
         target = replace(context,config_path=Path(record['config_path']), execution_selection=None)
         active = {key:record[key] for key in ['config_path','base_fingerprint','driver','draft_id','revision','title','configuration_fingerprint']}
         active['fingerprint'] = self.calculate_fingerprint(target)
-        self.repository.activate(request_id,active,record['expected_fingerprint'])
-        self.fingerprint = active['fingerprint']
+        self.repository.starting(request_id)
+        self.candidate = active
         self.in_flight = request_id
         return target
 
     def fail_rebuild(self, request_id):
         self.repository.settle(request_id,'failed','HOST_CONFIGURATION_START_FAILED')
         self.in_flight = None
+        self.candidate = None
 
     def observe(self, status):
         if self.in_flight is None:
             return
-        state = status.snapshot()
-        if state['status'] in {'ready','failed'}:
-            self.repository.settle(self.in_flight,'applied' if state['status']=='ready' else 'failed',
-                                   None if state['status']=='ready' else 'HOST_CONFIGURATION_START_FAILED')
+        if status.ready and not status.error:
+            record = self.repository.receipt(self.in_flight)
+            self.repository.activate(self.in_flight, self.candidate, record['expected_fingerprint'])
+            self.fingerprint = self.candidate['fingerprint']
             self.in_flight = None
+            self.candidate = None
+            status.activation_pending = False
 
     def calculate_fingerprint(self, context):
         import hashlib
         import json
         import os
-        from culsma_os.resource_manager.interactors import StationPathInteractor
+        from culsma_os.workspace_manager.state.storage import StationPathInteractor
         station_root = StationPathInteractor().database_path(context).parent
         value = {'driver': context.driver_name,
                  'config': context.config_path.read_text() if context.config_path else None,
@@ -490,17 +523,44 @@ class ResidentConfigurationInteractor:
         self.repository.interrupt_pending()
 
     def verify(self, context):
-        if self.calculate_fingerprint(context) != self.fingerprint:
+        expected = self.candidate['fingerprint'] if self.candidate is not None else self.fingerprint
+        if self.calculate_fingerprint(context) != expected:
             raise ValueError('HOST_CONFIGURATION_MISMATCH')
 
     def close(self):
         self.connection.close()
 
 
+class ConfigurationPreparationInteractor:
+    """Check a candidate against durable stock before stopping the current worker."""
+    def __init__(self, snapshot_reader, devices):
+        self.snapshot_reader, self.devices = snapshot_reader, devices
+
+    def validate(self, path, previous_path=None):
+        if self.snapshot_reader is None:
+            return
+        candidate = self.snapshot_reader.execute(path)
+        from contextlib import nullcontext
+        devices = self.devices
+        with devices.snapshot, devices.station_snapshot, devices.workspace_snapshot or nullcontext():
+            resources = devices.resources.inspect()
+            evidence = devices.evidence.inspect(candidate.device_id, mode=candidate.mode)
+            counts = devices.resources.consumables(candidate, evidence, resources, False)
+        consumption = {name: row['current_load_consumed'] for name, row in counts.items()
+                       if row.get('current_load_consumed') is not None}
+        invalid = [name for name, count in consumption.items()
+                   if not 0 <= count <= counts[name]['loaded_capacity']]
+        if invalid:
+            raise ValueError('CONFIGURATION_CONSUMABLE_HISTORY_CONFLICT: ' + ', '.join(invalid))
+        validate = getattr(self.snapshot_reader, 'validate_stock_transition', None)
+        if validate is not None:
+            validate(path, previous_path, consumption)
+
+
 class HostLeasePathInteractor:
     def paths(self, context, socket_path=None):
         from pathlib import Path
-        from culsma_os.resource_manager.interactors import StationPathInteractor
+        from culsma_os.workspace_manager.state.storage import StationPathInteractor
         paths = [Path(str(context.database_path.resolve()) + '.host.lock'),
                  StationPathInteractor().database_path(context).with_suffix('.host.lock')]
         if socket_path is not None:

@@ -521,11 +521,11 @@
         },
         {
           "component": "SpaceInteractor",
-          "path": "src/culsma_os/workspace_manager/interactors.py"
+          "path": "src/culsma_os/workspace_manager/state/bindings.py"
         },
         {
           "component": "SpaceRepository",
-          "path": "src/culsma_os/workspace_manager/repository.py"
+          "path": "src/culsma_os/workspace_manager/state/bindings_repository.py"
         },
         {
           "component": "LayoutSnapshot",
@@ -537,7 +537,7 @@
         },
         {
           "component": "SqliteSpaceRepository",
-          "path": "src/culsma_os/workspace_manager/repository.py"
+          "path": "src/culsma_os/workspace_manager/state/bindings_repository.py"
         },
         {
           "component": "ResolvedContainerRef",
@@ -557,15 +557,15 @@
         },
         {
           "component": "LabwareMotionInteractor",
-          "path": "src/culsma_os/workspace_manager/interactors.py"
+          "path": "src/culsma_os/workspace_manager/state/positions.py"
         },
         {
           "component": "LabwarePositionRepository",
-          "path": "src/culsma_os/workspace_manager/repository.py"
+          "path": "src/culsma_os/workspace_manager/state/positions_repository.py"
         },
         {
           "component": "SqliteLabwarePositionRepository",
-          "path": "src/culsma_os/workspace_manager/repository.py"
+          "path": "src/culsma_os/workspace_manager/state/positions_repository.py"
         },
         {
           "component": "ProcessingPlacementPort",
@@ -573,15 +573,15 @@
         },
         {
           "component": "WorkspaceInspectionInteractor",
-          "path": "src/culsma_os/workspace_manager/interactors.py"
+          "path": "src/culsma_os/workspace_manager/state/positions.py"
         },
         {
           "component": "WorkspaceInspectionRepository",
-          "path": "src/culsma_os/workspace_manager/repository.py"
+          "path": "src/culsma_os/workspace_manager/state/positions_repository.py"
         },
         {
           "component": "SqliteWorkspaceInspectionRepository",
-          "path": "src/culsma_os/workspace_manager/repository.py"
+          "path": "src/culsma_os/workspace_manager/state/positions_repository.py"
         },
         {
           "component": "WorkspaceProfileInteractor",
@@ -642,6 +642,82 @@
         {
           "component": "PhysicalLayoutMapping",
           "path": "src/culsma_os/workspace_manager/mapping.py"
+        },
+        {
+          "component": "WorkspaceOccupancyInteractor",
+          "path": "src/culsma_os/workspace_manager/state/occupancy.py"
+        },
+        {
+          "component": "LoadedConsumablesInteractor",
+          "path": "src/culsma_os/workspace_manager/state/loading.py"
+        },
+        {
+          "component": "OccupancyRepository",
+          "path": "src/culsma_os/workspace_manager/state/occupancy_repository.py"
+        },
+        {
+          "component": "ExecutionPermit",
+          "path": "src/culsma_os/workspace_manager/state/models.py"
+        },
+        {
+          "component": "ResourceConflict",
+          "path": "src/culsma_os/workspace_manager/state/models.py"
+        },
+        {
+          "component": "SqliteOccupancyRepository",
+          "path": "src/culsma_os/workspace_manager/state/occupancy_repository.py"
+        },
+        {
+          "component": "RunReservation",
+          "path": "src/culsma_os/workspace_manager/state/models.py"
+        },
+        {
+          "component": "RunReservationInteractor",
+          "path": "src/culsma_os/workspace_manager/state/occupancy.py"
+        },
+        {
+          "component": "RunReservationRepository",
+          "path": "src/culsma_os/workspace_manager/state/occupancy_repository.py"
+        },
+        {
+          "component": "SqliteRunReservationRepository",
+          "path": "src/culsma_os/workspace_manager/state/occupancy_repository.py"
+        },
+        {
+          "component": "RunReleaseConfirmation",
+          "path": "src/culsma_os/workspace_manager/state/models.py"
+        },
+        {
+          "component": "StationPathInteractor",
+          "path": "src/culsma_os/workspace_manager/state/storage.py"
+        },
+        {
+          "component": "WorkspaceStateInspectionInteractor",
+          "path": "src/culsma_os/workspace_manager/state/inspection.py"
+        },
+        {
+          "component": "StateInspectionRepository",
+          "path": "src/culsma_os/workspace_manager/state/inspection_repository.py"
+        },
+        {
+          "component": "SqliteStateInspectionRepository",
+          "path": "src/culsma_os/workspace_manager/state/inspection_repository.py"
+        },
+        {
+          "component": "GuardedInventoryUsageInteractor",
+          "path": "src/culsma_os/workspace_manager/state/loading.py"
+        },
+        {
+          "component": "WorkspaceStateUpdateInteractor",
+          "path": "src/culsma_os/workspace_manager/state/manual_update.py"
+        },
+        {
+          "component": "ConsoleWorkspaceStateInteractor",
+          "path": "src/culsma_os/workspace_manager/state/manual_update.py"
+        },
+        {
+          "component": "ResidentWorkspaceStateInteractor",
+          "path": "src/culsma_os/workspace_manager/state/manual_update.py"
         }
       ]
     },
@@ -650,67 +726,19 @@
       "directory": "src/culsma_os/resource_manager/",
       "components": [
         {
-          "component": "ResourceInteractor",
+          "component": "InventoryUsageInteractor",
           "path": "src/culsma_os/resource_manager/interactors.py"
         },
         {
-          "component": "ConsumableInteractor",
+          "component": "InventoryAccounting",
           "path": "src/culsma_os/resource_manager/interactors.py"
         },
         {
-          "component": "ResourceRepository",
+          "component": "SqliteInventoryUsageRepository",
           "path": "src/culsma_os/resource_manager/repository.py"
         },
         {
-          "component": "ExecutionPermit",
-          "path": "src/culsma_os/resource_manager/models.py"
-        },
-        {
-          "component": "ResourceConflict",
-          "path": "src/culsma_os/resource_manager/models.py"
-        },
-        {
-          "component": "SqliteResourceRepository",
-          "path": "src/culsma_os/resource_manager/repository.py"
-        },
-        {
-          "component": "RunReservation",
-          "path": "src/culsma_os/resource_manager/models.py"
-        },
-        {
-          "component": "RunReservationInteractor",
-          "path": "src/culsma_os/resource_manager/interactors.py"
-        },
-        {
-          "component": "RunReservationRepository",
-          "path": "src/culsma_os/resource_manager/repository.py"
-        },
-        {
-          "component": "SqliteRunReservationRepository",
-          "path": "src/culsma_os/resource_manager/repository.py"
-        },
-        {
-          "component": "StationUsageInteractor",
-          "path": "src/culsma_os/resource_manager/interactors.py"
-        },
-        {
-          "component": "RunReleaseConfirmation",
-          "path": "src/culsma_os/resource_manager/models.py"
-        },
-        {
-          "component": "StationPathInteractor",
-          "path": "src/culsma_os/resource_manager/interactors.py"
-        },
-        {
-          "component": "ResourceInspectionInteractor",
-          "path": "src/culsma_os/resource_manager/interactors.py"
-        },
-        {
-          "component": "ResourceInspectionRepository",
-          "path": "src/culsma_os/resource_manager/repository.py"
-        },
-        {
-          "component": "SqliteResourceInspectionRepository",
+          "component": "InventoryInspectionRepository",
           "path": "src/culsma_os/resource_manager/repository.py"
         }
       ]
@@ -870,10 +898,6 @@
           "path": "src/culsma_os/driver_framework/models.py"
         },
         {
-          "component": "OpentronsExecutionAdapter",
-          "path": "src/culsma_os/driver_framework/adapters/opentrons.py"
-        },
-        {
           "component": "PlanContext",
           "path": "src/culsma_os/driver_framework/models.py"
         },
@@ -902,16 +926,8 @@
           "path": "src/culsma_os/driver_framework/models.py"
         },
         {
-          "component": "HamiltonCompilationInteractor",
-          "path": "src/culsma_os/driver_framework/interactors.py"
-        },
-        {
           "component": "NormalizedReceiptInteractor",
           "path": "src/culsma_os/driver_framework/interactors.py"
-        },
-        {
-          "component": "HamiltonCompilationAdapter",
-          "path": "src/culsma_os/driver_framework/adapters/hamilton.py"
         },
         {
           "component": "DriverLoaderInteractor",
@@ -1077,6 +1093,10 @@
         },
         {
           "component": "ResidentConfigurationInteractor",
+          "path": "src/culsma_os/lifecycle_manager/interactors.py"
+        },
+        {
+          "component": "ConfigurationPreparationInteractor",
           "path": "src/culsma_os/lifecycle_manager/interactors.py"
         },
         {

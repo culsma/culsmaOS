@@ -20,7 +20,8 @@ from culsma_os.program_manager.models import SetupInteractionRequest, ConsolePro
 
 
 class MCPServerAdapter(MCPSettingsTools, MCPInstrumentProfileTools, MCPSoftwareUpdateTools):
-    def __init__(self, setup, programs, observation, view_reads=None, view_requests=None, supplies=None, file_reads=None, file_workspace=None, configuration=None, bindings=None, activation=None, labware=None, developer_tests=None, station_selection=None, instrument_profiles=None, workflow_simulation=None, station_service=None, setup_confirmation=None, software_updates=None):
+    def __init__(self, setup, programs, observation, view_reads=None, view_requests=None, supplies=None, file_reads=None, file_workspace=None, configuration=None, bindings=None, activation=None, labware=None, developer_tests=None, station_selection=None, instrument_profiles=None, workflow_simulation=None, station_service=None, setup_confirmation=None, software_updates=None, workspace_state=None):
+        self.workspace_state = workspace_state
         self.software_updates = software_updates
         self.setup_confirmation = setup_confirmation
         self.station_service = station_service
@@ -74,6 +75,12 @@ class MCPServerAdapter(MCPSettingsTools, MCPInstrumentProfileTools, MCPSoftwareU
             server.tool(name=method.__name__, description=description, structured_output=True,
                 annotations=ToolAnnotations(readOnlyHint=read_only, destructiveHint=not read_only,
                                             idempotentHint=read_only, openWorldHint=False))(self.tool_function(method))
+        if self.workspace_state is not None:
+            for method, readonly in ((self.workspace_state_status, True), (self.update_workspace_state, False),
+                                     (self.workspace_update_status, True)):
+                server.tool(name=method.__name__, description=method.__doc__, structured_output=True,
+                    annotations=ToolAnnotations(readOnlyHint=readonly, destructiveHint=False,
+                                                idempotentHint=True, openWorldHint=False))(self.tool_function(method))
         if self.software_updates is not None:
             for method, readonly in ((self.software_update_status, True), (self.stage_software_update, False),
                                      (self.select_software_update, False), (self.rollback_software_update, False)):
@@ -142,6 +149,23 @@ class MCPServerAdapter(MCPSettingsTools, MCPInstrumentProfileTools, MCPSoftwareU
 
     def serve(self, raw_credential):
         self.make_server(raw_credential).run(transport='stdio')
+
+    def workspace_state_status(self) -> dict[str, Any]:
+        """Read recorded positions, configured update choices and operator update history. No hardware observation."""
+        return self.workspace_state.execute(self.raw_credential, {'action': 'read'})
+
+    def update_workspace_state(self, request_id: str, labware_positions: dict[str, str] | None = None,
+                               resource_id: str | None = None, available_positions: list[str] | None = None) -> dict[str, Any]:
+        """Record an operator-reported change on the idle station. Supply either labware positions or one rack's available fresh tip positions (empty means empty rack). Preserves history and dispatches no hardware. Never infer a physical change from software configuration."""
+        request = {'action': 'update', 'request_id': request_id}
+        if labware_positions is not None: request['labware_positions'] = labware_positions
+        if resource_id is not None: request['resource_id'] = resource_id
+        if available_positions is not None: request['available_positions'] = available_positions
+        return self.workspace_state.execute(self.raw_credential, request)
+
+    def workspace_update_status(self, request_id: str) -> dict[str, Any]:
+        """Read the original durable manual update receipt; does not repeat the update."""
+        return self.workspace_state.execute(self.raw_credential, {'action': 'status', 'request_id': request_id})
 
     def station_status(self) -> dict[str, Any]:
         return self.observation.execute(self.raw_credential, ConsoleReadRequest('station'))

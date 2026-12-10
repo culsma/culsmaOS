@@ -40,13 +40,13 @@ class ResidentProtocolAdapter:
     @staticmethod
     def request(payload):
         allowed = {'action','run_id','source','material_state','library_roots','request_id','configuration','configuration_origin','configuration_fingerprint','driver','setup_fingerprint','setup_preferences','setup_acknowledged','setup_origin','labware_change','supply_change','supply_origin','developer_scenario','profile_request','workflow_enabled','workflow_revision'}
-        allowed.update(('floor_plan_request','station_service_request'))
+        allowed.update(('floor_plan_request','station_service_request','workspace_state_request','workspace_state_origin'))
         if not isinstance(payload, dict) or set(payload) - allowed or not isinstance(payload.get('action'), str):
             raise ValueError('HOST_REQUEST_INVALID')
         for key in ('run_id','source','material_state','request_id','configuration_fingerprint','driver','developer_scenario'):
             if payload.get(key) is not None and (not isinstance(payload[key], str) or not payload[key]):
                 raise ValueError('HOST_REQUEST_INVALID')
-        if any(payload.get(key) is not None and not isinstance(payload[key],dict) for key in ['configuration','configuration_origin','labware_change','supply_change','profile_request','floor_plan_request','station_service_request']):
+        if any(payload.get(key) is not None and not isinstance(payload[key],dict) for key in ['configuration','configuration_origin','labware_change','supply_change','profile_request','floor_plan_request','station_service_request','workspace_state_request']):
             raise ValueError('HOST_REQUEST_INVALID')
         if (payload.get('setup_fingerprint') is not None and not isinstance(payload['setup_fingerprint'], str)
                 or payload.get('setup_preferences') is not None and not isinstance(payload['setup_preferences'], dict)
@@ -62,6 +62,8 @@ class ResidentProtocolAdapter:
             raise ValueError('HOST_REQUEST_INVALID')
         if payload.get('supply_origin') is not None and not isinstance(payload['supply_origin'],str):
             raise ValueError('HOST_REQUEST_INVALID')
+        if payload.get('workspace_state_origin') is not None and not isinstance(payload['workspace_state_origin'], str):
+            raise ValueError('HOST_REQUEST_INVALID')
         return ResidentCommand(payload['action'], payload.get('run_id'),
             Path(payload['source']) if payload.get('source') else None,
             Path(payload['material_state']) if payload.get('material_state') else None,
@@ -69,7 +71,8 @@ class ResidentProtocolAdapter:
             payload.get('configuration_origin'),payload.get('configuration_fingerprint'),payload.get('driver'),
             payload.get('setup_fingerprint'),payload.get('setup_preferences'),payload.get('setup_acknowledged',False),payload.get('setup_origin'),payload.get('labware_change'),payload.get('supply_change'),payload.get('supply_origin'),payload.get('developer_scenario'),payload.get('profile_request'),
             workflow_enabled=payload.get('workflow_enabled'), workflow_revision=payload.get('workflow_revision'),
-            floor_plan_request=payload.get('floor_plan_request'), station_service_request=payload.get('station_service_request'))
+            floor_plan_request=payload.get('floor_plan_request'), station_service_request=payload.get('station_service_request'),
+            workspace_state_request=payload.get('workspace_state_request'), workspace_state_origin=payload.get('workspace_state_origin'))
 
 
 class ResidentSocketAdapter:

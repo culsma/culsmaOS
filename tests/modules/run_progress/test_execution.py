@@ -55,7 +55,7 @@ def test_progress_failure_does_not_change_device_result():
 
 def test_opentrons_adapter_delivers_progress_with_os_dispatch_identity():
     from culsma_opentrons.progress import OpentronsRunProgress
-    from culsma_os.driver_framework.adapters.opentrons import OpentronsExecutionAdapter
+    from culsma_opentrons.integrations.culsma_os.adapters import OpentronsExecutionAdapter
     progress, records = OpentronsRunProgress(), []
     adapter = OpentronsExecutionAdapter(SimpleNamespace(observe_progress=progress.observe))
     repository = SimpleNamespace(save_latest_observation=lambda run, value: records.append(value))
@@ -73,7 +73,7 @@ def test_opentrons_adapter_delivers_progress_with_os_dispatch_identity():
 
 
 def test_opentrons_legacy_session_needs_no_progress_api():
-    from culsma_os.driver_framework.adapters.opentrons import OpentronsExecutionAdapter
+    from culsma_opentrons.integrations.culsma_os.adapters import OpentronsExecutionAdapter
     records = []
     RunProgressExecution(SimpleNamespace(save_latest_observation=lambda run, value: records.append(value))).execute_with_progress(
         OpentronsExecutionAdapter(object()), plan(), 'attempt', lambda: {'outcome': 'completed'})

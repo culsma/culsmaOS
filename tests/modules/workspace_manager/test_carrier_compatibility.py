@@ -9,8 +9,9 @@ from culsma.runtime.executor import run
 from culsma.runtime.state import init_state
 from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
 from culsma_os.program_manager.models import HostContractError
-from culsma_os.workspace_manager.interactors import SpaceInteractor,LabwareMotionInteractor
-from culsma_os.workspace_manager.repository import SqliteSpaceRepository
+from culsma_os.workspace_manager.state.bindings import SpaceInteractor
+from culsma_os.workspace_manager.state.positions import LabwareMotionInteractor
+from culsma_os.workspace_manager.state.bindings_repository import SqliteSpaceRepository
 from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
 from tests.support.workspace_manager.carrier_compatibility import CarrierCompatibilityFixture
 

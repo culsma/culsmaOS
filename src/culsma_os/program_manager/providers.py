@@ -3,9 +3,11 @@ import sqlite3
 from types import SimpleNamespace
 from culsma_os.device_manager.interactors import DeviceInteractor
 from culsma_os.device_manager.repository import SqliteDeviceRepository
-from culsma_os.workspace_manager.interactors import SpaceInteractor, LabwareMotionInteractor
+from culsma_os.workspace_manager.state.bindings import SpaceInteractor
+from culsma_os.workspace_manager.state.positions import LabwareMotionInteractor
 from culsma_os.workspace_manager.models import WorkspaceAddress
-from culsma_os.workspace_manager.repository import SqliteSpaceRepository, SqliteLabwarePositionRepository
+from culsma_os.workspace_manager.state.bindings_repository import SqliteSpaceRepository
+from culsma_os.workspace_manager.state.positions_repository import SqliteLabwarePositionRepository
 from culsma_os.device_manager.instruments.providers import InstrumentPreparationFactory
 from culsma_os.scheduler.conditions import ProcessingConditionProjectionInteractor
 from .interactors.transfer_preparation import TransferPreparationInteractor

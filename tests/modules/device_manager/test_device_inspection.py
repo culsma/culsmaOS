@@ -11,7 +11,7 @@ import pytest
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.device_manager.models import DeviceConfigurationSnapshot
 from culsma_os.program_manager.models import HostBuildContext
-from culsma_os.resource_manager.interactors import StationPathInteractor
+from culsma_os.workspace_manager.state.storage import StationPathInteractor
 from culsma_os.storage import ReadOnlyDatabaseSnapshot
 from tests.support.integration.resident_host import ResidentHarness, GateSessionFactory
 from tests.support.integration.resident_docking import ResidentDockingHarness, ObservedMotionFactory
@@ -93,14 +93,14 @@ def test_position_requires_both_receipt_and_registration(tmp_path,outcome,regist
     assert fixture.dump()==before
 
 
-def test_configuration_mismatch_keeps_last_position_but_not_current(tmp_path):
+def test_configuration_change_keeps_recorded_position_current(tmp_path):
     fixture=InspectionFixture(tmp_path)
     fixture.attempt(outcome='completed',registered=True)
     with sqlite3.connect(fixture.context.database_path) as connection:
         connection.execute("UPDATE os_labware_positions SET configuration_revision='old'")
     positions=fixture.query()['devices'][0]['positions']
-    assert positions['current'] is None and positions['last_confirmed']=={'plate':'module:heater'}
-    assert 'configuration_mismatch' in positions['unresolved_motion']
+    assert positions['current'] == positions['last_confirmed'] == {'plate':'module:heater'}
+    assert positions['status'] == 'registered' and positions['unresolved_motion'] == []
 
 
 def test_unknown_consumption_and_missing_station_never_show_exact_availability(tmp_path):
@@ -214,8 +214,9 @@ def test_real_simulator_completed_queue_reports_registered_position_and_shared_t
 def test_inspection_ownership_and_read_only_architecture():
     files={
         'device_manager/repository.py':{'os_devices'},
-        'workspace_manager/repository.py':{'os_layouts','os_labware_positions','os_motion_registrations','os_station_motion_intents','os_workspace_imports'},
-        'resource_manager/repository.py':{'os_resource_locks','os_permits','os_run_reservations','os_run_resources','os_station_usage','os_run_releases','os_supply_loads'},
+        'workspace_manager/state/positions_repository.py':{'os_layouts','os_labware_positions','os_motion_registrations','os_station_motion_intents','os_workspace_imports'},
+        'workspace_manager/state/inspection_repository.py':{'os_resource_locks','os_permits','os_run_reservations','os_run_resources'},
+        'resource_manager/repository.py':{'os_station_usage','os_supply_loads'},
         'event_journal/repositories/inspection.py':{'os_attempts','os_evidence','os_logical_completions','os_attempt_stops'},
         'material_system/repositories/inspection.py':{'os_material_changes'},
     }

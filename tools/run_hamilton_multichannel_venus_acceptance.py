@@ -97,7 +97,7 @@ def run_case(root, base, name, route):
     from culsma_os.driver_framework.execution_mode import ExecutionMode, ExecutionSelection
     from culsma_os.program_manager.models import HostBuildContext, RunRequest
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     work = root / name
     work.mkdir(exist_ok=False)
     venus = work / 'venus'

@@ -1,3 +1,4 @@
+from tests.support.paths import opentrons_adapter_path
 from tests.support.paths import ROOT
 import ast
 from pathlib import Path
@@ -161,7 +162,7 @@ class TestMagneticProcessing:
     def test_architecture_boundaries(self):
         root=ROOT/'src/culsma_os'
         assert 'magnetic' not in (root/'scheduler/interactors.py').read_text().lower()
-        adapter=(root/'driver_framework/adapters/opentrons.py').read_text()
+        adapter=opentrons_adapter_path().read_text()
         assert '.engage(' not in adapter and '.disengage(' not in adapter
         for path in (root/'processing_engine').rglob('*.py'):
             for node in ast.walk(ast.parse(path.read_text())):

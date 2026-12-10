@@ -40,3 +40,18 @@ class TestMaterialExpectations:
         context,layout=self.context(125)
         DriverGatewayInteractor(object(),None,None).validate_material(context,layout.bindings)
 
+
+
+def test_source_load_is_not_a_measured_fill_but_empty_destination_is_projected():
+    refs = [ResolvedContainerRef(name) for name in ('stock', 'destination')]
+    layout = LayoutSnapshot('run', 'layout', tuple(
+        SpaceBinding(ref, 'plate', well, 360, 'allocation')
+        for ref, well in zip(refs, ('A1', 'A2'))))
+    device = DeviceConfigurationSnapshot('device', 'simulation', 'configuration', ('gantry',))
+    state = {'containers': {'stock': {'volume_uL': 10}, 'destination': {'volume_uL': 40}},
+             'container_content_index': {'stock': {'reagent': {'volume_uL': 100}}}}
+    ctx = TransferInteractor(None, None, None, 'device').prepare_context('run', layout, device, state)
+    stock, destination = ctx.expected_material
+    assert stock.volume_uL == 10 and not stock.physical_volume_known
+    assert destination.volume_uL == 40 and destination.physical_volume_known
+    assert state['containers']['stock']['volume_uL'] == 10

@@ -44,7 +44,7 @@ def test_optional_layout_reader_and_invalid_projection_do_not_claim_availability
 
 def test_older_plugin_without_the_optional_reader_can_still_start(monkeypatch):
     import builtins
-    from culsma_os.bootstrap import OpentronsSessionFactory
+    from culsma_opentrons.integrations.culsma_os.providers import OpentronsSessionFactory
     original=builtins.__import__
     def importing(name,*args,**kwargs):
         if name=='culsma_opentrons.layout.interactors': raise ImportError('Older installed plugin')

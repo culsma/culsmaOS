@@ -15,3 +15,9 @@ def station_layout_fixture():
     if not Path(fixture).is_file():
         raise FileNotFoundError(f"Configured station acceptance layout does not exist: {fixture}")
     return Path(fixture)
+
+
+def opentrons_adapter_path():
+    """Locate the plugin-owned adapter without assuming a sibling checkout."""
+    from importlib.resources import files
+    return files('culsma_opentrons').joinpath('integrations/culsma_os/adapters.py')

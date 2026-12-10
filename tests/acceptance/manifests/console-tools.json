@@ -8,6 +8,14 @@
       ]
     },
     {
+      "route": "/api/v1/workspace/state",
+      "tools": [
+        "workspace_state_status",
+        "update_workspace_state",
+        "workspace_update_status"
+      ]
+    },
+    {
       "route": "/api/v1/runs",
       "tools": [
         "list_runs"

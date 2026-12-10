@@ -22,9 +22,10 @@ from culsma_os.program_manager.interactors.workspace import (
 from culsma_os.program_manager.models import RunRequest, HostContractError, PendingEffectGroup, HostBuildContext
 from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
 from culsma_os.program_manager.repositories.workspace import FileWorkspaceCatalogRepository
-from culsma_os.workspace_manager.interactors import SpaceInteractor, WorkspaceProfileInteractor
+from culsma_os.workspace_manager.state.bindings import SpaceInteractor
+from culsma_os.workspace_manager.interactors import WorkspaceProfileInteractor
 from culsma_os.workspace_manager.models import WorkspaceAddress
-from culsma_os.workspace_manager.repository import SqliteSpaceRepository
+from culsma_os.workspace_manager.state.bindings_repository import SqliteSpaceRepository
 from tests.support.common import FakeSessionFactory
 
 

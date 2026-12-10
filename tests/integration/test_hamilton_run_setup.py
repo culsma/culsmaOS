@@ -169,7 +169,7 @@ def test_plate_group_is_automatically_bound_as_one_physical_plate(fixture):
 def test_local_cli_show_begin_confirm_and_resume_use_the_same_saved_plan(fixture, monkeypatch, capsys):
     compiled, context = fixture
     backend = HamiltonOperationTestBackend()
-    from culsma_hamilton_os.providers import HamiltonVenusBackendFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonVenusBackendFactory
     from culsma_os.cli import CulsmaOSCLI
     monkeypatch.setattr(HamiltonVenusBackendFactory, 'build', lambda self, configuration, workspace: backend)
     app = SetupFixture.app(context)
@@ -217,7 +217,7 @@ def test_dispatch_guard_rejects_a_confirmation_removed_after_runtime_preparation
 def test_resident_submission_waits_for_the_same_operator_setup_and_durable_commands(fixture):
     from culsma_os.lifecycle_manager.models import ResidentHostSettings
     from tests.support.integration.resident_host import ResidentHarness
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     _, context = fixture
     backend = HamiltonOperationTestBackend()
     class HamiltonHarness(ResidentHarness):
@@ -236,6 +236,9 @@ def test_resident_submission_waits_for_the_same_operator_setup_and_durable_comma
         receipt = harness.client.execute({'action':'submit','source':str(context.config_path.parent/'transfer.culs')})
         run_id = receipt['run_id']
         harness.wait(lambda: harness.status(run_id)['status']=='awaiting_setup')
+        # Admission precedes asynchronous plan generation. setup-show explicitly
+        # returns not_generated until the worker has persisted the fingerprint.
+        harness.wait(lambda: 'fingerprint' in harness.client.execute({'action':'setup-show','run_id':run_id}))
         plan = harness.client.execute({'action':'setup-show','run_id':run_id})
         assert not backend.calls
         for action in ['begin','confirm']:
@@ -278,3 +281,55 @@ def test_automatic_setup_is_simulation_only_and_idempotent(fixture):
         assert app.client.get_run(run_id).status == 'completed' and len(backend.calls)==2
     finally:
         app.close()
+
+
+def test_small_water_prepare_cancel_prepare_uses_compiled_allocations_without_config_edits(fixture):
+    _, context = fixture
+    compiled = SetupFixture.small_water(context)
+    before = context.config_path.read_bytes()
+    backend = HamiltonOperationTestBackend()
+    app = SetupFixture.app(context, backend)
+    try:
+        plans = []
+        for _ in range(2):
+            run_id, initial = SetupFixture.submit(app, compiled)
+            ids = {item['kind']: item['allocation_id'] for item in initial['items']}
+            assert set(ids) == {'tube','well'}
+            plan = app.client.revise_setup(run_id, {'fixed':{
+                ids['tube']:{'labware':'source_vessel','well':'1'},
+                ids['well']:{'labware':'destination_plate','well':'A4'}}})
+            assert plan['preflight']['status'] == 'passed', plan['preflight']
+            assert [(i['address']['labware'],i['address']['well']) for i in plan['items']] == [
+                ('source_vessel','1'),('destination_plate','A4')]
+            assert plan['items'][0]['placement']['site'] == '4'
+            plans.append(plan)
+            app.client.begin_setup(run_id,plan['fingerprint'])
+            app.client.cancel_run(run_id)
+            assert app.client.get_run(run_id).status == 'cancelled'
+            assert app.client.lifecycle.reservations.get(run_id).status == 'released'
+        assert [i['allocation_id'] for i in plans[0]['items']] == [i['allocation_id'] for i in plans[1]['items']]
+        assert context.config_path.read_bytes() == before
+        assert not backend.calls
+    finally:
+        app.close()
+
+
+def test_small_water_position_receipts_survive_restart_and_new_run_store(fixture):
+    _, context = fixture
+    compiled = SetupFixture.small_water(context)
+    observed = []
+    for index in range(2):
+        backend = HamiltonOperationTestBackend()
+        current = replace(context, database_path=context.database_path.with_name(f'run-{index}.sqlite3'))
+        app = SetupFixture.app(current, backend)
+        try:
+            run_id, plan = SetupFixture.submit(app, compiled)
+            app.client.begin_setup(run_id,plan['fingerprint'])
+            app.client.confirm_setup(run_id,plan['fingerprint'],True,'simulation_fixture')
+            app.client.run_until_settled(run_id)
+            assert app.client.get_run(run_id).status == 'completed'
+            assert len(backend.calls) == 1
+            observed.append(backend.calls[0][0].report['resource_positions'])
+        finally:
+            app.close()
+    assert observed == [{'tips':['65']},{'tips':['66']}]

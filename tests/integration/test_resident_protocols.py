@@ -6,7 +6,7 @@ import sqlite3
 import pytest
 from culsma.driver.stub import StubDriver
 from culsma.runtime.executor import run
-from culsma_os.bootstrap import OpentronsSessionFactory
+from culsma_opentrons.integrations.culsma_os.providers import OpentronsSessionFactory
 from culsma_os.lifecycle_manager.models import ResidentHostSettings
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
 from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor

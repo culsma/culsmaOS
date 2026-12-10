@@ -89,7 +89,7 @@ class WindowsProductSmoke:
                           'hardware_dispatched':False,'native_ui_tested':False}))
 
     def venus_probe(self, base):
-        from culsma_hamilton_os.providers import HamiltonVenusBackendFactory
+        from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonVenusBackendFactory
         settings = {
             'mode': 'simulation',
             'venus': {'port': 1, 'trace_directory': str(base / 'traces')},

@@ -108,7 +108,7 @@ def test_venus_cancellation_releases_the_os_and_driver_reservation(tmp_path):
 
     station_module = pytest.importorskip('culsma_driver_hamilton.venus.station')
     from culsma_driver_hamilton.models import MethodArtifact
-    from culsma_hamilton_os.providers import HamiltonVenusTransferInteractor
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonVenusTransferInteractor
 
     api = Mock()
     api.exchange.return_value = 0

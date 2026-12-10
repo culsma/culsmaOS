@@ -5,7 +5,7 @@ import pytest
 
 pytest.importorskip("culsma_opentrons")
 
-from culsma_os.driver_framework.adapters.opentrons import OpentronsSessionAdapter
+from culsma_opentrons.integrations.culsma_os.adapters import OpentronsSessionAdapter
 
 
 def test_session_adapter_converts_configuration_and_forwards_state_directory():

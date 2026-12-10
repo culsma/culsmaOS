@@ -59,7 +59,7 @@ class ConsoleApplicationFactory:
         path = settings.view_store_path or settings.socket_path.with_name(settings.socket_path.name + '.views.sqlite3')
         station_id = hashlib.sha256(str(settings.socket_path.resolve()).encode()).hexdigest()
         observer = ConsoleActivityInteractor(SqliteViewInteractionRepository(path, station_id))
-        for name in ('configuration','bindings','activation','programs','setup','setup_confirmation','setup_commands','labware','file_workspace','instrument_profiles','station_service','software_updates'):
+        for name in ('configuration','bindings','activation','programs','setup','setup_confirmation','setup_commands','labware','file_workspace','instrument_profiles','station_service','software_updates','workspace_state'):
             owner=getattr(application,name,None)
             if owner is not None:
                 owner.observer=observer
@@ -109,7 +109,8 @@ class ConsoleApplicationFactory:
         source = ProgramSourceInteractor(FileProgramSourceRepository(settings.program_root,
             settings.program_store or Path('run-artifacts/console/programs'), settings.home_path),CompilationInteractor(),HostedRuntimeInteractor())
         from culsma_os.workspace_manager.interactors import LabwareConfigurationInteractor
-        from culsma_os.resource_manager.interactors import SupplyInteractionInteractor
+        from culsma_os.workspace_manager.state.loading import SupplyInteractionInteractor
+        from culsma_os.workspace_manager.state.manual_update import ConsoleWorkspaceStateInteractor
         from culsma_os.developer_tools.interactors import DeveloperTestInteractor
         from culsma_os.lifecycle_manager.interactors import ConsoleWorkflowSimulationSettingInteractor
         from culsma_os.workspace_manager.floor_plan import ConsoleFloorPlanInteractor
@@ -124,6 +125,7 @@ class ConsoleApplicationFactory:
             LabwareConfigurationInteractor(tokens,repository,ResidentClientAdapter(settings.socket_path,timeout=10)),
             *self.build_view_interaction(settings,tokens,ConsoleCommandInteractor(ResidentClientAdapter(settings.socket_path,timeout=3)), self.build_document_query(source)),
             supplies=SupplyInteractionInteractor(tokens,ResidentClientAdapter(settings.socket_path,timeout=10)),
+            workspace_state=ConsoleWorkspaceStateInteractor(tokens,ResidentClientAdapter(settings.socket_path,timeout=10)),
             file_reads=self.build_files(settings,tokens,source),
             file_workspace=self.build_workspace(tokens,source),
             developer_tests=DeveloperTestInteractor(tokens,ResidentClientAdapter(settings.socket_path,timeout=10)),
@@ -144,7 +146,8 @@ class ConsoleApplicationFactory:
         source = ProgramSourceInteractor(FileProgramSourceRepository(settings.program_root,
             settings.program_store or Path('run-artifacts/console/programs'), settings.home_path), CompilationInteractor(), HostedRuntimeInteractor())
         view_reads, view_requests, _ = self.build_view_interaction(settings,tokens,ConsoleCommandInteractor(resident),self.build_document_query(source))
-        from culsma_os.resource_manager.interactors import SupplyInteractionInteractor
+        from culsma_os.workspace_manager.state.loading import SupplyInteractionInteractor
+        from culsma_os.workspace_manager.state.manual_update import ConsoleWorkspaceStateInteractor
         repository = SqliteStationConfigurationRepository(settings.drafts_path or Path('run-artifacts/console/drafts.sqlite3'))
         from culsma_os.device_manager.interactors import RemoteDeviceProfileInteractor
         profiles = profiles or RemoteDeviceProfileInteractor(resident)
@@ -166,5 +169,6 @@ class ConsoleApplicationFactory:
             instrument_profiles=self.build_instrument_profiles(settings,tokens,repository),
             workflow_simulation=ConsoleWorkflowSimulationSettingInteractor(tokens,resident),
             station_service=ConsoleStationServiceInteractor(tokens,resident),
-            setup_confirmation=SetupConfirmationInteractor(tokens,resident), software_updates=updates)
+            setup_confirmation=SetupConfirmationInteractor(tokens,resident), software_updates=updates,
+            workspace_state=ConsoleWorkspaceStateInteractor(tokens,resident))
         return MCPHostInteractor(tokens,self.observe_operations(settings,bridge))

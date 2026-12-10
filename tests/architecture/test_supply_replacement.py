@@ -1,7 +1,7 @@
 import ast
 from tests.support.paths import ROOT
 from culsma_os.auth.interactors import AuthorizedInteractor
-from culsma_os.resource_manager.interactors import SupplyInteractionInteractor
+from culsma_os.workspace_manager.state.loading import SupplyInteractionInteractor
 from culsma_os.resource_manager.models import SupplyReplacementPort
 
 

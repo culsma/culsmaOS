@@ -24,7 +24,7 @@ class ProfileAPIFixture:
         self.draft = self.configurations.execute(self.credential, StationConfigurationRequest(
             'create', title='Static profile test', driver='hamilton-local', configuration=self.configuration))['draft']
         self.methods = DriverInstrumentMethodInteractor([EntryPoint(name='hamilton-local',
-            value='culsma_hamilton_os.providers:HamiltonLocalOSDeviceFactory', group='culsma.os_devices')])
+            value='culsma_driver_hamilton.integrations.culsma_os.providers:HamiltonLocalOSDeviceFactory', group='culsma.os_devices')])
         self.profiles = FileModuleProfileRepository(root/'profiles.sqlite3')
         self.owner = InstrumentProfileInteractor(self.tokens, ConfigurationDraftInteractor(self.repository, None),
             self.methods, self.profiles)

@@ -10,6 +10,7 @@ class DeviceInteractor:
         self.configured_snapshot = configured_snapshot
         self.restored_consumption = None
         self.consumables = None
+        self.workspace_positions = None
 
     def register(self, snapshot):
         if snapshot.mode not in ("simulation", "physical"):
@@ -85,11 +86,25 @@ class DeviceInteractor:
         configure(SimulationLoadingRequest(run_id, self.configured_snapshot.configuration_revision,
             plan['fingerprint'], tuple(deepcopy(plan['loadout'])), tuple(deepcopy(plan['supplies']))))
 
+    def restore_workspace_positions(self, device_id):
+        if self.workspace_positions is None or not self.workspace_positions.manual_updates(device_id):
+            return
+        stored = self.workspace_positions.get(device_id)
+        restore = getattr(self.readiness, 'restore_labware_positions', None)
+        if restore is None:
+            raise ValueError('WORKSPACE_POSITION_RESTORE_UNSUPPORTED')
+        restore(stored[1], stored[2])
+
     def restore_consumables(self, device_id, evidence):
+        self.restore_workspace_positions(device_id)
         consumption = self.consumables.restore(self.readiness,device_id) if self.consumables else evidence.known_consumption(device_id)
         # A new load can have the same count as the previous restoration.
         # Restore the authoritative current-load cursor even when its count is unchanged.
-        self.readiness.restore_consumables(consumption)
+        restore_positions = getattr(self.readiness, 'restore_consumable_positions', None)
+        if restore_positions is not None and self.consumables is not None:
+            restore_positions(consumption, self.consumables.position_history(device_id))
+        else:
+            self.readiness.restore_consumables(consumption)
         self.restored_consumption = dict(consumption)
 
 

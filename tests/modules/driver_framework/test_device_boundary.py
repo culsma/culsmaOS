@@ -57,7 +57,7 @@ class TestDeviceBoundary:
 
     def test_adapter_converts_to_plugin_owned_request(self):
         pytest.importorskip("culsma_opentrons")
-        from culsma_os.driver_framework.adapters.opentrons import (
+        from culsma_opentrons.integrations.culsma_os.adapters import (
             OpentronsExecutionAdapter,
         )
         from culsma_os.transfer_engine.models import TransferIntent, TransferAliquot

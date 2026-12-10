@@ -40,11 +40,8 @@ class DistributionAudit:
             entries.read_string(archive.read(metadata_names[0].rsplit('/', 1)[0] + '/entry_points.txt').decode())
             if dict(entries['console_scripts']) != {'culsma-os': 'culsma_os.cli:CulsmaOSCLI.main'}:
                 raise ValueError('DISTRIBUTION_CONSOLE_OWNERSHIP_INVALID')
-            if (not entries.has_section('culsma.program_executors')
-                    or entries.get('culsma.program_executors', 'os-opentrons-simulator', fallback=None)
-                    != 'culsma_os.bootstrap:OpentronsProgramExecutorFactory'):
-                raise ValueError('DISTRIBUTION_HANDOFF_MISSING')
-            if entries.has_option('culsma.program_executors', 'opentrons-simulator'):
+            if any(entries.has_option('culsma.program_executors', name)
+                   for name in ('opentrons-simulator', 'os-opentrons-simulator')):
                 raise ValueError('DISTRIBUTION_EXECUTOR_OWNERSHIP_INVALID')
             code = {n: archive.read(n) for n in archive.namelist() if n.startswith('culsma_os/')}
             console_assets = ('web/index.html', 'web/app.js', 'web/programs.js', 'web/interaction.js', 'web/setup.js', 'web/setup-layout.js', 'web/setup-deck.js', 'web/layout-import.js', 'web/style.css',

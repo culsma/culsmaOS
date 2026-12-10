@@ -7,7 +7,7 @@ from tests.support.integration.hamilton import fixture, HamiltonOperationTestBac
 
 
 def test_original_os_pipeline_executes_two_transfers_through_external_device_port(fixture,monkeypatch):
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     compiled,context=fixture
     backend=HamiltonOperationTestBackend()
     factory=HamiltonOSDeviceFactory(backend_factory=backend)
@@ -40,7 +40,7 @@ def test_original_os_pipeline_executes_two_transfers_through_external_device_por
 
 
 def test_unknown_remote_operation_uses_original_isolation_and_blocks_next_transfer(fixture):
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     compiled,context=fixture
     backend=HamiltonOperationTestBackend('unknown')
     app=OSApplicationFactory(session_factories={'hamilton-agent':HamiltonOSDeviceFactory(backend_factory=backend)}).build(context)
@@ -61,7 +61,7 @@ def test_unknown_remote_operation_uses_original_isolation_and_blocks_next_transf
 def test_original_language_cli_routes_through_installed_hamilton_os_entries(fixture,monkeypatch,tmp_path,capsys):
     import sys
     from culsma import cli
-    from culsma_hamilton_os.providers import HamiltonVenusBackendFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonVenusBackendFactory
     _,context=fixture
     backend=HamiltonOperationTestBackend()
     monkeypatch.setattr(HamiltonVenusBackendFactory,'build',lambda self,configuration,workspace:backend)
@@ -78,7 +78,7 @@ def test_original_language_cli_routes_through_installed_hamilton_os_entries(fixt
 
 
 def test_transfer_session_does_not_advertise_unimplemented_processing(fixture):
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     _, context = fixture
     port, snapshot, _, _, _ = HamiltonOSDeviceFactory(
         backend_factory=HamiltonOperationTestBackend()).build(context)
@@ -96,7 +96,7 @@ def test_transfer_session_does_not_advertise_unimplemented_processing(fixture):
     'agit(sample=destination,mode=centrifuge,drive=500g,duration=30s);',
 ])
 def test_unsupported_processing_is_rejected_before_any_hamilton_transfer(fixture, operation):
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     _, context = fixture
     source = context.config_path.parent / 'transfer.culs'
     source.write_text(source.read_text() + '\n' + operation)

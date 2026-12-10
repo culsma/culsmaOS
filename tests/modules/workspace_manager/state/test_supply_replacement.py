@@ -4,7 +4,7 @@ from dataclasses import asdict, replace
 from types import SimpleNamespace
 import sqlite3
 import pytest
-from culsma_os.resource_manager.interactors import SupplyReplacementInteractor, SupplyInteractionInteractor, ConsumableInteractor
+from culsma_os.workspace_manager.state.loading import SupplyReplacementInteractor, SupplyInteractionInteractor, LoadedConsumablesInteractor
 from culsma_os.resource_manager.repository import SqliteSupplyLoadRepository
 from culsma_os.resource_manager.models import SupplyReplacementRequest, SupplyReplacementError
 from culsma_os.auth.interactors import TokenInteractor
@@ -64,7 +64,7 @@ def test_supply_busy_and_unknown_gate(system):
     with pytest.raises(ValueError,match='STALE'):s.usecase.execute('replace',{**s.req,'expected_revision':'b'*64},'human',lambda:None)
     s.stock.lost=True;s.usecase.execute('replace',s.req,'human',lambda:None);s.stock.saved=None;s.stock.drift=True
     assert s.usecase.execute('status',{'request_id':'new-box'},'human',lambda:None)['status']=='applying'
-    stock=ConsumableInteractor(SimpleNamespace(get=lambda _:SimpleNamespace(consumable_capacities={'tips':2})),SimpleNamespace(known_consumption=lambda _:{}),s.repo)
+    stock=LoadedConsumablesInteractor(SimpleNamespace(get=lambda _:SimpleNamespace(consumable_capacities={'tips':2})),SimpleNamespace(known_consumption=lambda _:{}),s.repo)
     with pytest.raises(ValueError,match='UNRESOLVED'):stock.require('another-device',{'tips':1})
     s.stock.drift=False
     assert s.usecase.execute('status',{'request_id':'new-box'},'human',lambda:None)['status']=='rejected'
@@ -100,3 +100,38 @@ def test_supply_unknown_accounting_cannot_be_replaced(system):
     s=system;s.usecase.devices.execute=lambda:{'devices':[]}
     with pytest.raises(ValueError,match='ACCOUNTING_UNAVAILABLE'):s.usecase.execute('replace',s.req,'human',lambda:None)
     assert not s.repo.records() and not s.stock.calls
+
+
+def test_pending_manual_model_load_is_restored_only_inside_replacement(system):
+    from contextlib import contextmanager
+    s = system
+    s.repo.insert({'request_id':'declared-box','device_id':'robot','resource_id':'tips','mode':'simulation',
+        'source':'operator_declaration','status':'applied','positions':['1','2'],'baseline':2})
+    state = {'locked':False,'restored':0}
+    describe = s.stock.describe
+    def view():
+        result = describe()
+        if state['restored']:
+            result['stock']['used'] = []
+            result['stock']['load_id'] = 'declared-box'
+        return result
+    @contextmanager
+    def guard():
+        state['locked'] = True
+        try: yield
+        finally: state['locked'] = False
+    def restore(loads):
+        assert state['locked']
+        assert loads['tips']['request_id'] == 'declared-box'
+        state['restored'] += 1
+    s.stock.describe = view
+    s.stock.restore_operator_loads = restore
+    s.usecase.guard = SimpleNamespace(guard=guard)
+    observed = s.usecase.current()
+    assert state['restored'] == 0
+    request = {**s.req, 'expected_revision':observed['revision']}
+    result = s.usecase.execute('replace',request,'operator',lambda:None)
+    assert result['status'] == 'applied' and result['baseline'] == 2
+    assert state['restored'] == 1
+    assert s.usecase.current()['current_load']['request_id'] == request['request_id']
+    assert state['restored'] == 1
