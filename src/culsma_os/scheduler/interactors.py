@@ -1,6 +1,6 @@
 from uuid import uuid4
 from dataclasses import dataclass, replace
-from culsma_os.event_journal.movement import MovementReceipt
+from culsma_os.device_manager.instruments.plate_transport.receipts import MovementReceipt
 from culsma_os.program_manager.models import PendingEffectGroup
 from culsma_os.driver_framework.models import GroupGatewayPort
 from culsma_os.device_manager.instruments.pipetting.models import TransferRequest

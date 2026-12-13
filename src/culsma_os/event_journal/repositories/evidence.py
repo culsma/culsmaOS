@@ -34,7 +34,8 @@ class EvidenceRepository(Protocol):
 
 class SqliteEvidenceRepository:
 
-    def __init__(self, connection):
+    def __init__(self, connection, *, requires_posting=None):
+        self.requires_posting = requires_posting
         self.connection = connection
         with connection:
             connection.execute('CREATE TABLE IF NOT EXISTS os_run_cancellations(run_id TEXT PRIMARY KEY)')
@@ -72,11 +73,10 @@ class SqliteEvidenceRepository:
     def track(self, attempt, receipt, stop):
         """Keep unresolved actions and cross-store postings until explicitly acknowledged."""
         fact = json.loads(receipt) if receipt else None
-        if fact and (fact['attempt_id'], fact['mode'], fact['run_id']) != (
-                attempt.attempt_id, attempt.mode, attempt.run_id):
+        if fact and not attempt.matches_evidence(ExecutionEvidence(**fact)):
             receipt = fact = None
-        move = attempt.context.get('description', {}).get('operation_kind') == 'labware_move'
-        if fact and not fact['consumed_resources'] and not move and fact['outcome'] in ('completed', 'rejected') and not stop:
+        if (fact and not fact['consumed_resources'] and fact['outcome'] in ('completed', 'rejected')
+                and not stop and not (self.requires_posting and self.requires_posting(attempt))):
             self.connection.execute('DELETE FROM os_open_attempts WHERE attempt_id=?', (attempt.attempt_id,))
             return
         self.connection.execute('INSERT OR REPLACE INTO os_open_attempts VALUES(?,?,?,?,?,?)',
@@ -140,11 +140,7 @@ class SqliteEvidenceRepository:
 
     def ingest(self, evidence):
         attempt = self.find_attempt(evidence.effect_id)
-        if attempt is None or (attempt.attempt_id, attempt.run_id, attempt.mode) != (
-            evidence.attempt_id,
-            evidence.run_id,
-            evidence.mode,
-        ):
+        if attempt is None or not attempt.matches_evidence(evidence):
             raise ValueError("EVIDENCE_ATTEMPT_MISMATCH")
         payload = json.dumps(asdict(evidence), sort_keys=True)
         with self.connection:

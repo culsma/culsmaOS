@@ -115,8 +115,11 @@ class OSApplicationFactory:
         from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
         from culsma_os.workspace_manager.state.labware_positions import LabwarePositions
         from culsma_os.workspace_manager.movement_planning import MovementPlanner
+        from .device_manager.instruments.receipts import InstrumentReceipts
+        from .device_manager.instruments.plate_transport.receipts import MovementReceipt
+        receipts = InstrumentReceipts()
         placement = LabwarePositions(SqliteLabwarePositionRepository(connections[9], connections[2],
-            str(context.database_path.resolve())), snapshot, str(context.database_path.resolve()))
+            str(context.database_path.resolve())), snapshot, str(context.database_path.resolve()), movement=MovementReceipt)
         motion = MovementPlanner(space, snapshot, positions=placement.positions, require_known=placement.require_known)
         device_processing = InstrumentPreparationFactory.build_processing(gateway, motion)
         processing = ProcessingPreparationInteractor(space, device, gateway, snapshot.device_id,
@@ -139,9 +142,9 @@ class OSApplicationFactory:
         usage = ConsumableUsage(InventoryUsageInteractor(inventory), station_repository,
                                                  str(context.database_path.resolve()))
         evidence = EvidenceInteractor(
-            SqliteEvidenceRepository(connections[4]),
+            SqliteEvidenceRepository(connections[4], requires_posting=receipts.requires_posting),
             SqliteRunEventRepository(connections[7]),
-            usage,
+            usage, batch_fields=receipts.batch_fields,
         )
         processing.evidence = evidence
         from .resource_manager.repository import SqliteSupplyLoadRepository

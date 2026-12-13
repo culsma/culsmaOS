@@ -194,7 +194,7 @@ def test_docking_architecture():
     root = ROOT/'src/culsma_os'
     source = '\n'.join((root / path).read_text() for path in (
         'workspace_manager/state/labware_positions.py', 'workspace_manager/movement_planning.py',
-        'event_journal/movement.py'))
+        'device_manager/instruments/plate_transport/receipts.py'))
     imports = [n.module or '' for n in ast.walk(ast.parse(source)) if isinstance(n,ast.ImportFrom)]
     assert not any(n.startswith(('opentrons','culsma_opentrons')) for n in imports)
     assert 'open_labware_latch' not in source

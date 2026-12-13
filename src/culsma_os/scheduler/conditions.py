@@ -1,5 +1,6 @@
 """Run-owned retained conditions and separately journaled OS release effects."""
 from uuid import uuid4
+from culsma_os.device_manager.instruments.magnet.receipts import MagneticReleaseReceipt
 from culsma_os.device_manager.instruments.execution_models import MagneticReleaseIntent
 from culsma_os.workspace_manager.models import ResolvedContainerRef
 from culsma_os.driver_framework.models import PlanContext
@@ -26,14 +27,10 @@ class ProcessingConditionInteractor:
         passive = condition.get("release_kind") == "remove_labware"
         if passive and (self.motions is None or not self.motions.condition_release_registered(activation)):
             return False
-        phases = {"verify_removed": "returned"} if condition.get("release_kind") in {"remove_labware", "driver_managed_removal"} else {"disengage": "returned"}
-        return (attempt is not None and fact is not None and fact.run_id == activation.run_id and fact.mode == activation.mode
-                and fact.attempt_id == attempt.attempt_id
+        return (attempt is not None and attempt.matches_evidence(fact)
+                and fact.run_id == activation.run_id and fact.mode == activation.mode
                 and attempt.context["configuration_revision"] == activation.context["configuration_revision"]
-                and fact.outcome == "completed" and fact.payload.get("operation_kind") == "magnetic_release"
-                and fact.payload.get("module_id") == activation.context["description"]["module_id"]
-                and fact.payload.get("request", {}).get("producer_step_id") == activation.context["step_id"]
-                and fact.payload.get("phases") == phases)
+                and fact.outcome == "completed" and MagneticReleaseReceipt.confirms_release(activation, fact.payload))
 
     def outstanding(self, run_id):
         return tuple(a for a in self.activations(run_id) if not self.release_completed(a))

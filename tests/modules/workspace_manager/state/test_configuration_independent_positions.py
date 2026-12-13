@@ -5,6 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from culsma_os.device_manager.instruments.plate_transport.receipts import MovementReceipt
+
 from culsma_os.workspace_manager.state.labware_positions import LabwarePositions
 from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
 
@@ -14,7 +16,7 @@ def test_initialize_and_read_inherit_positions_with_a_new_configuration():
     repo.initialize('robot', 'old-configuration', {'plate': 'E3'})
     snapshot = SimpleNamespace(device_id='robot', configuration_revision='new-configuration',
                                motion_capabilities={'initial_locations': {'plate': 'E4'}})
-    motion = LabwarePositions(repo, snapshot, 'run-store')
+    motion = LabwarePositions(repo, snapshot, 'run-store', movement=MovementReceipt)
     evidence = SimpleNamespace(pending_for_device=lambda _: ())
     reservations = SimpleNamespace(station_guard=nullcontext, run_stores=lambda: ())
     motion.initialize(evidence, reservations)
@@ -22,7 +24,7 @@ def test_initialize_and_read_inherit_positions_with_a_new_configuration():
     assert motion.manual_placement('robot') is None
     assert repo.get('robot') == ('old-configuration', 0, {'plate': 'E3'})
     snapshot.motion_capabilities = {}
-    motion = LabwarePositions(repo, snapshot, 'run-store')
+    motion = LabwarePositions(repo, snapshot, 'run-store', movement=MovementReceipt)
     motion.initialize(evidence, reservations)
     assert motion.positions() == (0, {'plate': 'E3'})
 
@@ -38,22 +40,22 @@ def test_position_write_uses_position_revision_not_configuration_identity():
     assert repo.registration('stale') is None
 
 
-def test_completed_old_attempt_can_register_after_configuration_changes():
+@pytest.mark.parametrize('mode', ['simulation', 'physical'])
+def test_completed_old_attempt_can_register_after_configuration_changes(mode):
     repo = SqliteLabwarePositionRepository(sqlite3.connect(':memory:'))
     repo.initialize('robot', 'old', {'plate': 'E3'})
-    motion = LabwarePositions(repo, SimpleNamespace(device_id='robot',
-        configuration_revision='new', motion_capabilities={'initial_locations': {'plate': 'E3'}}))
+    motion = LabwarePositions(repo, SimpleNamespace(device_id='robot', mode=mode,
+        configuration_revision='new', motion_capabilities={'initial_locations': {'plate': 'E3'}}), movement=MovementReceipt)
     from culsma_os.event_journal.models import AttemptRecord
     intent = {'step_id': 'move', 'labware': 'plate', 'source': 'E3',
               'destination': 'E4', 'position_revision': 0}
-    attempt = AttemptRecord('attempt', 'run', 'move', 'simulation', {
+    attempt = AttemptRecord('attempt', 'run', 'move', mode, {
         'configuration_revision': 'old', 'description': {'operation_kind': 'labware_move', 'motion_intent': intent}})
-    receipt = SimpleNamespace(outcome='completed', mode='simulation', evidence_id='receipt',
+    receipt = SimpleNamespace(outcome='completed', mode=mode, evidence_id='receipt',
         attempt_id='attempt', run_id='run', effect_id='move', payload={
             'operation_kind': 'labware_move', 'request': intent, 'phases': {'move': 'returned'}})
-    from culsma_os.event_journal.movement import MovementReceipt
-    assert MovementReceipt.validate_completion(attempt, receipt) == intent
     motion.register(attempt, receipt)
+    assert MovementReceipt.validate_completion(attempt, receipt) == intent
     assert motion.positions() == (1, {'plate': 'E4'})
     motion.register(attempt, receipt)
     assert motion.positions() == (1, {'plate': 'E4'})

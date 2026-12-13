@@ -1,13 +1,14 @@
 from copy import deepcopy
 import json
 
-from culsma_os.event_journal.movement import MovementReceipt
 from .storage.positions import LabwarePositionRepository, WorkspaceInspectionRepository
 
 
 class LabwarePositions:
     """Record pending moves and confirmed placements, including legacy imports."""
-    def __init__(self, repository: LabwarePositionRepository, snapshot, run_store=None):
+    def __init__(self, repository: LabwarePositionRepository, snapshot, run_store=None, *, movement):
+        self.is_move_attempt = movement.is_move_attempt
+        self.validate_completion = movement.validate_completion
         self.repository, self.run_store = repository, run_store
         self.snapshot = deepcopy(snapshot)
         self.capabilities = self.snapshot.motion_capabilities
@@ -28,7 +29,7 @@ class LabwarePositions:
                 pending = evidence.pending_for_device(device)
             for entry in pending:
                 attempt, fact = entry.attempt, entry.evidence
-                if not MovementReceipt.is_move_attempt(attempt) or attempt.mode != self.snapshot.mode:
+                if not self.is_move_attempt(attempt) or attempt.mode != self.snapshot.mode:
                     continue
                 if self.registered(attempt.effect_id, fact):
                     evidence.acknowledge(attempt.attempt_id)
@@ -49,7 +50,7 @@ class LabwarePositions:
         for effect, record in self.repository.legacy_registrations().items():
             attempt = evidence.find_attempt(effect)
             if (attempt is not None and attempt.context.get('device_id') == self.snapshot.device_id
-                    and attempt.mode == self.snapshot.mode and MovementReceipt.is_move_attempt(attempt)):
+                    and attempt.mode == self.snapshot.mode and self.is_move_attempt(attempt)):
                 attempts.append(attempt)
                 registrations[effect] = record
         if legacy is not None:
@@ -62,16 +63,14 @@ class LabwarePositions:
 
     def record_intent(self, attempt, evidence=None):
         from dataclasses import asdict
-        if not MovementReceipt.is_move_attempt(attempt):
+        if not self.is_move_attempt(attempt):
             raise ValueError('MOTION_ATTEMPT_INVALID')
         self.repository.record_pending(self.snapshot.device_id, {'attempt': asdict(attempt),
             'run_store': self.run_store,
             'outcome': evidence.outcome if evidence is not None else 'awaiting_evidence'})
 
     def reject(self, attempt, evidence):
-        if (evidence is None or evidence.outcome != 'rejected' or evidence.mode != attempt.mode
-                or evidence.run_id != attempt.run_id or evidence.effect_id != attempt.effect_id
-                or evidence.attempt_id != attempt.attempt_id):
+        if not attempt.matches_evidence(evidence) or evidence.outcome != 'rejected':
             raise ValueError('MOTION_REJECTION_UNCONFIRMED')
         self.repository.reject(attempt.effect_id)
 
@@ -106,7 +105,7 @@ class LabwarePositions:
             if attempt is None:
                 raise ValueError('STATION_WORKSPACE_LEGACY_PROOF_MISSING')
             fact = evidence.find_evidence(effect)
-            intent = MovementReceipt.validate_completion(attempt, fact)
+            intent = self.validate_completion(attempt, fact)
             if record != {'effect_id': effect, 'evidence_id': fact.evidence_id, 'intent': intent}:
                 raise ValueError('STATION_WORKSPACE_LEGACY_PROOF_MISMATCH')
             intents.append(intent)
@@ -122,7 +121,7 @@ class LabwarePositions:
 
     def register(self, attempt, evidence):
         self.record_intent(attempt, evidence)
-        intent = MovementReceipt.validate_completion(attempt, evidence)
+        intent = self.validate_completion(attempt, evidence)
         if self.registered(attempt.effect_id, evidence):
             return
         revision, before = self.positions()

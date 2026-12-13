@@ -952,6 +952,18 @@
         {
           "component": "InstrumentPreparationFactory",
           "path": "src/culsma_os/device_manager/instruments/providers.py"
+        },
+        {
+          "component": "MovementReceipt",
+          "path": "src/culsma_os/device_manager/instruments/plate_transport/receipts.py"
+        },
+        {
+          "component": "MagneticReleaseReceipt",
+          "path": "src/culsma_os/device_manager/instruments/magnet/receipts.py"
+        },
+        {
+          "component": "InstrumentReceipts",
+          "path": "src/culsma_os/device_manager/instruments/receipts.py"
         }
       ]
     },
@@ -1120,10 +1132,6 @@
         {
           "component": "RunJournalObservation",
           "path": "src/culsma_os/event_journal/models.py"
-        },
-        {
-          "component": "MovementReceipt",
-          "path": "src/culsma_os/event_journal/movement.py"
         }
       ]
     },

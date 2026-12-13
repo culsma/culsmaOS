@@ -22,6 +22,11 @@ class AttemptRecord:
     mode: str
     context: dict[str, Any]
 
+    def matches_evidence(self, evidence):
+        return evidence is not None and (
+            self.attempt_id, self.run_id, self.effect_id, self.mode
+        ) == (evidence.attempt_id, evidence.run_id, evidence.effect_id, evidence.mode)
+
 
 @dataclass(frozen=True)
 class LogicalCompletion:

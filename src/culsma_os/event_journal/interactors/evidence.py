@@ -5,7 +5,8 @@ from ..repositories.evidence import EvidenceRepository
 
 class EvidenceInteractor:
 
-    def __init__(self, repository: EvidenceRepository, events, usage=None):
+    def __init__(self, repository: EvidenceRepository, events, usage=None, *, batch_fields=None):
+        self.batch_fields = batch_fields
         self.repository = repository
         self.events = events
         self.usage = usage
@@ -224,15 +225,15 @@ class EvidenceInteractor:
         same = stored is not None and json.dumps(asdict(stored), sort_keys=True) == json.dumps(asdict(parent), sort_keys=True)
         root = self.find_evidence(parent.effect_id)
         saved = parent.context['description']['execution_batch']['members']
-        if (not same or root is None
-                or root.mode != parent.mode or root.mode not in ('simulation', 'physical') or root.outcome != 'completed'
+        if (not same or not parent.matches_evidence(root)
+                or root.mode not in ('simulation', 'physical') or root.outcome != 'completed'
                 or descriptor not in saved):
             raise ValueError('BATCH_MEMBER_EVIDENCE_INCOMPLETE')
         stage_id = descriptor.get('stage_effect_id')
         if stage_id is not None:
             stage = self.find_evidence(stage_id)
             submitted = self.find_attempt(stage_id)
-            if (stage is None or submitted is None or stage.run_id != parent.run_id or stage.mode != parent.mode
+            if (submitted is None or not submitted.matches_evidence(stage) or stage.run_id != parent.run_id or stage.mode != parent.mode
                     or stage.outcome != 'completed' or stage.evidence_id not in root.payload.get('stage_receipts', ())
                     or submitted.context['description'].get('batch_parent') != parent.effect_id
                     or descriptor['step_id'] not in submitted.context['description']['member_step_ids']):
@@ -250,18 +251,12 @@ class EvidenceInteractor:
             # Every round shares the one material registration of its CULS step.
             context['member_effect_ids'] = [owner]
         child = AttemptRecord(child_id, parent.run_id, identity, parent.mode, context)
-        self.repository.record_intent(child)
-        payload = {**deepcopy(root.payload), 'operation_kind': descriptor['description']['operation_kind'],
+        description = context['description']
+        fields = self.batch_fields(deepcopy(description)) if self.batch_fields else {}
+        payload = {**deepcopy(root.payload), **fields, 'operation_kind': description['operation_kind'],
                    'shared_evidence_id': root.evidence_id,
                    'completion_coverage': 'derived_from_batch', 'root_effect_id': parent.effect_id}
-        if descriptor['description']['operation_kind'] == 'magnetic_release':
-            payload.update(request=deepcopy(descriptor['description']['request']),
-                           module_id=descriptor['description']['module_id'],
-                           phases=deepcopy(descriptor['description']['phases']))
-        if descriptor['description']['operation_kind'] == 'labware_move':
-            intent = descriptor['description']['motion_intent']
-            payload.update(operation_kind='labware_move', phases={'move': 'returned'},
-                request={key: intent[key] for key in ('step_id','labware','source','destination','position_revision')})
+        self.repository.record_intent(child)
         evidence = ExecutionEvidence(child_id+':receipt', parent.run_id, identity, child_id,
                                      parent.mode, 'completed', payload, {})
         self.ingest(evidence)

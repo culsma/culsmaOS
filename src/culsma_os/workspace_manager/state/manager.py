@@ -1,5 +1,4 @@
 """Public workstation boundary. Each role uses its own connections to the same stores."""
-from culsma_os.event_journal.movement import MovementReceipt
 from .current import CurrentWorkspaceState
 from .update import ManualWorkspaceUpdate
 
@@ -62,7 +61,7 @@ class WorkspaceStateManager:
     def record_intent(self, plan, attempt_id):
         """Persist the attempt only after pre-dispatch validation succeeds."""
         attempt = self.journal.record_intent(plan, attempt_id)
-        if self.positions is not None and MovementReceipt.is_move_attempt(attempt):
+        if self.positions is not None and self.positions.is_move_attempt(attempt):
             self.positions.record_intent(attempt)
         return attempt
 
@@ -72,7 +71,7 @@ class WorkspaceStateManager:
         attempt = self.journal.find_attempt(fact.effect_id)
         if fact.consumed_resources:
             self.usage.record(fact, attempt.context['device_id'])
-        if self.positions is not None and MovementReceipt.is_move_attempt(attempt):
+        if self.positions is not None and self.positions.is_move_attempt(attempt):
             self.apply_motion(attempt, fact)
         elif fact.consumed_resources:
             self.journal.acknowledge(attempt.attempt_id)
@@ -95,7 +94,8 @@ class WorkspaceStateManager:
             self.consumables.configure(device_id)
 
     def movement_registered(self, attempt, evidence):
-        return MovementReceipt.is_move_attempt(attempt) and self.positions.registered(attempt.effect_id, evidence)
+        return (self.positions is not None and self.positions.is_move_attempt(attempt)
+                and self.positions.registered(attempt.effect_id, evidence))
 
     def apply_motion(self, attempt, fact):
         if fact is not None and fact.outcome == 'rejected':

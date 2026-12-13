@@ -41,7 +41,6 @@ class TestArchitecture:
             'recovery_manager': {'cancellation.py'},
             'workspace_manager': {'floor_plan.py', 'mapping.py', 'state', 'movement_planning.py',
                                   'address_bindings.py', 'preview.py', 'operator_requests.py', 'supply_replacement.py'},
-            'event_journal': {'movement.py'},
             'driver_framework': {'execution_mode.py'},
             'run_progress': {'execution.py', 'source.py', 'presentation.py'},
             'remote_access': {'ports.py', 'desktop.py'},
@@ -92,7 +91,7 @@ class TestArchitecture:
                     ), path
                 if relative.parts[0] == "event_journal":
                     assert not (node.module or "").startswith(
-                        "culsma_os.program_manager"
+                        ("culsma_os.program_manager", "culsma_os.device_manager", "culsma_os.workspace_manager")
                     ), path
         assert (
             "ResourceOccupancy"
@@ -102,6 +101,15 @@ class TestArchitecture:
             "simulated"
             not in (SRC / "event_journal/interactors/evidence.py").read_text()
         )
+
+    def test_journal_does_not_interpret_device_actions(self):
+        for path in (SRC / 'event_journal').rglob('*.py'):
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    assert node.value not in {'labware_move', 'motion_intent', 'magnetic_release',
+                                              'completed_access', 'verify_removed'}, path
+                if isinstance(node, ast.ImportFrom):
+                    assert 'device_manager' not in (node.module or '').split('.'), path
 
     def test_component_paths_and_classes_match_source(self):
         index = json.loads((ROOT / "tests/architecture/module-map.json").read_text())

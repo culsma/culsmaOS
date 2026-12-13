@@ -122,7 +122,8 @@ def test_simulated_motion_does_not_invalidate_physical_position_on_read_or_resta
     with sqlite3.connect(fixture.station) as connection:
         repository = SqliteLabwarePositionRepository(connection)
         repository.initialize(device.device_id, 'r2', {'plate': 'D2'})
-        motion = LabwarePositions(repository, device, str(context.database_path))
+        from culsma_os.device_manager.instruments.plate_transport.receipts import MovementReceipt
+        motion = LabwarePositions(repository, device, str(context.database_path), movement=MovementReceipt)
         motion.initialize(SimpleNamespace(pending_for_device=lambda _: (operation,)),
                           SimpleNamespace(station_guard=nullcontext, run_stores=lambda: ()))
         assert not repository.pending(device.device_id)
