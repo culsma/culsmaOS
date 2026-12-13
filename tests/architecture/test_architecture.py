@@ -77,7 +77,7 @@ class TestArchitecture:
                     "providers.py",
                     *service_modules.get(relative.parts[0], set()),
                     *( {"instruments"} if relative.parts[0] == "device_manager" else set() ),
-                    *( {"conditions.py", "rounds"} if relative.parts[0] == "scheduler" else set() ),
+                    *( {"conditions.py", "rounds", "access"} if relative.parts[0] == "scheduler" else set() ),
                 }, path
             for node in ast.walk(tree):
                 if not isinstance(node, ast.ImportFrom):

@@ -134,7 +134,7 @@ def test_missing_access_evidence_never_registers_position(tmp_path, monkeypatch,
 def test_docking_restart_never_replays_completed_move(tmp_path, monkeypatch, move, after_registration):
     plan, context, app = HeaterShakerDockingFixture().build(tmp_path)
     identity, _ = MotionFixture().waiting(app, plan)
-    motion = app.client.lifecycle.operations.resource.positions
+    motion = app.client.lifecycle.operations.resource.workspace.positions
     original = motion.register
     def interrupted(attempt,evidence):
         if attempt.context['description']['motion_intent']['position_revision'] == move:

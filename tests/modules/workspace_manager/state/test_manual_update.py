@@ -11,10 +11,10 @@ from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import HostBuildContext
 from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor
 from culsma_os.event_journal.repositories.evidence import SqliteEvidenceRepository
-from culsma_os.workspace_manager.state.storage.occupancy import SqliteOccupancyRepository
+from culsma_os.scheduler.access.storage.occupancy import SqliteOccupancyRepository
 from culsma_os.resource_manager.repository import SqliteSupplyLoadRepository, SqliteInventoryUsageRepository
 from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
-from culsma_os.workspace_manager.state.storage.reservations import SqliteRunReservationRepository
+from culsma_os.scheduler.access.storage.reservations import SqliteRunReservationRepository
 from culsma_os.workspace_manager.state.update import ManualWorkspaceUpdate
 from culsma_os.workspace_manager.operator_requests import ConsoleWorkspaceStateInteractor
 from culsma_os.workspace_manager.state.consumables import LoadedConsumables, SupplyLoadState
@@ -287,7 +287,7 @@ def test_legacy_simulated_replacement_does_not_select_physical_manual_load(stati
     s.entry.execute({'action':'update','request_id':'physical-box','resource_id':'tips','available_positions':['3']}, 'operator')
     port = SimpleNamespace(describe=lambda: {'supported':True,'mode':'simulation','device_id':'robot',
         'resource_id':'tips','revision':'driver-revision'})
-    view = SupplyReplacement(SupplyLoadState(s.loads), s.guard, port, None).current()
+    view = SupplyReplacement(SupplyLoadState(s.loads), s.guard, port, s.inspector.state, s.inspector.current_device).current()
     assert view['current_load'] is None
 
 
@@ -342,7 +342,7 @@ def test_legacy_supply_query_does_not_restore_model_inventory(station):
     restore = Mock()
     port = SimpleNamespace(restore_operator_loads=restore, describe=lambda: {
         'supported':True,'mode':'simulation','device_id':'robot','resource_id':'tips','revision':'driver-revision'})
-    result = SupplyReplacement(SupplyLoadState(s.loads), s.guard, port, None).execute('show',{},'reader',lambda:None)
+    result = SupplyReplacement(SupplyLoadState(s.loads), s.guard, port, s.inspector.state, s.inspector.current_device).execute('show',{},'reader',lambda:None)
     assert result['current_load']['request_id'] == 'model-box'
     restore.assert_not_called()
 
@@ -468,22 +468,24 @@ def test_manager_settlement_repairs_interrupted_posting_without_replaying_or_red
     from culsma_os.resource_manager.interactors import InventoryUsageInteractor
     from culsma_os.workspace_manager.state.consumables import ConsumableUsage
     from culsma_os.workspace_manager.state.manager import WorkspaceStateManager
-    from culsma_os.workspace_manager.state.occupancy import ResourceOccupancy
+    from culsma_os.scheduler.access.occupancy import ResourceOccupancy
     s = station
     with sqlite3.connect(s.entry.state.store.local.path) as connection:
         inventory = InventoryUsageInteractor(s.inventory)
         usage = ConsumableUsage(inventory, s.guard)
         journal = EvidenceInteractor(SqliteEvidenceRepository(connection), None, usage)
-        manager = WorkspaceStateManager(s.entry.state, evidence=journal, usage=usage,
-            occupancy=ResourceOccupancy(SqliteOccupancyRepository(connection), None))
+        from culsma_os.lifecycle_manager.interactors import RunFinalizationInteractor
+        manager = WorkspaceStateManager(s.entry.state, evidence=journal, usage=usage)
+        access = ResourceOccupancy(SqliteOccupancyRepository(connection), manager)
+        finalization = RunFinalizationInteractor(None, None, None, None, None, access, journal)
         plan = SimpleNamespace(context=PlanContext('r', 'robot', 'physical', 'config-a', 'layout', 'cal', ('arm',)),
             effect_id='e', intent=SimpleNamespace(step_id='step'),
             description={'resource_requirements': {'tips': 2}, 'resource_positions': {'tips': ['1','2']}})
-        permit = manager.begin(plan, 'a')
-        assert manager.occupied() == ('arm',)
+        permit = access.begin(plan, 'a')
+        assert access.occupied() == ('arm',)
         assert s.inventory.usage('robot', mode='physical') == {}
         attempt = manager.record_intent(plan, 'a')
-        manager.authorize_dispatch(permit)
+        access.authorize_dispatch(permit)
         receipt = ExecutionEvidence('pick', 'r', 'e', 'a', 'physical', 'unknown',
                                     {'consumable_positions': {'tips': ['1']}}, {'tips': 1})
         original = inventory.record
@@ -495,11 +497,11 @@ def test_manager_settlement_repairs_interrupted_posting_without_replaying_or_red
         journal.request_cancellation('r')
         manager.apply_stop(attempt, {'attempt_id':'a', 'mode':'physical', 'state':'stopped', 'evidence_ref':'ref'})
         assert s.inventory.position_history('robot', 'physical')[0]['positions'] == {'tips': ['1']}
-        manager.settle_run('r')
-        assert inventory.recorded(receipt, 'robot') and not manager.occupied()
+        finalization.settle_run('r')
+        assert inventory.recorded(receipt, 'robot') and not access.occupied()
         assert s.inventory.usage('robot', mode='physical') == {'tips': 2}
         inventory.record.reset_mock()
-        manager.settle_run('r')
+        finalization.settle_run('r')
         manager.restore('robot')
         inventory.record.assert_not_called()
         report = manager.changes(s.snapshot, 'r')

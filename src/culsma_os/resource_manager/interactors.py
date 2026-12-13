@@ -50,6 +50,16 @@ class InventoryAccounting:
                 values[resource] = len(load['positions'])
         return values
 
+    @staticmethod
+    def replacement_baseline(counts, previous, used):
+        """Reconcile the current load with cumulative accounting before replacing it."""
+        if counts is None or counts.get('status') != 'recorded' or type(counts.get('known_consumed')) is not int:
+            raise ValueError('SUPPLY_ACCOUNTING_UNAVAILABLE')
+        consumed = counts.get('accounted_consumption', counts['known_consumed'])
+        if consumed - previous != used:
+            raise ValueError('SUPPLY_ACCOUNTING_MISMATCH')
+        return consumed
+
     def usage_since_load(self, configured, totals, loads):
         """Keep inconsistent deltas visible for inspection and reconciliation."""
         return {resource: totals.get(resource, 0) - (loads[resource]['baseline'] if resource in loads else 0)

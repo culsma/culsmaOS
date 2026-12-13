@@ -99,9 +99,13 @@ class WorkspaceAddressBindings:
             positions[step_id] = address
         return positions
 
+    @staticmethod
+    def select_routes(workspace, defaults):
+        # A supplied empty route map explicitly disables the station defaults.
+        return (workspace or {}).get('routes', defaults)
+
     def routes(self, run_id, legacy_routes):
-        workspace = self.program_workspace(run_id)
-        return workspace['routes'] if workspace is not None else legacy_routes
+        return self.select_routes(self.program_workspace(run_id), legacy_routes)
 
     @staticmethod
     def scope_for_effect(pending):

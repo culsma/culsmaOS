@@ -101,3 +101,25 @@ def test_storage_package_preserves_driver_station_path_import():
     from culsma_os.workspace_manager.state.storage import StationPathInteractor
     from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor as Owner
     assert StationPathInteractor is Owner
+
+
+def test_workspace_owns_placement_and_uses_execution_ownership_only_for_inspection():
+    from culsma_os.workspace_manager.state.manager import WorkspaceStateManager
+    from culsma_os.scheduler.access.occupancy import ResourceOccupancy
+    from culsma_os.lifecycle_manager.interactors import RunFinalizationInteractor
+
+    commands = {'begin', 'authorize_dispatch', 'settle', 'settle_stop', 'validate_permit'}
+    assert commands <= vars(ResourceOccupancy).keys()
+    assert not (commands | {'settle_run', 'reservations'}) & vars(WorkspaceStateManager).keys()
+    assert 'settle_run' in vars(RunFinalizationInteractor)
+    assert {'get', 'update', 'record_intent', 'apply', 'apply_stop'} <= vars(WorkspaceStateManager).keys()
+
+
+def test_motion_dispatch_cannot_count_default_routes_separately():
+    from inspect import getsource
+    from culsma_os.scheduler.interactors import MotionSchedulerInteractor
+
+    source = getsource(MotionSchedulerInteractor)
+    assert 'before_steps' not in source
+    assert 'self.motion.space' not in source
+    assert 'self.motion.snapshot' not in source

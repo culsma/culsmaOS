@@ -1,12 +1,14 @@
 """Coordinate confirmed simulation replacements with the resident and driver."""
 from culsma_os.auth.interactors import AuthorizedInteractor
 from culsma_os.resource_manager.models import SupplyReplacementPort
+from culsma_os.resource_manager.interactors import InventoryAccounting
 
 
 class SupplyReplacement:
     """Resident-owned, guarded simulation replacement with durable two-store reconciliation."""
-    def __init__(self, loads, guard, port: "SupplyReplacementPort | None", devices):
-        self.loads, self.guard, self.port, self.devices = loads, guard, port, devices
+    def __init__(self, loads, guard, port: "SupplyReplacementPort | None", state, current_device):
+        self.loads, self.guard, self.port = loads, guard, port
+        self.state, self.current_device = state, current_device
 
     def close(self):
         self.loads.close()
@@ -35,16 +37,12 @@ class SupplyReplacement:
         self.loads.require_settled()
 
     def baseline(self, view):
-        resource=view['resource_id'];device=view['device_id'];report=self.devices.execute()
-        row=next((d for d in report['devices'] if d['device_id']==device),None)
-        counts=row['consumables'].get(resource) if row else None
-        if counts is None or counts.get('status')!='recorded' or type(counts.get('known_consumed')) is not int:
+        device = self.current_device()
+        if device is None or (device.device_id, device.mode) != (view['device_id'], view['mode']):
             raise ValueError('SUPPLY_ACCOUNTING_UNAVAILABLE')
-        consumed=counts.get('accounted_consumption', counts['known_consumed'])
-        previous=view['current_load']['baseline'] if view['current_load'] else 0
-        if consumed-previous!=len(view['stock']['used']):
-            raise ValueError('SUPPLY_ACCOUNTING_MISMATCH')
-        return consumed
+        counts = self.state.get(device)['consumables'].get(view['resource_id'])
+        previous = view['current_load']['baseline'] if view['current_load'] else 0
+        return InventoryAccounting.replacement_baseline(counts, previous, len(view['stock']['used']))
 
     def execute(self, action, payload, origin, require_idle):
         from culsma_os.resource_manager.models import SupplyReplacementError

@@ -22,12 +22,12 @@ class ResourceConflict(ValueError):
 
 class ResourceOccupancy:
 
-    def __init__(self, repository: OccupancyRepository, consumables, reservations=None):
+    def __init__(self, repository: OccupancyRepository, workspace, reservations=None):
         self.repository = repository
-        self.consumables = consumables
+        self.workspace = workspace
         self.reservations = reservations
 
-    def acquire(self, plan, attempt_id):
+    def begin(self, plan, attempt_id):
         parent = self.reservations.owned(plan.context.run_id) if self.reservations else None
         permit = ExecutionPermit(plan.effect_id, attempt_id, plan.context.resource_ids, parent)
         self.repository.acquire(permit)
@@ -65,6 +65,4 @@ class ResourceOccupancy:
         return self.repository.active_attempts()
 
     def require_consumables(self, plan):
-        self.consumables.require(
-            plan.context.device_id, plan.description["resource_requirements"]
-        )
+        self.workspace.require_consumables(plan)

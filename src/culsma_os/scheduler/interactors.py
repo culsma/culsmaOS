@@ -8,7 +8,7 @@ from .models import OperationRequest, OperationConditionPort, ExecutionMode, Run
 from culsma_os.driver_framework.models import OperationPreparationRequest, OperationPreparationPort
 from .rounds.execution import PreparedProcessingRounds
 from .repository import OperationRepository
-from culsma_os.workspace_manager.state.occupancy import ResourceConflict
+from culsma_os.scheduler.access.occupancy import ResourceConflict
 from culsma_os.event_journal.models import LogicalCompletion
 from culsma_os.program_manager.models import GroupEffectResolution
 
@@ -190,14 +190,14 @@ class OperationSchedulerInteractor:
             self.device.validate_ready(plan.context)
             self.resource.require_consumables(plan)
             self.resource.validate_permit(permit)
-            attempt = self.resource.record_intent(plan, attempt_id)
+            attempt = self.resource.workspace.record_intent(plan, attempt_id)
             self.repository.set_status(pending.effect_id, "executing")
             self.resource.authorize_dispatch(permit)
             if isinstance(plan, PreparedProcessingRounds):
                 evidence = plan.dispatch(self, permit, attempt)
             else:
                 payload = self.gateway.execute(plan, permit, attempt_id)
-                evidence = self.resource.apply(self.evidence.normalize(attempt, payload))
+                evidence = self.resource.workspace.apply(self.evidence.normalize(attempt, payload))
             result = self.material.reconcile(pending, evidence)
             if result.ready:
                 self.state.mark_ready(run_id, result.resolution)
@@ -287,7 +287,7 @@ class GroupOperationInteractor:
             self.space.validate_snapshot(run_id, plan.context.layout_revision)
             self.device.validate_ready(plan.context)
             self.resource.validate_permit(permit)
-            attempt = self.resource.record_intent(plan, attempt_id)
+            attempt = self.resource.workspace.record_intent(plan, attempt_id)
             self.resource.authorize_dispatch(permit)
             self.repository.set_status(pending.effect_id, "executing")
             if plan.waves:
@@ -306,9 +306,9 @@ class GroupOperationInteractor:
                 self.space.validate_snapshot(run_id, plan.context.layout_revision)
                 self.device.validate_ready(plan.context)
                 member_attempt_id = str(uuid4())
-                member_attempt = self.resource.record_intent(member_plan, member_attempt_id)
+                member_attempt = self.resource.workspace.record_intent(member_plan, member_attempt_id)
                 receipt = self.gateway.execute_group_member(plan, member_plan, permit, attempt_id, member_attempt_id)
-                evidence = self.resource.apply(self.evidence.normalize(member_attempt, receipt))
+                evidence = self.resource.workspace.apply(self.evidence.normalize(member_attempt, receipt))
                 evidences.append(evidence)
                 result = self.material.reconcile(member, evidence)
                 if not result.ready:
@@ -333,12 +333,12 @@ class GroupOperationInteractor:
     def dispatch_collective(self, run_id, pending, plan, permit, attempt):
         # Every covered member has a durable intent before the shared action.
         for member_plan in plan.members:
-            self.resource.record_intent(member_plan, str(uuid4()))
+            self.resource.workspace.record_intent(member_plan, str(uuid4()))
         self.resource.validate_active_permit(permit)
         self.space.validate_snapshot(run_id, plan.context.layout_revision)
         self.device.validate_ready(plan.context)
         receipt = self.gateway.execute_collective_group(plan, permit, attempt.attempt_id)
-        shared = self.resource.apply(self.evidence.normalize(attempt, receipt))
+        shared = self.resource.workspace.apply(self.evidence.normalize(attempt, receipt))
         evidences = self.evidence.project_collective_members(attempt)
         result = self.material.reconcile_collective_group(pending, evidences)
         if not result.ready:
@@ -357,15 +357,15 @@ class GroupOperationInteractor:
             self.resource.validate_active_permit(permit)
             self.space.validate_snapshot(run_id, plan.context.layout_revision)
             self.device.validate_ready(plan.context)
-            wave_attempt = self.resource.record_intent(wave, str(uuid4()))
+            wave_attempt = self.resource.workspace.record_intent(wave, str(uuid4()))
             for member in wave.members:
-                self.resource.record_intent(member, str(uuid4()))
+                self.resource.workspace.record_intent(member, str(uuid4()))
             members = tuple(by_effect[m.effect_id] for m in wave.members)
             wave_pending = replace(pending, effect_id=wave.effect_id, step_id=wave.intent.step_id, members=members,
                                    source_member_ids=tuple(m.prepared.runtime_step.step_id for m in members))
             try:
                 receipt = self.gateway.execute_group_wave(plan, wave, permit, attempt.attempt_id, wave_attempt.attempt_id)
-                self.resource.apply(self.evidence.normalize(wave_attempt, receipt))
+                self.resource.workspace.apply(self.evidence.normalize(wave_attempt, receipt))
             except Exception:
                 self.material.mark_wave_uncertain(run_id, members, f"intent:{wave_attempt.attempt_id}")
                 raise
@@ -421,16 +421,21 @@ class LogicalEffectInteractor:
 
 class MotionSchedulerInteractor:
     """Journal auxiliary carrier moves before the language's pending effect."""
-    def __init__(self, motion, execution, gateway, resource, evidence, device, state, preparation=None):
+    def __init__(self, motion, execution, gateway, resource, evidence, device, state, *, space, device_id, preparation=None):
         from culsma_os.device_manager.instruments.plate_transport.interactors import PlateTransportExecutionPreparationInteractor
         self.preparation = preparation or PlateTransportExecutionPreparationInteractor(gateway)
         self.motion, self.execution, self.gateway = motion, execution, gateway
+        self.space, self.device_id = space, device_id
         self.resource, self.evidence, self.device, self.state = resource, evidence, device, state
 
     def before_effect(self, run_id, pending):
         if isinstance(pending, PendingEffectGroup):
             return True
-        routes = self.motion.capabilities.get("before_steps", {}).get(pending.prepared.runtime_step.step_id, ())
+        try:
+            routes = self.motion.routes_for_step(run_id, pending.prepared.runtime_step.step_id)
+        except Exception as error:
+            self.state.mark_preparation_failed(run_id, error, 'MOTION_PRE_DISPATCH_REJECTED')
+            return False
         for ordinal in range(len(routes)):
             effect_id = f"{pending.effect_id}/motion/{ordinal}"
             attempted = self.evidence.find_attempt(effect_id)
@@ -440,8 +445,9 @@ class MotionSchedulerInteractor:
                 continue
             try:
                 revision, positions = self.motion.positions()
-                intents, _ = self.motion.route_intents(pending, self.execution.allocations(run_id), positions, revision, start=ordinal)
-                layout = self.motion.space.bind(run_id, pending.physical_material_state(), self.execution.allocations(run_id))
+                allocations = self.execution.allocations(run_id)
+                intents, _ = self.motion.project_routes(pending, allocations, positions, revision, routes, start=ordinal)
+                layout = self.space.bind(run_id, pending.physical_material_state(), allocations)
             except Exception as error:
                 self.state.mark_preparation_failed(run_id, error, 'MOTION_PRE_DISPATCH_REJECTED')
                 return False
@@ -457,7 +463,7 @@ class MotionSchedulerInteractor:
                 raise ValueError("PROCESSING_RELEASE_MOTION_UNCERTAIN")
             return
         intent = self.motion.condition_release_intent(activation)
-        layout = self.motion.space.get(activation.run_id)
+        layout = self.space.get(activation.run_id)
         if not self.dispatch_move(activation.run_id, effect_id, intent, layout):
             raise ValueError("PROCESSING_RELEASE_MOTION_UNCERTAIN")
 
@@ -477,7 +483,7 @@ class MotionSchedulerInteractor:
         from culsma_os.driver_framework.models import PlanContext
         permit = None
         try:
-            snapshot = self.device.get(self.motion.snapshot.device_id)
+            snapshot = self.device.get(self.device_id)
             resources = tuple(sorted({*snapshot.shared_resources,
                 f"{snapshot.mode}:{snapshot.device_id}:gripper",
                 f"{snapshot.mode}:{snapshot.device_id}:slot:{intent.source}",
@@ -487,13 +493,13 @@ class MotionSchedulerInteractor:
             plan = self.preparation.prepare_execution(effect_id, intent, context)
             attempt_id = str(uuid4())
             permit = self.resource.begin(plan, attempt_id)
-            self.motion.space.validate_snapshot(run_id, layout.revision)
+            self.space.validate_snapshot(run_id, layout.revision)
             self.resource.require_consumables(plan)
             self.resource.validate_permit(permit)
-            attempt = self.resource.record_intent(plan, attempt_id)
+            attempt = self.resource.workspace.record_intent(plan, attempt_id)
             self.resource.authorize_dispatch(permit)
             receipt = self.gateway.execute(plan, permit, attempt_id)
-            fact = self.resource.apply(self.evidence.normalize(attempt, receipt))
+            fact = self.resource.workspace.apply(self.evidence.normalize(attempt, receipt))
             self.resource.settle(attempt_id, fact)
             if fact.outcome == 'rejected':
                 self.state.mark_failed(run_id, 'MOTION_DEVICE_REJECTED')
@@ -517,12 +523,12 @@ class MotionSchedulerInteractor:
     def reconcile_attempt(self, attempt):
         fact = self.evidence.find_evidence(attempt.effect_id)
         if fact is not None and fact.outcome == "rejected":
-            self.resource.apply_motion(attempt, fact)
+            self.resource.workspace.apply_motion(attempt, fact)
             self.resource.settle(attempt.attempt_id, fact)
             self.state.mark_failed(attempt.run_id, "MOTION_DEVICE_REJECTED")
             return False
         try:
-            self.resource.apply_motion(attempt, fact)
+            self.resource.workspace.apply_motion(attempt, fact)
         except ValueError as error:
             self.state.mark_reconciliation_required(attempt.run_id, f"MOTION_RECONCILIATION_REQUIRED: {error}")
             return False
@@ -550,13 +556,13 @@ class MotionSchedulerInteractor:
             if fact is None or fact.outcome != "completed":
                 continue
             try:
-                self.resource.apply_motion(attempt, fact)
+                self.resource.workspace.apply_motion(attempt, fact)
             except ValueError:
                 continue  # Incomplete proof remains blocked by release_proof.
             self.resource.settle(attempt.attempt_id, fact)
 
     def registered(self, attempt, evidence):
-        return self.resource.movement_registered(attempt, evidence)
+        return self.resource.workspace.movement_registered(attempt, evidence)
 
 
 class BatchRunExecutionInteractor:
@@ -654,14 +660,14 @@ class BatchRunExecutionInteractor:
             permit = self.resource.begin(plan, attempt_id)
             self.operations.space.validate_snapshot(run_id, plan.context.layout_revision)
             self.resource.validate_permit(permit)
-            attempt = self.resource.record_intent(plan, attempt_id)
+            attempt = self.resource.workspace.record_intent(plan, attempt_id)
             self.resource.authorize_dispatch(permit)
             if 'dispatch_stages' in plan.description:
                 from .rounds.acknowledged_batches import AcknowledgedBatchStages
                 AcknowledgedBatchStages.execute_stages_in_receipt_order(self, attempt, permit)
             else:
                 receipt = self.operations.gateway.execute(plan, permit, attempt_id)
-                self.resource.apply(self.evidence.normalize(attempt, receipt))
+                self.resource.workspace.apply(self.evidence.normalize(attempt, receipt))
             return self.reconcile_attempt(attempt)
         except Exception as error:
             if self.root_attempt(run_id) is not None:
@@ -690,7 +696,7 @@ class BatchRunExecutionInteractor:
         fact = self.evidence.find_evidence(attempt.effect_id)
         if fact is None and 'dispatch_stages' in attempt.context['description']:
             from .rounds.acknowledged_batches import AcknowledgedBatchStages
-            from culsma_os.workspace_manager.state.occupancy import ExecutionPermit
+            from culsma_os.scheduler.access.occupancy import ExecutionPermit
             owner = self.resource.reservations.owned(attempt.run_id) if self.resource.reservations else None
             permit = ExecutionPermit(attempt.effect_id, attempt.attempt_id, tuple(attempt.context['resource_ids']), owner)
             try:
@@ -719,7 +725,7 @@ class BatchRunExecutionInteractor:
                     continue
                 child, evidence = self.evidence.project_batch_member(attempt, descriptor)
                 if descriptor['description']['operation_kind'] == 'labware_move':
-                    self.resource.apply_motion(child, evidence)
+                    self.resource.workspace.apply_motion(child, evidence)
                 else:
                     facts[descriptor['effect_id']] = evidence
             record = self.register_units(attempt.run_id, units, facts)

@@ -82,7 +82,7 @@ class FlexWorkstationFixture:
         assert not session.backend.temperature_access.active
         assert app.client.lifecycle.reservations.get(identity).status=='released'
         assert not app.client.lifecycle.operations.resource.occupied()
-        assert not app.client.lifecycle.operations.resource.positions.repository.pending('opentrons')
+        assert not app.client.lifecycle.operations.resource.workspace.positions.repository.pending('opentrons')
         return identity
 
 

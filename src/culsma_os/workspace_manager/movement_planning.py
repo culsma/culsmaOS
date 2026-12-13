@@ -21,7 +21,18 @@ class MovementPlanner:
         if any(steps[key].op not in {"Mutation", "env_hold", "agit", "sep", "frac"} for key in routes):
             raise ValueError("MOTION_ROUTE_STEP_UNSUPPORTED")
 
+    def routes_for_step(self, run_id, step_id):
+        """Use the frozen run routes even if they explicitly specify no moves."""
+        routes = self.space.routes(run_id, self.capabilities.get("before_steps", {}))
+        return tuple(deepcopy(routes.get(step_id, ())))
+
     def route_intents(self, pending, allocations, positions, revision, start=0):
+        run_id = self.space.scope_for_effect(pending)
+        routes = self.routes_for_step(run_id, pending.prepared.runtime_step.step_id)
+        return self.project_routes(pending, allocations, positions, revision, routes, start)
+
+    def project_routes(self, pending, allocations, positions, revision, routes, start=0):
+        """Project the uncompleted suffix of the same route selected for dispatch."""
         self.require_known()
         from culsma_os.workspace_manager.models import CarrierRef, LabwareMoveIntent
         layout = None
@@ -29,8 +40,7 @@ class MovementPlanner:
         current = deepcopy(positions)
         step = pending.prepared.runtime_step
         run_id = self.space.scope_for_effect(pending)
-        routes = self.space.routes(run_id, self.capabilities.get("before_steps", {}))
-        remaining = routes.get(step.step_id, ())[start:]
+        remaining = routes[start:]
         if remaining:
             self.snapshot.require_motion()
         for offset, route in enumerate(remaining):

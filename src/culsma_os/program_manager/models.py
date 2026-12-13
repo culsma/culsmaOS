@@ -9,7 +9,7 @@ from culsma.pipeline.plan_nodes import PlanStep
 from culsma.runtime.material.result import MaterialUpdateResult
 from culsma.runtime.executor import RunResult
 from dataclasses import field
-from culsma_os.workspace_manager.state.reservations import RunReleaseConfirmation
+from culsma_os.scheduler.access.reservations import RunReleaseConfirmation
 
 
 @dataclass(frozen=True)

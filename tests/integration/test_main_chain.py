@@ -3,7 +3,7 @@ import json
 import sqlite3
 import pytest
 from tests.support.common import ProgramFixture, FakeSessionFactory
-from culsma_os.workspace_manager.state.occupancy import ExecutionPermit, ResourceConflict
+from culsma_os.scheduler.access.occupancy import ExecutionPermit, ResourceConflict
 
 
 class TestMainChain:
@@ -146,7 +146,7 @@ class TestMainChain:
             assert app.client.run_until_settled(run_id).status == "failed"
             assert not app.host.gateway.port.executions
             assert not lifecycle.operations.resource.occupied()
-            resource = lifecycle.operations.resource.occupancy.repository
+            resource = lifecycle.operations.resource.repository
             first = ExecutionPermit("a", "attempt-a", ("gantry",))
             second = ExecutionPermit("b", "attempt-b", ("gantry",))
             resource.acquire(first)

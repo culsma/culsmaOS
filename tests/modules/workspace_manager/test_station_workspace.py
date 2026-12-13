@@ -246,7 +246,7 @@ def test_confirmed_rejection_clears_pending_without_changing_position(tmp_path,m
 def test_local_intent_crash_before_station_write_is_recovered_without_dispatch(tmp_path,monkeypatch):
     plan,context,app=MotionFixture().build(tmp_path)
     def interrupt(*args,**kwargs):raise KeyboardInterrupt('before station intent')
-    monkeypatch.setattr(app.client.lifecycle.operations.resource.positions,'record_intent',interrupt)
+    monkeypatch.setattr(app.client.lifecycle.operations.resource.workspace.positions,'record_intent',interrupt)
     try:
         with pytest.raises(KeyboardInterrupt):app.execute(plan,init_state(plan))
         assert not app.host.gateway.port.session.backend.protocol.commands()

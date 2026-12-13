@@ -7,7 +7,7 @@ import subprocess
 import sys
 import pytest
 from tests.support.common import FakeSessionFactory, ProgramFixture
-from culsma_os.workspace_manager.state.occupancy import ResourceConflict
+from culsma_os.scheduler.access.occupancy import ResourceConflict
 
 
 @pytest.mark.integration
@@ -222,7 +222,7 @@ finally:
             assert other.execute(request.plan, request.state).ok
             assert factory.ports[1].remaining == 92
             assert other.client.lifecycle.evidence.known_consumption("fake") == {"tips":4}
-            workspace = other.client.lifecycle.operations.resource
+            workspace = other.client.lifecycle.operations.resource.workspace
             assert workspace.usage.known("fake") == {"tips":4}
         finally:
             first.close()
@@ -269,9 +269,9 @@ class TestStationUsageMigration:
             assert app.client.lifecycle.evidence.known_consumption('fake') == {'tips':4}
             app.client.start()
             assert factory.ports[-1].remaining == 92
-            assert app.client.lifecycle.operations.resource.usage.known('fake') == {'tips':4}
-            app.client.lifecycle.operations.resource.restore('fake')
-            assert app.client.lifecycle.operations.resource.usage.known('fake') == {'tips':4}
+            assert app.client.lifecycle.operations.resource.workspace.usage.known('fake') == {'tips':4}
+            app.client.lifecycle.operations.resource.workspace.restore('fake', app.client.lifecycle.reservations)
+            assert app.client.lifecycle.operations.resource.workspace.usage.known('fake') == {'tips':4}
         finally:
             app.close()
 

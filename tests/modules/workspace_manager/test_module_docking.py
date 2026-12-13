@@ -72,7 +72,7 @@ def test_preflight_rejects_processing_off_module(tmp_path, problem):
 def test_docked_restart_repairs_without_replay(tmp_path, monkeypatch, move):
     plan, context, app = DockingFixture().build(tmp_path)
     identity, _ = MotionFixture().waiting(app, plan)
-    motion = app.client.lifecycle.operations.resource.positions
+    motion = app.client.lifecycle.operations.resource.workspace.positions
     original = motion.register
     def crash(attempt, evidence):
         if attempt.context['description']['motion_intent']['position_revision'] == move:
@@ -145,7 +145,7 @@ def test_docking_preflight_is_read_only(tmp_path):
         report, diagnostics = app.client.execution.host.preflight.inspect(plan, state, 'preview')
         assert not diagnostics and report['status'] == 'passed'
         assert state == before and motion.positions()[0] == 0
-        assert app.client.lifecycle.operations.resource.positions.repository.get('opentrons') is None
+        assert app.client.lifecycle.operations.resource.workspace.positions.repository.get('opentrons') is None
         assert not app.host.gateway.port.session.backend.protocol.commands()
         with pytest.raises(ValueError, match='PROCESSING_LABWARE_NOT_DOCKED'):
             motion.require_module('assay','heater')

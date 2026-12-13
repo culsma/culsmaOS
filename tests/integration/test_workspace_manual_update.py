@@ -125,7 +125,7 @@ def test_restart_after_driver_completion_does_not_replay_old_manual_position(tmp
     plan, context, app = MotionFixture().build(tmp_path)
     try:
         app.client.start()
-        motion = app.client.lifecycle.operations.resource.positions
+        motion = app.client.lifecycle.operations.resource.workspace.positions
         revision, positions = motion.positions()
         motion.repository.update_manual(motion.snapshot.device_id, motion.snapshot.configuration_revision,
             positions, revision, positions, {'request_id':'initial-placement','revision':revision+1,

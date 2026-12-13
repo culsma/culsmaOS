@@ -110,7 +110,7 @@ def test_unknown_move_blocks_transfer_and_restart(tmp_path, monkeypatch):
 def test_saved_evidence_repairs_position_without_replay(tmp_path, monkeypatch, point):
     plan, context, app = MotionFixture().build(tmp_path)
     identity, pending = MotionFixture().waiting(app, plan)
-    motion = app.client.lifecycle.operations.resource.positions
+    motion = app.client.lifecycle.operations.resource.workspace.positions
     original = motion.register
     def crash(*args, **kwargs):
         if point == "after-registration": original(*args, **kwargs)
@@ -207,7 +207,7 @@ def test_cancel_repairs_completed_motion_without_pipetting(tmp_path, monkeypatch
     plan, context, app = MotionFixture().build(tmp_path)
     identity, pending = MotionFixture().waiting(app, plan)
     def crash(*args, **kwargs): raise KeyboardInterrupt("before position registration")
-    monkeypatch.setattr(app.client.lifecycle.operations.resource.positions, "register", crash)
+    monkeypatch.setattr(app.client.lifecycle.operations.resource.workspace.positions, "register", crash)
     try:
         with pytest.raises(KeyboardInterrupt): app.client.lifecycle.operations.dispatch_ready(identity)
         app.client.lifecycle.tasks.request_cancel(identity)
@@ -231,7 +231,7 @@ def test_repeated_runs_keep_position_history_and_do_not_double_register(tmp_path
         for expected in (2, 4):
             result = app.execute(plan, init_state(plan))
             assert result.ok
-            motion = app.client.lifecycle.operations.resource.positions
+            motion = app.client.lifecycle.operations.resource.workspace.positions
             assert motion.positions()[0] == expected
             identity = result.user_result["os"]["run_id"]
             for attempt in app.client.lifecycle.evidence.attempts_for_run(identity):
@@ -265,3 +265,54 @@ def test_preview_projects_a_move_without_opening_station_tables_or_mutating_posi
         assert not connection.execute(
             "SELECT name FROM sqlite_master WHERE name IN ('os_labware_positions', 'os_station_motion_intents')"
         ).fetchall()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize('destinations', [[], ['D2'], ['D2', 'D1']])
+def test_dispatch_follows_program_route_instead_of_default_count(tmp_path, destinations):
+    plan, context = MotionFixture().prepare(tmp_path)
+    deck = json.loads((tmp_path / 'deck.json').read_text())
+    first = next(iter(deck['labware_moves']))
+    routes = {first: [{'labware': 'assay', 'destination': target} for target in destinations]} if destinations else {}
+    catalog = tmp_path / 'workspaces.json'
+    catalog.write_text(json.dumps({'schema': 'culsma_program_workspaces_v1', 'profiles': [
+        {'id': 'station', 'program': 'protocol.culs', 'bindings': deck['bindings'], 'routes': routes}]}))
+    app = OSApplicationFactory().build(replace(context, workspace_config_path=catalog))
+    try:
+        result = app.execute(plan, init_state(plan))
+        assert result.ok, result.diagnostics
+        session = app.host.gateway.port.session
+        assert [c for c in session.backend.protocol.commands() if 'with gripper' in c] == [
+            f'Moving nest_96_wellplate_200ul_flat to slot {slot} with gripper' for slot in destinations]
+        assert len(session.backend.receipts) == 2
+        assert session.motion.positions()['assay'] == (destinations or ['D1'])[-1]
+    finally:
+        app.close()
+
+
+def test_route_selection_preserves_empty_overrides_and_projects_only_remaining_moves():
+    from types import SimpleNamespace
+    from culsma_os.workspace_manager.address_bindings import WorkspaceAddressBindings
+    from culsma_os.workspace_manager.movement_planning import MovementPlanner
+
+    defaults = {'step': [{'labware': 'plate', 'destination': 'D2'}]}
+    assert WorkspaceAddressBindings.select_routes(None, defaults) == defaults
+    assert WorkspaceAddressBindings.select_routes({'routes': {}}, defaults) == {}
+    space = WorkspaceAddressBindings(None, {}, {})
+    carrier = SimpleNamespace(labware='plate', carrier_namespace='lab', carrier_id='p', carrier_instance_id=None)
+    space.preview = lambda *args: SimpleNamespace(bindings=[carrier])
+    snapshot = SimpleNamespace(motion_capabilities={
+        'before_steps': defaults, 'destinations': ['D1', 'D2'], 'movable_labware': ['plate']},
+        require_motion=lambda: None)
+    planner = MovementPlanner(space, snapshot, positions=None, require_known=lambda: None)
+    selected = planner.routes_for_step('run', 'step')
+    selected[0]['destination'] = 'edited'
+    assert planner.routes_for_step('run', 'step')[0]['destination'] == 'D2'
+    pending = SimpleNamespace(effect_id='run:step', physical_material_state=dict,
+                              prepared=SimpleNamespace(runtime_step=SimpleNamespace(step_id='step')))
+    routes = defaults['step'] + [{'labware': 'plate', 'destination': 'D1'}]
+    before = {'plate': 'D2'}
+    intents, after = planner.project_routes(pending, (), before, 7, routes, start=1)
+    assert [(i.step_id, i.source, i.destination, i.position_revision) for i in intents] == [
+        ('step/motion/1', 'D2', 'D1', 7)]
+    assert before == {'plate': 'D2'} and after == {'plate': 'D1'}

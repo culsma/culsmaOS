@@ -24,7 +24,7 @@ class LifecycleInteractor:
     def start_and_reconcile(self):
         if self.ready:
             return ()
-        self.operations.resource.restore(self.device_id)
+        self.operations.resource.workspace.restore(self.device_id, self.reservations)
         self.device.restore_consumables(self.device_id, self.evidence)
         decisions = self.recovery.reconcile_unfinished_runs()
         self.state.publish_pending_events()
@@ -107,7 +107,7 @@ class LifecycleInteractor:
             return self.tasks.resume_dispatch(run_id)
 
     def cancel_run(self, run_id):
-        from culsma_os.workspace_manager.state.occupancy import ResourceConflict
+        from culsma_os.scheduler.access.occupancy import ResourceConflict
         current = self.tasks.get(run_id)
         if current.status in ('completed', 'failed', 'cancelled'):
             return current
@@ -174,7 +174,7 @@ class RunFinalizationInteractor:
                     self.conditions.finish(run_id)
             except Exception as error:
                 return self.state.mark_reconciliation_required(run_id, f"PROCESSING_CONDITION_RELEASE_PENDING: {error}")
-            self.resource.settle_run(run_id)
+            self.settle_run(run_id)
             if self.has_unsettled_permits(run_id):
                 return self.state.mark_reconciliation_required(run_id, "FINALIZATION_PERMITS_UNSETTLED")
             if not self.reservations.finish(run_id):
@@ -187,7 +187,7 @@ class RunFinalizationInteractor:
         if owner is not None and release is None:
             return self.state.mark_reconciliation_required(run_id, "FINALIZATION_RELEASE_UNCONFIRMED")
         if owner is not None and owner.status == "released":
-            self.resource.settle_run(run_id)
+            self.settle_run(run_id)
         if self.has_unsettled_permits(run_id):
             return self.state.mark_reconciliation_required(run_id, "FINALIZATION_PERMITS_UNSETTLED")
         verified = self.safety.release_proof(run_id)
@@ -197,6 +197,17 @@ class RunFinalizationInteractor:
         confirmation = RunFinalizationProof(run_id, record.revision, record.body_outcome,
             tuple(verified["evidence_ids"]), release)
         return self.state.complete_finalization(run_id, confirmation)
+
+    def settle_run(self, run_id):
+        """Release permits only after the station has reconciled the attempt."""
+        for attempt in self.evidence.attempts_for_run(run_id):
+            receipt = self.evidence.find_evidence(attempt.effect_id)
+            stop = self.evidence.find_stop(attempt.attempt_id)
+            self.resource.workspace.reconcile_consumption(attempt, receipt, stop)
+            if stop is not None:
+                self.resource.settle_stop(attempt, stop)
+            if receipt is not None:
+                self.resource.settle(attempt.attempt_id, receipt)
 
     def has_unsettled_permits(self, run_id):
         for attempt_id in self.resource.active_attempts():

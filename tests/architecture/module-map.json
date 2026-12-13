@@ -500,6 +500,46 @@
         {
           "component": "BatchProcessingConditionInteractor",
           "path": "src/culsma_os/scheduler/conditions.py"
+        },
+        {
+          "component": "ResourceOccupancy",
+          "path": "src/culsma_os/scheduler/access/occupancy.py"
+        },
+        {
+          "component": "OccupancyRepository",
+          "path": "src/culsma_os/scheduler/access/storage/occupancy.py"
+        },
+        {
+          "component": "ExecutionPermit",
+          "path": "src/culsma_os/scheduler/access/occupancy.py"
+        },
+        {
+          "component": "ResourceConflict",
+          "path": "src/culsma_os/scheduler/access/occupancy.py"
+        },
+        {
+          "component": "SqliteOccupancyRepository",
+          "path": "src/culsma_os/scheduler/access/storage/occupancy.py"
+        },
+        {
+          "component": "RunReservation",
+          "path": "src/culsma_os/scheduler/access/reservations.py"
+        },
+        {
+          "component": "RunReservations",
+          "path": "src/culsma_os/scheduler/access/reservations.py"
+        },
+        {
+          "component": "RunReservationRepository",
+          "path": "src/culsma_os/scheduler/access/storage/reservations.py"
+        },
+        {
+          "component": "SqliteRunReservationRepository",
+          "path": "src/culsma_os/scheduler/access/storage/reservations.py"
+        },
+        {
+          "component": "RunReleaseConfirmation",
+          "path": "src/culsma_os/scheduler/access/reservations.py"
         }
       ]
     },
@@ -674,48 +714,8 @@
           "path": "src/culsma_os/workspace_manager/mapping.py"
         },
         {
-          "component": "ResourceOccupancy",
-          "path": "src/culsma_os/workspace_manager/state/occupancy.py"
-        },
-        {
           "component": "LoadedConsumables",
           "path": "src/culsma_os/workspace_manager/state/consumables.py"
-        },
-        {
-          "component": "OccupancyRepository",
-          "path": "src/culsma_os/workspace_manager/state/storage/occupancy.py"
-        },
-        {
-          "component": "ExecutionPermit",
-          "path": "src/culsma_os/workspace_manager/state/occupancy.py"
-        },
-        {
-          "component": "ResourceConflict",
-          "path": "src/culsma_os/workspace_manager/state/occupancy.py"
-        },
-        {
-          "component": "SqliteOccupancyRepository",
-          "path": "src/culsma_os/workspace_manager/state/storage/occupancy.py"
-        },
-        {
-          "component": "RunReservation",
-          "path": "src/culsma_os/workspace_manager/state/reservations.py"
-        },
-        {
-          "component": "RunReservations",
-          "path": "src/culsma_os/workspace_manager/state/reservations.py"
-        },
-        {
-          "component": "RunReservationRepository",
-          "path": "src/culsma_os/workspace_manager/state/storage/reservations.py"
-        },
-        {
-          "component": "SqliteRunReservationRepository",
-          "path": "src/culsma_os/workspace_manager/state/storage/reservations.py"
-        },
-        {
-          "component": "RunReleaseConfirmation",
-          "path": "src/culsma_os/workspace_manager/state/reservations.py"
         },
         {
           "component": "StationPathInteractor",

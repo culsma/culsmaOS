@@ -31,8 +31,10 @@ class Stock:
 @pytest.fixture
 def system(tmp_path):
     repo=SqliteSupplyLoadRepository(sqlite3.connect(tmp_path/'stock.sqlite3'))
-    stock=Stock();devices=SimpleNamespace(execute=lambda:{'devices':[{'device_id':'robot','consumables':{'tips':{'known_consumed':2,'status':'recorded'}}}]})
-    usecase=SupplyReplacement(SupplyLoadState(repo),SimpleNamespace(guard=nullcontext),stock,devices)
+    stock = Stock()
+    state = SimpleNamespace(get=lambda device: {'consumables': {'tips': {'known_consumed': 2, 'status': 'recorded'}}})
+    usecase = SupplyReplacement(SupplyLoadState(repo), SimpleNamespace(guard=nullcontext), stock, state,
+                                lambda: SimpleNamespace(device_id='robot', mode='simulation'))
     req=asdict(SupplyReplacementRequest('replace','new-box',usecase.current()['revision'],'tips',['1','2'],True))
     return SimpleNamespace(repo=repo,stock=stock,usecase=usecase,req=req)
 
@@ -52,7 +54,7 @@ def test_supply_lost_response_reconciliation(system):
     s=system;s.stock.lost=True
     assert s.usecase.execute('replace',s.req,'human',lambda:None)['status']=='applying'
     with pytest.raises(ValueError,match='UNRESOLVED'):s.usecase.require_settled()
-    restarted=SupplyReplacement(SupplyLoadState(s.repo),s.usecase.guard,s.stock,s.usecase.devices)
+    restarted=SupplyReplacement(SupplyLoadState(s.repo),s.usecase.guard,s.stock,s.usecase.state,s.usecase.current_device)
     assert restarted.execute('status',{'request_id':'new-box'},'human',lambda:None)['status']=='applied'
     assert s.stock.calls==1 and len(s.repo.records())==1
 
@@ -98,7 +100,7 @@ def test_new_load_restores_cursor_even_when_consumption_count_is_unchanged():
 
 
 def test_supply_unknown_accounting_cannot_be_replaced(system):
-    s=system;s.usecase.devices.execute=lambda:{'devices':[]}
+    s=system;s.usecase.current_device=lambda:None
     with pytest.raises(ValueError,match='ACCOUNTING_UNAVAILABLE'):s.usecase.execute('replace',s.req,'human',lambda:None)
     assert not s.repo.records() and not s.stock.calls
 
@@ -146,3 +148,22 @@ def test_replacement_uses_current_rows_even_when_no_history_is_requested(system,
     assert view['current_load'] == result
     assert view['pending'] == [] and view['history'] == []
     s.usecase.require_settled()
+
+@pytest.mark.parametrize('device,mode', [('other', 'simulation'), ('robot', 'physical')])
+def test_replacement_does_not_read_another_station_or_mode(system, device, mode):
+    usecase = system.usecase
+    usecase.current_device = lambda: SimpleNamespace(device_id=device, mode=mode)
+    usecase.state.get = lambda _: pytest.fail('read a different inventory')
+    with pytest.raises(ValueError, match='SUPPLY_ACCOUNTING_UNAVAILABLE'):
+        usecase.baseline(usecase.current())
+    assert not system.stock.calls and not system.repo.records()
+
+
+def test_replacement_baseline_includes_accounted_reservations():
+    from culsma_os.resource_manager.interactors import InventoryAccounting
+    counts = {'status': 'recorded', 'accounted_consumption': 6, 'known_consumed': 5}
+    assert InventoryAccounting.replacement_baseline(counts, 4, 2) == 6
+    with pytest.raises(ValueError, match='ACCOUNTING_MISMATCH'):
+        InventoryAccounting.replacement_baseline(counts, 4, 1)
+    with pytest.raises(ValueError, match='ACCOUNTING_UNAVAILABLE'):
+        InventoryAccounting.replacement_baseline({**counts, 'status': 'unknown'}, 4, 2)

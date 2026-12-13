@@ -1,7 +1,7 @@
 """Resident admission, inspection and execution share the existing OS Interactors."""
 from uuid import uuid4
 from ..models import QueueSubmission, ResidentAdmissionError, RunRequest, RunControlRequest
-from culsma_os.workspace_manager.state.occupancy import ResourceConflict
+from culsma_os.scheduler.access.occupancy import ResourceConflict
 from ..repositories.queue import RunQueueRepository
 
 

@@ -85,10 +85,10 @@ class ProcessingConditionInteractor:
             try:
                 self.resource.require_consumables(plan)
                 self.resource.validate_permit(permit)
-                attempt = self.resource.record_intent(plan, attempt_id)
+                attempt = self.resource.workspace.record_intent(plan, attempt_id)
                 self.resource.authorize_dispatch(permit)
                 receipt = self.gateway.execute(plan, permit, attempt_id)
-                value = self.resource.apply(self.evidence.normalize(attempt, receipt))
+                value = self.resource.workspace.apply(self.evidence.normalize(attempt, receipt))
                 if not self.release_completed(activation):
                     raise ValueError("PROCESSING_CONDITION_RELEASE_UNCERTAIN")
                 self.resource.settle(attempt_id, value)
