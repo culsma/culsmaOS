@@ -1,7 +1,7 @@
 """Resident admission, inspection and execution share the existing OS Interactors."""
 from uuid import uuid4
 from ..models import QueueSubmission, ResidentAdmissionError, RunRequest, RunControlRequest
-from culsma_os.workspace_manager.state.models import ResourceConflict
+from culsma_os.workspace_manager.state.occupancy import ResourceConflict
 from ..repositories.queue import RunQueueRepository
 
 
@@ -29,7 +29,7 @@ class ResidentCommandInteractor:
     def execute(self, request):
         if request.action == 'workspace-state':
             if self.workspace_state is None: raise ValueError('WORKSPACE_UPDATE_UNAVAILABLE')
-            return self.workspace_state.execute(request.workspace_state_request, request.workspace_state_origin, self.require_idle_configuration)
+            return self.workspace_state.execute(request.workspace_state_request, request.workspace_state_origin, self.require_idle_host)
         if request.action == 'station-service':
             if self.station_service is None: raise ValueError('STATION_SERVICE_UNAVAILABLE')
             return self.station_service.execute(request.station_service_request,self.require_idle_configuration)
@@ -127,19 +127,18 @@ class ResidentCommandInteractor:
             return self.queue.add_control(request.request_id or str(uuid4()), request.run_id, request.action)
         raise ValueError('HOST_COMMAND_UNSUPPORTED')
 
-    def require_idle_configuration(self):
+    def require_idle_host(self):
         if self.station_service: self.station_service.require_settled()
         state = self.status.snapshot()
         if state['status'] not in {'ready','failed'}:
             raise ValueError('HOST_RECONFIGURING' if state['status']=='reconfiguring' else 'HOST_NOT_READY')
         if self.queue.head() is not None or self.queue.pending_controls():
             raise ValueError('HOST_CONFIGURATION_BUSY')
+
+    def require_idle_configuration(self):
+        self.require_idle_host()
         report = self.devices.execute()
-        resources = report['resources']
-        if (resources.get('local_accounting') != 'recorded' or resources.get('station_accounting') != 'recorded'
-                or any(resources.get(key) for key in ['locks','permits','station_reservations','station_locks'])
-                or any(device['unresolved_operations'] or device['positions']['status']=='unknown' for device in report['devices'])):
-            raise ValueError('HOST_CONFIGURATION_RESOURCES_UNRESOLVED')
+        self.devices.state.require_settled(report['resources'], report['devices'])
 
     def require_run(self, run_id):
         if not run_id or not self.queue.contains(run_id):
@@ -208,8 +207,7 @@ class ResidentCommandInteractor:
         if self.station_service is not None:
             self.station_service.close()
         if self.supplies:
-            self.supplies.repository.connection.close()
-            self.supplies.guard.close()
+            self.supplies.close()
         self.inspector.close()
 
 
@@ -221,7 +219,7 @@ class ResidentWorkerInteractor:
     def run(self):
         try:
             self.application.client.start()
-            self.status.mark_ready()
+            self.status.mark_ready(self.application.client.lifecycle.device.configured_snapshot)
             while not self.status.worker_should_stop():
                 self.tick()
                 self.status.stop_requested.wait(self.status.poll_interval)

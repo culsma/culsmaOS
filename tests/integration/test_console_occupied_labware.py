@@ -36,4 +36,8 @@ def test_removing_active_tip_source_keeps_station_configurable_without_false_sup
         assert shared.client.execute({'action':'host-status'})['status']=='ready'
         after=shared.client.execute({'action':'layout-status'})['layout']['definition']['objects']
         assert not any(row['id']=='HTF_B4_TEST' for row in after)
+        device, = shared.client.execute({'action':'device-status'})['devices']
+        editor = shared.client.execute({'action':'workspace-state','workspace_state_request':{'action':'read'},
+                                        'workspace_state_origin':'operator'})
+        assert device['consumables'] == editor['supplies'] == editor['consumable_positions'] == {}
         assert not shared.backend.calls and not shared.client.execute({'action':'runs'})['runs']

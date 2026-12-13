@@ -3,9 +3,9 @@ import json
 from culsma.runtime.material.args import arg_string
 from culsma.domains.labware import PlateGeometry
 from culsma_os.workspace_manager.models import ResolvedContainerRef, LayoutSnapshot, SpaceBinding, WorkspaceAddress, ProgramWorkspacePort
-from .bindings_repository import SpaceRepository
+from .repositories.address_bindings import SpaceRepository
 
-class SpaceInteractor:
+class WorkspaceAddressBindings:
 
     def __init__(self, repository: SpaceRepository, configured_positions, well_capacities, labware_geometries=None, workspaces: ProgramWorkspacePort | None = None):
         self.repository = repository
@@ -127,7 +127,7 @@ class SpaceInteractor:
         if ('carrier_rows' not in step.args and 'carrier_cols' not in step.args
                 and metadata.get('plate_ref') is None):
             return None
-        return SpaceInteractor.declared_geometry(step)
+        return WorkspaceAddressBindings.declared_geometry(step)
 
     @staticmethod
     def declared_geometry(step):

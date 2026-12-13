@@ -9,6 +9,7 @@ from tests.support.architecture.architecture import ROOT, SRC
 class TestArchitecture:
     def test_architecture_boundaries(self):
         allowed = {
+            "diagnostics",
             "program_manager",
             "scheduler",
             "material_system",
@@ -35,9 +36,12 @@ class TestArchitecture:
         } == allowed
         # Explicit service/port owners introduced by resident, remote and settings APIs.
         service_modules = {
+            'diagnostics': {'catalog.py', 'reporting.py', 'definitions'},
             'lifecycle_manager': {'console_service.py', 'service_ports.py', 'station_service.py'},
             'recovery_manager': {'cancellation.py'},
-            'workspace_manager': {'floor_plan.py', 'mapping.py', 'state'},
+            'workspace_manager': {'floor_plan.py', 'mapping.py', 'state', 'movement_planning.py',
+                                  'address_bindings.py', 'preview.py', 'operator_requests.py', 'supply_replacement.py'},
+            'event_journal': {'movement.py'},
             'driver_framework': {'execution_mode.py'},
             'run_progress': {'execution.py', 'source.py', 'presentation.py'},
             'remote_access': {'ports.py', 'desktop.py'},
@@ -91,7 +95,7 @@ class TestArchitecture:
                         "culsma_os.program_manager"
                     ), path
         assert (
-            "WorkspaceOccupancyInteractor"
+            "ResourceOccupancy"
             not in (SRC / "driver_framework/interactors.py").read_text()
         )
         assert (

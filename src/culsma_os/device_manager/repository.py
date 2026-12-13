@@ -59,12 +59,17 @@ class SqliteDeviceRepository:
 
 
 class DeviceInspectionRepository(Protocol):
+    def registered(self, device_id: str) -> bool: ...
     def snapshots(self) -> tuple[DeviceConfigurationSnapshot, ...]: ...
 
 
 class SqliteDeviceInspectionRepository:
     def __init__(self, snapshot, legacy=None):
         self.snapshot, self.legacy = snapshot, legacy
+
+    def registered(self, device_id):
+        return any(source.rows('os_devices', 'SELECT 1 FROM os_devices WHERE device_id=?', (device_id,))
+                   for source in (self.snapshot, self.legacy) if source is not None)
 
     def snapshots(self):
         sources = (self.legacy, self.snapshot) if self.legacy is not None else (self.snapshot,)

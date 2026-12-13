@@ -1,4 +1,12 @@
 {
+  "culsma.method.analysis_rejected": {
+    "title": "The device rejected the method during analysis",
+    "check": "Check the method validation report before preparing it again."
+  },
+  "culsma.tip.method_unavailable": {
+    "title": "No configured tip method matches the requested volume",
+    "check": "Review the configured tip methods and their supported volumes."
+  },
   "culsma.tip.stock_exhausted": {
     "title": "No available tips remain",
     "check": "Check the available positions in the indicated tip rack."

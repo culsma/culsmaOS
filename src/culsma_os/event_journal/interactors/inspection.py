@@ -7,6 +7,12 @@ class EvidenceInspectionInteractor:
     def __init__(self, repository: EvidenceInspectionRepository):
         self.repository = repository
 
+    def pending(self, device_id, mode):
+        operations = self.repository.pending(device_id, mode)
+        if operations is None:
+            return None
+        return DeviceEvidenceObservation(operations, {}, (), 'recorded' if self.repository.available() else 'unavailable')
+
     def inspect(self, device_id, mode="simulation"):
         evidence = {e.effect_id: e for e in self.repository.evidence()}
         stops = self.repository.stops()

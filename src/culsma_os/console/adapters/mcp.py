@@ -1,4 +1,5 @@
 """MCP stdio adapter: DTO mapping only; all actions enter authorized Interactors."""
+import json
 from typing import Any, Literal
 from functools import wraps
 from .settings_mcp import MCPSettingsTools
@@ -144,7 +145,11 @@ class MCPServerAdapter(MCPSettingsTools, MCPInstrumentProfileTools, MCPSoftwareU
                 return method(*args, **kwargs)
             except (ConsoleAccessError, StationSelectionError, FileReadError, ViewInteractionError,
                     ConsoleReadError, ConsoleProgramError, SupplyReplacementError, ConfigurationError, DeviceProfileQueryError, ModuleProfileError, SoftwareUpdateError) as error:
-                raise ToolError(f'{error.code} ({error.kind})') from None
+                message = f'{error.code} ({error.kind})'
+                if isinstance(error, ConfigurationError) and error.diagnostics:
+                    # ToolError is a text transport. Keep the legacy prefix and one JSON document.
+                    message += '\n' + json.dumps({'diagnostics': error.diagnostics}, ensure_ascii=True)
+                raise ToolError(message) from None
         return call
 
     def serve(self, raw_credential):

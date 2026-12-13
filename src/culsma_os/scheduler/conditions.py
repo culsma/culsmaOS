@@ -81,14 +81,14 @@ class ProcessingConditionInteractor:
                     raise ValueError("PROCESSING_RELEASE_MOTION_UNAVAILABLE")
                 self.motions.finish_condition(activation)
             attempt_id = str(uuid4())
-            permit = self.resource.acquire(plan, attempt_id)
+            permit = self.resource.begin(plan, attempt_id)
             try:
                 self.resource.require_consumables(plan)
                 self.resource.validate_permit(permit)
-                attempt = self.evidence.record_intent(plan, attempt_id)
+                attempt = self.resource.record_intent(plan, attempt_id)
                 self.resource.authorize_dispatch(permit)
                 receipt = self.gateway.execute(plan, permit, attempt_id)
-                value = self.evidence.ingest(self.evidence.normalize(attempt, receipt))
+                value = self.resource.apply(self.evidence.normalize(attempt, receipt))
                 if not self.release_completed(activation):
                     raise ValueError("PROCESSING_CONDITION_RELEASE_UNCERTAIN")
                 self.resource.settle(attempt_id, value)

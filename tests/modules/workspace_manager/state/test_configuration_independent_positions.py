@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from culsma_os.workspace_manager.state.positions import LabwareMotionInteractor
-from culsma_os.workspace_manager.state.positions_repository import SqliteLabwarePositionRepository
+from culsma_os.workspace_manager.state.labware_positions import LabwarePositions
+from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
 
 
 def test_initialize_and_read_inherit_positions_with_a_new_configuration():
@@ -14,14 +14,15 @@ def test_initialize_and_read_inherit_positions_with_a_new_configuration():
     repo.initialize('robot', 'old-configuration', {'plate': 'E3'})
     snapshot = SimpleNamespace(device_id='robot', configuration_revision='new-configuration',
                                motion_capabilities={'initial_locations': {'plate': 'E4'}})
-    motion = LabwareMotionInteractor(repo, None, snapshot, 'run-store')
-    evidence = SimpleNamespace(attempts_for_device=lambda _: ())
+    motion = LabwarePositions(repo, snapshot, 'run-store')
+    evidence = SimpleNamespace(pending_for_device=lambda _: ())
     reservations = SimpleNamespace(station_guard=nullcontext, run_stores=lambda: ())
     motion.initialize(evidence, reservations)
     assert motion.positions() == (0, {'plate': 'E3'})
+    assert motion.manual_placement('robot') is None
     assert repo.get('robot') == ('old-configuration', 0, {'plate': 'E3'})
     snapshot.motion_capabilities = {}
-    motion = LabwareMotionInteractor(repo, None, snapshot, 'run-store')
+    motion = LabwarePositions(repo, snapshot, 'run-store')
     motion.initialize(evidence, reservations)
     assert motion.positions() == (0, {'plate': 'E3'})
 
@@ -40,7 +41,7 @@ def test_position_write_uses_position_revision_not_configuration_identity():
 def test_completed_old_attempt_can_register_after_configuration_changes():
     repo = SqliteLabwarePositionRepository(sqlite3.connect(':memory:'))
     repo.initialize('robot', 'old', {'plate': 'E3'})
-    motion = LabwareMotionInteractor(repo, None, SimpleNamespace(device_id='robot',
+    motion = LabwarePositions(repo, SimpleNamespace(device_id='robot',
         configuration_revision='new', motion_capabilities={'initial_locations': {'plate': 'E3'}}))
     from culsma_os.event_journal.models import AttemptRecord
     intent = {'step_id': 'move', 'labware': 'plate', 'source': 'E3',
@@ -50,7 +51,8 @@ def test_completed_old_attempt_can_register_after_configuration_changes():
     receipt = SimpleNamespace(outcome='completed', mode='simulation', evidence_id='receipt',
         attempt_id='attempt', run_id='run', effect_id='move', payload={
             'operation_kind': 'labware_move', 'request': intent, 'phases': {'move': 'returned'}})
-    assert motion.validate_completion(attempt, receipt) == intent
+    from culsma_os.event_journal.movement import MovementReceipt
+    assert MovementReceipt.validate_completion(attempt, receipt) == intent
     motion.register(attempt, receipt)
     assert motion.positions() == (1, {'plate': 'E4'})
     motion.register(attempt, receipt)
@@ -63,3 +65,28 @@ def test_legacy_adoption_compares_state_not_configuration_provenance():
     repo.initialize('robot', 'new', {'plate': 'E3'})
     repo.adopt('robot', ('old', 0, {'plate': 'E3'}), {}, 'legacy-import')
     assert repo.get('robot') == ('new', 0, {'plate': 'E3'})
+
+
+def test_legacy_verification_is_scoped_and_invalidated_by_archived_position_or_proof_change():
+    db = sqlite3.connect(':memory:')
+    source = sqlite3.connect(':memory:')
+    try:
+        archived = SqliteLabwarePositionRepository(source)
+        archived.initialize('robot', 'original', {'plate': 'E3'})
+        repo = SqliteLabwarePositionRepository(db, source, 'run-store')
+        assert not repo.legacy_verified('robot', 'simulation')
+        repo.adopt('robot', archived.get('robot'), {}, 'proof')
+        repo.mark_legacy_verified('robot', 'simulation', 'proof')
+        assert repo.legacy_verified('robot', 'simulation')
+        assert not repo.legacy_verified('robot', 'physical')
+        with source:
+            source.execute("INSERT INTO os_motion_registrations VALUES('move','{}')")
+        assert not repo.legacy_verified('robot', 'simulation')
+        repo.mark_legacy_verified('robot', 'simulation', 'proof')
+        with source:
+            source.execute('UPDATE os_labware_positions SET revision=revision+1')
+        assert not repo.legacy_verified('robot', 'simulation')
+        assert repo.get('robot')[1:] == (0, {'plate': 'E3'})
+    finally:
+        source.close()
+        db.close()

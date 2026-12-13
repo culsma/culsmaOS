@@ -108,6 +108,57 @@ def test_idle_activation_rebuilds_one_worker(tmp_path):
     finally:resident.stop()
 
 
+def test_active_mode_and_stock_change_together_before_admission_and_after_restart(tmp_path):
+    from dataclasses import replace
+    from tests.support.integration.configuration_activation import activation_payload
+    from tests.support.workspace_manager.manual_update import ManualStockFactory
+
+    class ModeFactory(ManualStockFactory):
+        def build(self, context):
+            port, snapshot, *rest = super().build(context)
+            settings = json.loads(context.config_path.read_text()) if context.config_path else {}
+            return port, replace(snapshot, mode=settings.get('mode', 'simulation'),
+                                 configuration_revision=settings.get('revision', 'r1')), *rest
+
+    def check(host, mode, revision, remaining):
+        report = host.client.execute({'action':'device-status'})
+        assert report['configuration_source'] == 'active'
+        device, = report['devices']
+        state = host.client.execute({'action':'workspace-state', 'workspace_state_request':{'action':'read'},
+                                     'workspace_state_origin':'operator'})
+        assert device['mode'] == state['mode'] == mode
+        assert device['configuration_revision'] == state['configuration_revision'] == revision
+        assert device['consumables']['tips']['available_from_records'] == remaining
+        assert state['supplies']['tips']['available_count'] == remaining
+
+    factory = ModeFactory()
+    host = ResidentHarness(tmp_path, factory).start()
+    try:
+        check(host, 'simulation', 'r1', 96)
+        run = host.submit(request_id='initial-admission')['run_id']
+        host.wait(lambda: host.status(run)['status'] == 'completed')
+        check(host, 'simulation', 'r1', 94)
+        for mode, revision, remaining in [('physical','r2',96), ('simulation','r3',94), ('physical','r4',24)]:
+            request = activation_payload(host, {'mode':mode,'revision':revision}, 'activate-'+revision)
+            host.client.execute(request)
+            host.wait(lambda: host.client.execute({'action':'configuration-status'})['receipt']['status']=='applied')
+            check(host, mode, revision, remaining)
+            if revision == 'r2':
+                host.client.execute({'action':'workspace-state','workspace_state_origin':'operator',
+                    'workspace_state_request':{'action':'update','request_id':'refill','resource_id':'tips',
+                                               'available_positions':list(map(str,range(9,33)))}})
+                check(host, mode, revision, 24)
+            assert not factory.ports[-1].executions
+    finally:
+        host.stop()
+    host = ResidentHarness(tmp_path, ModeFactory()).start()
+    try:
+        check(host, 'physical', 'r4', 24)
+        assert not host.sessions.ports[-1].executions
+    finally:
+        host.stop()
+
+
 def test_activation_start_failure_preserves_working_configuration(tmp_path):
     from tests.support.integration.configuration_activation import RebuildSessionFixture, activation_payload
     sessions=RebuildSessionFixture();resident=ResidentHarness(tmp_path,sessions).start()
@@ -121,6 +172,7 @@ def test_activation_start_failure_preserves_working_configuration(tmp_path):
         status = resident.client.execute({'action':'configuration-status'})
         assert status['active']['fingerprint'] == original
         assert status['active']['origin'] is None
+        assert resident.client.execute({'action':'device-status'})['devices'][0]['configuration_revision']=='r1'
         assert len(sessions.ports) == 2 and sessions.ports[0].closed
         assert resident.client.execute(request)['status'] == 'failed'
         run = resident.submit(request_id='after-rejected-configuration')['run_id']

@@ -1,4 +1,8 @@
 import sqlite3
+from contextlib import nullcontext
+from types import SimpleNamespace
+from culsma_os.workspace_manager.state.manager import WorkspaceStateManager
+from culsma_os.workspace_manager.state.consumables import ConsumableUsage
 from unittest.mock import Mock
 import pytest
 from culsma_os.event_journal.repositories.evidence import SqliteEvidenceRepository
@@ -10,6 +14,8 @@ def test_stop_observation_is_separate_durable_and_reserves_unknown_consumption()
     db = sqlite3.connect(':memory:')
     repository = SqliteEvidenceRepository(db)
     journal = EvidenceInteractor(repository, Mock())
+    manager = WorkspaceStateManager(None, evidence=journal, usage=ConsumableUsage(
+        Mock(recorded=Mock(return_value=False)), SimpleNamespace(guard=nullcontext)))
     attempt = AttemptRecord('attempt', 'run', 'effect', 'physical',
         {'device_id': 'robot', 'description': {'resource_requirements': {'tips': 2}}})
     repository.record_intent(attempt)
@@ -18,13 +24,13 @@ def test_stop_observation_is_separate_durable_and_reserves_unknown_consumption()
     proof = {'attempt_id': 'attempt', 'mode': 'physical', 'state': 'stopped', 'evidence_ref': 'agent-job'}
     assert not journal.cancellation_requested('run')
     with pytest.raises(ValueError, match='ATTEMPT_STOP_INVALID'):
-        journal.record_stop(attempt, proof)
+        manager.apply_stop(attempt, proof)
     journal.request_cancellation('run')
     journal.request_cancellation('run')
     assert journal.cancellation_requested('run')
-    stop = journal.record_stop(attempt, proof)
+    stop = manager.apply_stop(attempt, proof)
     assert stop['reserved_consumption'] == {'tips': 1}
-    assert journal.record_stop(attempt, proof) == stop
+    assert manager.apply_stop(attempt, proof) == stop
     assert journal.find_stop('attempt') == stop
     assert journal.find_evidence('effect') == receipt
     assert journal.known_consumption('robot', 'physical') == {'tips': 2}
@@ -32,7 +38,12 @@ def test_stop_observation_is_separate_durable_and_reserves_unknown_consumption()
     with pytest.raises(ValueError, match='ATTEMPT_STOP_CONFLICT'):
         repository.record_stop('attempt', {**stop, 'mode': 'simulation'})
     restarted = EvidenceInteractor(SqliteEvidenceRepository(db), Mock(), Mock())
-    restarted.synchronize_device_usage('robot')
+    restarted.usage.record.assert_not_called()
+    # An empty replacement ledger must import even receipts already closed in the old one.
+    restarted.usage.source_imported.return_value = False
+    restarted.usage.recorded.return_value = False
+    WorkspaceStateManager(None, evidence=restarted, usage=ConsumableUsage(
+        restarted.usage, SimpleNamespace(guard=nullcontext), source='old-run-store')).restore('robot')
     assert restarted.usage.record.call_count == 2
     assert restarted.find_stop('attempt') == stop
     db.close()
@@ -42,12 +53,14 @@ def test_stop_observation_is_separate_durable_and_reserves_unknown_consumption()
 def test_stop_must_match_attempt(field, value):
     repository = SqliteEvidenceRepository(sqlite3.connect(':memory:'))
     journal = EvidenceInteractor(repository, Mock())
+    manager = WorkspaceStateManager(None, evidence=journal, usage=ConsumableUsage(
+        Mock(recorded=Mock(return_value=False)), SimpleNamespace(guard=nullcontext)))
     attempt = AttemptRecord('a', 'r', 'e', 'simulation', {'description': {}, 'device_id': 'robot'})
     repository.record_intent(attempt)
     journal.request_cancellation('r')
     proof = {'attempt_id': 'a', 'mode': 'simulation', 'state': 'stopped', 'evidence_ref': 'job', field: value}
     with pytest.raises(ValueError, match='ATTEMPT_STOP_INVALID'):
-        journal.record_stop(attempt, proof)
+        manager.apply_stop(attempt, proof)
 
 
 def test_stop_preserves_reserved_addresses_separately_from_observed_pickups(tmp_path):
@@ -62,9 +75,11 @@ def test_stop_preserves_reserved_addresses_separately_from_observed_pickups(tmp_
     repository.record_intent(attempt)
     receipt = ExecutionEvidence('receipt', 'run', 'effect', 'attempt', 'physical', 'unknown',
                                 {'consumable_positions':{'small':['65']}}, {'small':1})
-    journal.ingest(receipt)
+    manager = WorkspaceStateManager(None, evidence=journal, usage=ConsumableUsage(
+        journal.usage, SimpleNamespace(guard=nullcontext)))
+    manager.apply(receipt)
     journal.request_cancellation('run')
-    stop = journal.record_stop(attempt, {'attempt_id':'attempt','mode':'physical','state':'stopped','evidence_ref':'job'})
+    stop = manager.apply_stop(attempt, {'attempt_id':'attempt','mode':'physical','state':'stopped','evidence_ref':'job'})
     assert stop['reserved_positions'] == {'small':['66'],'large':['1']}
     assert stop['reserved_consumption'] == {'small':1,'large':1}
     assert journal.find_evidence('effect').consumed_resources == {'small':1}
@@ -72,7 +87,35 @@ def test_stop_preserves_reserved_addresses_separately_from_observed_pickups(tmp_
                 {'consumption':{'small':1,'large':1}, 'positions':{'small':['66'],'large':['1']}}]
     assert journal.consumable_position_history('robot','physical') == expected
     assert journal.consumable_position_history('robot','physical','run') == expected
-    journal.synchronize_device_usage('robot')
+    manager.restore('robot')
     assert journal.consumable_position_history('robot','physical') == expected
     assert journal.consumable_position_history('robot','simulation') == []
     station.close()
+
+
+def test_upgrade_preserves_pending_receipts_and_unresolved_attempts_across_reopen(tmp_path):
+    import json
+    from dataclasses import asdict
+    path = tmp_path / 'old.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.executescript('''
+            CREATE TABLE os_attempts(attempt_id TEXT PRIMARY KEY,effect_id TEXT UNIQUE,record TEXT);
+            CREATE TABLE os_evidence(evidence_id TEXT PRIMARY KEY,effect_id TEXT UNIQUE,record TEXT);
+        ''')
+        for identity in ('waiting','unknown','no-change','unposted'):
+            attempt = AttemptRecord(identity,'run',identity,'simulation',{'device_id':'robot'})
+            db.execute('INSERT INTO os_attempts VALUES(?,?,?)', (identity,identity,json.dumps(asdict(attempt))))
+            if identity != 'waiting':
+                fact = ExecutionEvidence(identity,'run',identity,identity,'simulation',
+                                         'unknown' if identity == 'unknown' else 'completed', {},
+                                         {'tips':1} if identity == 'unposted' else {})
+                db.execute('INSERT INTO os_evidence VALUES(?,?,?)', (identity,identity,json.dumps(asdict(fact))))
+    with sqlite3.connect(path) as db:
+        repo = SqliteEvidenceRepository(db)
+        assert set(db.execute('SELECT attempt_id FROM os_open_attempts')) == {('waiting',),('unknown',),('unposted',)}
+        repo.acknowledge('unposted')
+        repo.acknowledge('unknown')
+    with sqlite3.connect(path) as db:
+        SqliteEvidenceRepository(db)
+        assert set(db.execute('SELECT attempt_id FROM os_open_attempts')) == {('waiting',),('unknown',)}
+        assert db.execute('SELECT count(*) FROM os_evidence').fetchone() == (3,)

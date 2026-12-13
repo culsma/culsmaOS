@@ -21,10 +21,10 @@ from culsma_os.program_manager.interactors.workspace import (
 from culsma_os.program_manager.models import RunRequest, HostContractError, PendingEffectGroup, HostBuildContext
 from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
 from culsma_os.program_manager.repositories.workspace import FileWorkspaceCatalogRepository
-from culsma_os.workspace_manager.state.bindings import SpaceInteractor
+from culsma_os.workspace_manager.address_bindings import WorkspaceAddressBindings
 from culsma_os.workspace_manager.interactors import WorkspaceProfileInteractor
 from culsma_os.workspace_manager.models import WorkspaceAddress
-from culsma_os.workspace_manager.state.bindings_repository import SqliteSpaceRepository
+from culsma_os.workspace_manager.repositories.address_bindings import SqliteSpaceRepository
 from tests.support.common import FakeSessionFactory
 from tests.support.program_manager.program_workspaces import SOURCE, WorkspaceFixture, CountingRunRepository
 
@@ -35,7 +35,7 @@ class TestProgramWorkspaces:
         identities = [tasks.submit(RunRequest(c.plan, c.state)) for c in compiled]
         counted = CountingRunRepository(repository)
         query = RunWorkspaceInteractor(counted, host.codec, strict=True)
-        space = SpaceInteractor(SqliteSpaceRepository(sqlite3.connect(':memory:')),
+        space = WorkspaceAddressBindings(SqliteSpaceRepository(sqlite3.connect(':memory:')),
             {'station.source': WorkspaceAddress('tubes', 'A1'), 'station.target': WorkspaceAddress('tubes', 'A2')},
             {('tubes', 'A1'): 100, ('tubes', 'A2'): 100}, workspaces=query)
         snapshots = []
@@ -127,7 +127,7 @@ class TestProgramWorkspaces:
         raw = json.loads(path.read_text()); raw['profiles'][0]['bindings']['entry.s0::alloc']['well'] = 'A3'
         path.write_text(json.dumps(raw))
         identity = tasks.submit(RunRequest(compiled[0].plan, compiled[0].state))
-        space = SpaceInteractor(SqliteSpaceRepository(sqlite3.connect(':memory:')),
+        space = WorkspaceAddressBindings(SqliteSpaceRepository(sqlite3.connect(':memory:')),
             {'allowed': WorkspaceAddress('tubes', 'A1')}, {('tubes', 'A1'): 100, ('tubes', 'A3'): 100},
             workspaces=RunWorkspaceInteractor(repository, host.codec))
         with pytest.raises(ValueError, match='WORKSPACE_ADDRESS_UNCONFIGURED'):

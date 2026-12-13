@@ -86,12 +86,3 @@ class RunSafetyInteractor:
     def repair_system_effects(self, run_id):
         if self.motions is not None:
             self.motions.repair_completed(run_id)
-
-    def synchronize_usage(self, run_id):
-        for attempt in self.evidence.attempts_for_run(run_id):
-            stop = self.evidence.find_stop(attempt.attempt_id)
-            if stop:
-                self.evidence.synchronize_stop_usage(attempt, stop)
-            value = self.evidence.find_evidence(attempt.effect_id)
-            if value is not None:
-                self.evidence.synchronize_usage(value)

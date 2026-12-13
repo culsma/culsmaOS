@@ -3,7 +3,7 @@ import pytest
 from culsma_os.auth.interactors import TokenInteractor
 from culsma_os.auth.repository import SessionCredentialRepository
 from culsma_os.console.adapters.mcp import MCPServerAdapter
-from culsma_os.workspace_manager.state.manual_update import ConsoleWorkspaceStateInteractor
+from culsma_os.workspace_manager.operator_requests import ConsoleWorkspaceStateInteractor
 from tests.support.integration.resident_host import ResidentHarness
 from tests.support.integration.resident_docking import ResidentDockingHarness
 from tests.support.workspace_manager.manual_update import ManualStockFactory
@@ -24,6 +24,20 @@ def test_manual_stock_update_through_mcp_is_used_by_next_run_and_restart(tmp_pat
         before = host.client.execute({'action':'device-status'})['devices'][0]['consumables']['tips']
         used = before['known_consumed']
         assert used > 0
+        import asyncio
+        import json
+        from mcp.server.mcpserver.exceptions import ToolError
+        server = bridge.make_server(bridge.raw_credential)
+        with pytest.raises(ToolError) as failed:
+            asyncio.run(server.call_tool('update_workspace_state',
+                dict(request_id='invalid-box', resource_id='tips', available_positions=['97'])))
+        prefix, document = str(failed.value).split('\n', 1)
+        assert prefix.endswith('WORKSPACE_TIP_POSITIONS_UNAVAILABLE (conflict)')
+        diagnostic = json.loads(document)['diagnostics'][0]
+        assert diagnostic['facts']['installed'] == list(map(str, range(1, 97)))
+        assert diagnostic['context']['request_id'] == 'invalid-box'
+        assert diagnostic['recovery'] == ['correct_input']
+        bridge.update_workspace_state('empty-box', resource_id='tips', available_positions=[])
         receipt = bridge.update_workspace_state('new-box', resource_id='tips', available_positions=['5','6','7','8'])
         assert receipt['baseline'] == used and receipt['status'] == 'applied'
         second = host.submit(request_id='run-after')['run_id']
@@ -85,6 +99,12 @@ def test_console_http_update_returns_same_persisted_receipt(tmp_path):
         with ConsoleHTTPHarness(server) as console:
             headers = session_headers(console)
             payload = {'action':'update','request_id':'http-empty','resource_id':'tips','available_positions':[]}
+            code, _, failure = console.request('POST','/api/v1/workspace/state',headers,
+                dict(payload, available_positions=['99']))
+            assert code == 409
+            diagnostic = failure['error']['diagnostics'][0]
+            assert diagnostic['code'] == failure['error']['code'] == 'WORKSPACE_TIP_POSITIONS_UNAVAILABLE'
+            assert diagnostic['facts']['requested'] == ['99'] and diagnostic['facts']['rack_installed']
             code, _, body = console.request('POST','/api/v1/workspace/state',headers,payload)
             assert code == 200, body
             assert body['data']['status'] == 'applied'
@@ -105,7 +125,7 @@ def test_restart_after_driver_completion_does_not_replay_old_manual_position(tmp
     plan, context, app = MotionFixture().build(tmp_path)
     try:
         app.client.start()
-        motion = app.client.lifecycle.operations.motions.motion
+        motion = app.client.lifecycle.operations.resource.positions
         revision, positions = motion.positions()
         motion.repository.update_manual(motion.snapshot.device_id, motion.snapshot.configuration_revision,
             positions, revision, positions, {'request_id':'initial-placement','revision':revision+1,

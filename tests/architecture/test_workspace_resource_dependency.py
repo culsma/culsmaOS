@@ -33,7 +33,71 @@ InventoryAccounting().require({'tips': 1}, {}, {'tips': 1})
 
 
 def test_workspace_loading_uses_inventory_accounting():
-    source = (ROOT / 'src/culsma_os/workspace_manager/state/loading.py').read_text()
+    source = (ROOT / 'src/culsma_os/workspace_manager/state/consumables.py').read_text()
     tree = ast.parse(source)
     assert any(isinstance(n, ast.ImportFrom) and n.module == 'culsma_os.resource_manager.interactors'
                and any(a.name == 'InventoryAccounting' for a in n.names) for n in ast.walk(tree))
+
+
+def test_only_state_and_composition_root_can_construct_workstation_writers():
+    root = ROOT / 'src/culsma_os'
+    public_types = {'StationPathInteractor', 'ExecutionPermit', 'ResourceConflict', 'RunReleaseConfirmation'}
+    for path in root.rglob('*.py'):
+        if ((root / 'workspace_manager/state') in path.parents or (root / 'resource_manager') in path.parents
+                or path == root / 'bootstrap.py'):
+            continue
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                module = node.module or ''
+                if 'workspace_manager.state.' in module and not module.endswith(('.manager', '.models')):
+                    assert {a.name for a in node.names} <= public_types, (path, module)
+                assert not module.endswith('resource_manager.repository') and 'resource_manager.repositories' not in module, (path, module)
+            if isinstance(node, ast.Call):
+                call = ast.unparse(node.func)
+                assert not call.endswith(('.evidence.ingest', '.evidence.record_stop', '.evidence.record_intent',
+                    '.motion.register',
+                    '.motion.reject', '.motion.record_intent', '.positions.register', '.positions.reject',
+                    '.positions.record_intent', '.usage.record', '.usage.record_stop',
+                    '.record_usage')), (path, call)
+                assert call != 'WorkspaceStateManager', (path, call)
+                if call == 'WorkspaceAddressBindings':
+                    assert path == root / 'workspace_manager/preview.py', path
+
+
+def test_journal_never_posts_inventory_on_receipt_or_stop():
+    for path in (ROOT / 'src/culsma_os/event_journal').rglob('*.py'):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                assert node.func.attr not in {'record_usage', 'record', 'synchronize_usage'}, path
+
+
+def test_state_has_no_motion_planner_driver_or_run_recovery():
+    state = ROOT / 'src/culsma_os/workspace_manager/state'
+    for path in state.rglob('*.py'):
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                assert not (node.module or '').startswith((
+                    'culsma_os.scheduler', 'culsma_os.recovery_manager', 'culsma_os.driver_framework',
+                    'culsma_os.device_manager', 'culsma_os.lifecycle_manager')), path
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                assert node.func.attr not in {
+                    'project_move', 'route_intents', 'dispatch_move', 'restore_supply_loads',
+                    'restore_consumable_positions', 'reconcile_unfinished_runs'}, path
+
+
+def test_planning_and_preview_have_no_workstation_writers():
+    workspace = ROOT / 'src/culsma_os/workspace_manager'
+    for name in ('movement_planning.py', 'preview.py'):
+        for node in ast.walk(ast.parse((workspace / name).read_text())):
+            if isinstance(node, ast.ImportFrom):
+                assert 'state' not in (node.module or '').split('.')
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                assert node.func.attr not in {'apply', 'register', 'record_intent', 'record_pending'}
+
+
+def test_storage_package_preserves_driver_station_path_import():
+    from culsma_os.workspace_manager.state.storage import StationPathInteractor
+    from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor as Owner
+    assert StationPathInteractor is Owner

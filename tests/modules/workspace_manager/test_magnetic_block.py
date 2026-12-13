@@ -79,7 +79,7 @@ def test_block_unknown_removal(tmp_path,monkeypatch,after_return):
         assert app.client.lifecycle.conditions.outstanding(identity)
         assert len(app.host.gateway.port.session.magnetic.receipts)==1
         assert app.host.gateway.port.session.motion.state['uncertain']
-        assert app.client.lifecycle.operations.motions.motion.repository.pending('opentrons')
+        assert app.client.lifecycle.operations.resource.positions.repository.pending('opentrons')
     finally:app.close()
     restarted=OSApplicationFactory().build(context)
     try:

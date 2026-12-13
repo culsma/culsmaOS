@@ -7,7 +7,7 @@ import subprocess
 import sys
 import pytest
 from tests.support.common import FakeSessionFactory, ProgramFixture
-from culsma_os.workspace_manager.state.models import ResourceConflict
+from culsma_os.workspace_manager.state.occupancy import ResourceConflict
 
 
 @pytest.mark.integration
@@ -222,8 +222,8 @@ finally:
             assert other.execute(request.plan, request.state).ok
             assert factory.ports[1].remaining == 92
             assert other.client.lifecycle.evidence.known_consumption("fake") == {"tips":4}
-            owner = other.client.lifecycle.reservations
-            assert owner.usage.known("fake") == {"tips":4}
+            workspace = other.client.lifecycle.operations.resource
+            assert workspace.usage.known("fake") == {"tips":4}
         finally:
             first.close()
             other.close()
@@ -269,9 +269,9 @@ class TestStationUsageMigration:
             assert app.client.lifecycle.evidence.known_consumption('fake') == {'tips':4}
             app.client.start()
             assert factory.ports[-1].remaining == 92
-            assert app.client.lifecycle.reservations.usage.known('fake') == {'tips':4}
-            app.client.lifecycle.evidence.synchronize_device_usage('fake')
-            assert app.client.lifecycle.reservations.usage.known('fake') == {'tips':4}
+            assert app.client.lifecycle.operations.resource.usage.known('fake') == {'tips':4}
+            app.client.lifecycle.operations.resource.restore('fake')
+            assert app.client.lifecycle.operations.resource.usage.known('fake') == {'tips':4}
         finally:
             app.close()
 
@@ -427,3 +427,42 @@ class TestTerminalReservationRecovery:
         assert result['status'] == 'cancelled' and not result['ok']
         assert factory.ports[-1].executions == []
 
+
+
+@pytest.mark.integration
+def test_building_a_candidate_does_not_change_stock_before_start(tmp_path):
+    app = FakeSessionFactory().open(tmp_path)
+    try:
+        db = app.host.connections[8]
+        query = "SELECT state FROM os_current_stock WHERE device_id='fake' AND resource_id='tips'"
+        assert db.execute(query).fetchone() is None
+        app.client.start()
+        assert json.loads(db.execute(query).fetchone()[0])['capacity'] == 96
+    finally:
+        app.close()
+
+
+@pytest.mark.integration
+def test_normal_restart_reads_open_actions_and_current_inventory_only(tmp_path):
+    factory = FakeSessionFactory()
+    first = factory.open(tmp_path)
+    try:
+        request = ProgramFixture.request()
+        assert first.execute(request.plan, request.state).ok
+    finally:
+        first.close()
+    reopened = factory.open(tmp_path)
+    try:
+        sql = []
+        for db in reopened.host.connections:
+            db.set_trace_callback(sql.append)
+        reopened.client.start()
+        assert factory.ports[-1].remaining == 94
+        assert factory.ports[-1].executions == []
+        assert sum('FROM os_open_attempts' in q for q in sql) == 1
+        assert any('FROM os_current_stock' in q for q in sql)
+        assert not [q for q in sql if any('FROM ' + table in q for table in (
+            'os_attempts', 'os_evidence', 'os_attempt_stops', 'os_station_usage',
+            'os_supply_loads', 'os_motion_registrations'))]
+    finally:
+        reopened.close()

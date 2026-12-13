@@ -48,7 +48,7 @@ def test_move_transfer_return_matches_language(tmp_path, monkeypatch, pipette):
         attempts = app.client.lifecycle.evidence.attempts_for_run(identity)
         assert len(attempts) == 4
         assert all(motions.registered(a, app.client.lifecycle.evidence.find_evidence(a.effect_id))
-            for a in attempts if motions.motion.is_move_attempt(a))
+            for a in attempts if motions.is_move_attempt(a))
         assert not app.client.lifecycle.operations.resource.occupied()
     finally:
         app.close()
@@ -110,7 +110,7 @@ def test_unknown_move_blocks_transfer_and_restart(tmp_path, monkeypatch):
 def test_saved_evidence_repairs_position_without_replay(tmp_path, monkeypatch, point):
     plan, context, app = MotionFixture().build(tmp_path)
     identity, pending = MotionFixture().waiting(app, plan)
-    motion = app.client.lifecycle.operations.motions.motion
+    motion = app.client.lifecycle.operations.resource.positions
     original = motion.register
     def crash(*args, **kwargs):
         if point == "after-registration": original(*args, **kwargs)
@@ -207,7 +207,7 @@ def test_cancel_repairs_completed_motion_without_pipetting(tmp_path, monkeypatch
     plan, context, app = MotionFixture().build(tmp_path)
     identity, pending = MotionFixture().waiting(app, plan)
     def crash(*args, **kwargs): raise KeyboardInterrupt("before position registration")
-    monkeypatch.setattr(app.client.lifecycle.operations.motions.motion, "register", crash)
+    monkeypatch.setattr(app.client.lifecycle.operations.resource.positions, "register", crash)
     try:
         with pytest.raises(KeyboardInterrupt): app.client.lifecycle.operations.dispatch_ready(identity)
         app.client.lifecycle.tasks.request_cancel(identity)
@@ -231,11 +231,11 @@ def test_repeated_runs_keep_position_history_and_do_not_double_register(tmp_path
         for expected in (2, 4):
             result = app.execute(plan, init_state(plan))
             assert result.ok
-            motion = app.client.lifecycle.operations.motions.motion
+            motion = app.client.lifecycle.operations.resource.positions
             assert motion.positions()[0] == expected
             identity = result.user_result["os"]["run_id"]
             for attempt in app.client.lifecycle.evidence.attempts_for_run(identity):
-                if motion.is_move_attempt(attempt):
+                if app.client.lifecycle.operations.motions.is_move_attempt(attempt):
                     motion.register(attempt, app.client.lifecycle.evidence.find_evidence(attempt.effect_id))
             assert motion.positions()[0] == expected
         assert len(app.host.gateway.port.session.motion.receipts) == 4
@@ -243,3 +243,25 @@ def test_repeated_runs_keep_position_history_and_do_not_double_register(tmp_path
     finally:
         app.close()
 
+
+
+def test_preview_projects_a_move_without_opening_station_tables_or_mutating_positions():
+    import sqlite3
+    from types import SimpleNamespace
+    from culsma_os.workspace_manager.preview import WorkspacePreview
+
+    snapshot = SimpleNamespace(labware_geometries={}, motion_capabilities={
+        'movable_labware': ['plate'], 'destinations': ['source', 'receiver']})
+    initial = {'plate': 'source'}
+    with sqlite3.connect(':memory:') as connection:
+        _, planner = WorkspacePreview.build(connection, snapshot, {'locations': []},
+                                             {'bindings': {}}, initial)
+        projected = planner.project_move('plate', 'source', 'receiver', planner.positions())
+        assert projected == (1, {'plate': 'receiver'})
+        assert initial == {'plate': 'source'}
+        initial.clear()
+        assert planner.positions() == (0, {'plate': 'source'})
+        assert not hasattr(planner, 'register') and not hasattr(planner, 'repository')
+        assert not connection.execute(
+            "SELECT name FROM sqlite_master WHERE name IN ('os_labware_positions', 'os_station_motion_intents')"
+        ).fetchall()

@@ -1,7 +1,7 @@
 """Single run-state writer; device and resource facts stay with their owners."""
 from dataclasses import replace
 from ..models import RunRecord, RunFinalizationProof, SemanticHostPort
-from culsma_os.workspace_manager.state.models import RunReleaseConfirmation
+from culsma_os.workspace_manager.state.reservations import RunReleaseConfirmation
 
 
 class RunStateInteractor:

@@ -141,12 +141,15 @@ class TestSystemConfiguration:
         restarted = OSApplicationFactory().build(context)
         try:
             owner = restarted.client.lifecycle.reservations.get(run_id)
-            registered = restarted.client.lifecycle.device.get('opentrons')
+            device = restarted.client.lifecycle.device
+            registered = device.repository.get('opentrons')
             assert getattr(registered, field).endswith('-changed')
+            assert device.get('opentrons') == device.configured_snapshot != registered
             with pytest.raises(ValueError, match='DEVICE_SESSION_CONFIGURATION_MISMATCH'):
                 restarted.client.take_over_run(run_id)
             assert restarted.client.lifecycle.reservations.get(run_id) == owner
-            assert restarted.client.lifecycle.device.get('opentrons') == registered
+            assert device.repository.get('opentrons') == registered
+            assert device.get('opentrons') == device.configured_snapshot
             restarted.client.start()
             assert restarted.client.get_run(run_id).status == 'needs_reconciliation'
             assert not restarted.host.gateway.port.session.backend.protocol.commands()

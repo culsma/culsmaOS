@@ -13,7 +13,7 @@ from culsma.driver.stub import StubDriver
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import HostBuildContext, RunRequest
 from culsma_os.transfer_engine.models import TransferRequest
-from culsma_os.workspace_manager.state.bindings_repository import SqliteSpaceRepository
+from culsma_os.workspace_manager.repositories.address_bindings import SqliteSpaceRepository
 from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture, BUFFER
 
 

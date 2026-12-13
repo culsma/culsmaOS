@@ -32,6 +32,9 @@ class EvidenceInteractor:
     def find_evidence(self, effect_id):
         return self.repository.find_evidence(effect_id)
 
+    def acknowledge(self, attempt_id):
+        self.repository.acknowledge(attempt_id)
+
     def request_cancellation(self, run_id):
         self.repository.request_cancellation(run_id)
 
@@ -41,8 +44,11 @@ class EvidenceInteractor:
     def find_stop(self, attempt_id):
         return self.repository.find_stop(attempt_id)
 
-    def record_stop(self, attempt, proof):
-        if (self.find_attempt_by_id(attempt.attempt_id) != attempt
+    def record_stop(self, attempt, proof, reserved, positions):
+        import json
+        stored = self.find_attempt_by_id(attempt.attempt_id)
+        # A live plan can contain tuples. SQLite returns their JSON array representation.
+        if (stored is None or asdict(stored) != json.loads(json.dumps(asdict(attempt)))
                 or proof.get('attempt_id') != attempt.attempt_id or proof.get('mode') != attempt.mode
                 or proof.get('state') != 'stopped' or not isinstance(proof.get('evidence_ref'), str)
                 or not proof['evidence_ref'] or not self.cancellation_requested(attempt.run_id)):
@@ -50,37 +56,11 @@ class EvidenceInteractor:
         old = self.find_stop(attempt.attempt_id)
         if old is not None:
             return old
-        # Unknown consumption reserves the planned maximum; it is not a claim
-        # that tips were actually picked up. Never reuse a possibly used tip.
-        receipt = self.find_evidence(attempt.effect_id)
-        requirements = attempt.context.get('description', {}).get('resource_requirements', {})
-        if 'child_evidence_ids' in proof and (attempt.context['description'].get('processing_rounds')
-                                             or 'dispatch_stages' in attempt.context['description']):
-            requirements = {}  # Only the dispatched children physically consumed supplies.
-        consumed = receipt.consumed_resources if receipt is not None else {}
-        remaining = ({key: max(0, count - consumed.get(key, 0)) for key, count in requirements.items()}
-                     if receipt is None or receipt.outcome == 'unknown' else {})
-        if any(type(count) is not int or count < 0 for count in remaining.values()):
-            raise ValueError('ATTEMPT_STOP_CONSUMPTION_INVALID')
         value = {**proof, 'run_id': attempt.run_id, 'effect_id': attempt.effect_id,
-                 'stop_id': attempt.attempt_id + ':stop', 'reserved_consumption': remaining}
-        planned = attempt.context.get('description', {}).get('resource_positions', {})
-        confirmed = receipt.payload.get('consumable_positions', {}) if receipt is not None else {}
-        positions = {}
-        for resource, count in remaining.items():
-            available = [p for p in planned.get(resource, []) if p not in confirmed.get(resource, [])]
-            if count and len(available) == count:
-                positions[resource] = available
-        value['reserved_positions'] = positions
+                 'stop_id': attempt.attempt_id + ':stop', 'reserved_consumption': reserved,
+                 'reserved_positions': positions}
         self.repository.record_stop(attempt.attempt_id, value)
-        self.synchronize_stop_usage(attempt, value)
         return value
-
-    def synchronize_stop_usage(self, attempt, stop):
-        if self.usage:
-            self.usage.record(ExecutionEvidence(stop['stop_id'], attempt.run_id, attempt.effect_id,
-                attempt.attempt_id, attempt.mode, 'unknown', {'stop': stop, 'consumable_positions': stop.get('reserved_positions', {})}, stop['reserved_consumption']),
-                attempt.context['device_id'])
 
     def normalize(self, attempt, receipt):
         matching = (
@@ -107,7 +87,6 @@ class EvidenceInteractor:
 
     def ingest(self, evidence):
         self.repository.ingest(evidence)
-        self.synchronize_usage(evidence)
         return evidence
 
     def record_run_event(self, event):
@@ -213,20 +192,6 @@ class EvidenceInteractor:
     def attempts_for_run(self, run_id):
         return self.repository.attempts_for_run(run_id)
 
-    def synchronize_usage(self, evidence):
-        if self.usage:
-            attempt = self.find_attempt(evidence.effect_id)
-            self.usage.record(evidence, attempt.context["device_id"])
-
-    def synchronize_device_usage(self, device_id):
-        for evidence in self.repository.for_device(device_id):
-            self.synchronize_usage(evidence)
-        for attempt in self.repository.attempts_for_device(device_id):
-            stop = self.find_stop(attempt.attempt_id)
-            if stop:
-                self.synchronize_stop_usage(attempt, stop)
-
-
     def record_logical_completion(self, completion):
         if (completion.mode not in ("simulation", "physical") or completion.payload.get("device_action") is not False
                 or completion.payload.get("completion_kind") != "logical"):
@@ -243,6 +208,9 @@ class EvidenceInteractor:
         if logical is not None and (physical is not None or self.find_attempt(effect_id) is not None):
             raise ValueError("LOGICAL_PHYSICAL_CONFLICT")
         return logical if logical is not None else physical
+
+    def pending_for_device(self, device_id):
+        return self.repository.pending_for_device(device_id)
 
     def attempts_for_device(self, device_id):
         return self.repository.attempts_for_device(device_id)

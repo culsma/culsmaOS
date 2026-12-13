@@ -11,7 +11,7 @@ import pytest
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.device_manager.models import DeviceConfigurationSnapshot
 from culsma_os.program_manager.models import HostBuildContext
-from culsma_os.workspace_manager.state.storage import StationPathInteractor
+from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor
 from culsma_os.storage import ReadOnlyDatabaseSnapshot
 from tests.support.integration.resident_host import ResidentHarness, GateSessionFactory
 from tests.support.integration.resident_docking import ResidentDockingHarness, ObservedMotionFactory
@@ -27,6 +27,15 @@ def test_missing_stores_stay_absent_and_no_driver_is_loaded(tmp_path):
     assert result['hardware_observed'] is False
     assert result['resources']['station_accounting']=='unavailable'
     assert not context.database_path.parent.exists() and not context.station_root.exists()
+
+
+def test_unready_resident_never_publishes_last_admission_as_current(tmp_path):
+    fixture = InspectionFixture(tmp_path)
+    assert fixture.query()['configuration_source'] == 'last_admission'
+    inspector = OSApplicationFactory({}).build_device_inspector(fixture.context, lambda: None)
+    result = inspector.execute()
+    assert result['configuration_source'] == 'unavailable'
+    assert result['devices'] == []
 
 
 def test_schema_is_not_created_in_existing_empty_store(tmp_path):
@@ -93,6 +102,36 @@ def test_position_requires_both_receipt_and_registration(tmp_path,outcome,regist
     assert fixture.dump()==before
 
 
+def test_simulated_motion_does_not_invalidate_physical_position_on_read_or_restart(tmp_path):
+    from contextlib import nullcontext
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from culsma_os.driver_framework.execution_mode import ExecutionMode, ExecutionSelection
+    from culsma_os.workspace_manager.state.labware_positions import LabwarePositions
+    from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
+
+    fixture = InspectionFixture(tmp_path)
+    fixture.attempt(outcome='completed')
+    device = replace(fixture.device, mode='physical', configuration_revision='r2')
+    context = replace(fixture.context, execution_selection=ExecutionSelection(ExecutionMode.PHYSICAL))
+    inspector = OSApplicationFactory({}).build_device_inspector(context, lambda: device)
+    with inspector.state.session():
+        journal = inspector.state.inspection.evidence.inspect(device.device_id, mode=device.mode)
+    operation, = journal.operations
+    assert operation.attempt.mode == 'simulation'
+    with sqlite3.connect(fixture.station) as connection:
+        repository = SqliteLabwarePositionRepository(connection)
+        repository.initialize(device.device_id, 'r2', {'plate': 'D2'})
+        motion = LabwarePositions(repository, device, str(context.database_path))
+        motion.initialize(SimpleNamespace(pending_for_device=lambda _: (operation,)),
+                          SimpleNamespace(station_guard=nullcontext, run_stores=lambda: ()))
+        assert not repository.pending(device.device_id)
+    with inspector.state.session() as resources:
+        positions = inspector.state.get(device, resources)['positions']
+    assert positions['current'] == {'plate': 'D2'}
+    assert inspector.execute()['devices'][0]['positions'] == positions
+
+
 def test_configuration_change_keeps_recorded_position_current(tmp_path):
     fixture=InspectionFixture(tmp_path)
     fixture.attempt(outcome='completed',registered=True)
@@ -134,6 +173,7 @@ def test_resident_cli_before_admission_and_during_slow_device(tmp_path):
     try:
         initial=host.client.execute({'action':'device-status'})
         assert initial['registration']=='not_recorded'
+        assert initial['configuration_source']=='active' and initial['devices'][0]['device_id']=='fake'
         assert len(sessions.ports)==1 and not sessions.ports[0].executions
         run_id=host.submit()['run_id']
         assert sessions.entered.wait(5)
@@ -159,6 +199,37 @@ def test_resident_cli_before_admission_and_during_slow_device(tmp_path):
     finally:host.stop()
 
 
+def assert_workspace_placement(host, expected):
+    state = host.client.execute({'action':'workspace-state','workspace_state_origin':'operator',
+                                 'workspace_state_request':{'action':'read'}})
+    assert state['positions'] == expected['current']
+    assert state['revision'] == expected['revision']
+    assert state['position_state'] == expected
+    if expected['status'] == 'unknown':
+        assert state['position_choices'] == {} and not state['editable']
+
+
+@pytest.mark.integration
+def test_motion_in_flight_then_confirmed_has_one_position_view(tmp_path):
+    probe = ObservedMotionFactory(gate_kind='PreparedLabwareMove')
+    host = ResidentDockingHarness(tmp_path, probe).start()
+    try:
+        run_id = host.submit()['run_id']
+        assert probe.entered.wait(5)
+        pending = host.client.execute({'action':'device-status'})['devices'][0]['positions']
+        assert pending['status'] == 'unknown' and pending['current'] is None
+        assert_workspace_placement(host, pending)
+        host.client.execute({'action':'pause','run_id':run_id})
+        probe.release.set()
+        host.wait(lambda: host.status(run_id)['status']=='paused')
+        confirmed = host.client.execute({'action':'device-status'})['devices'][0]['positions']
+        assert confirmed['current']['assay'] == 'module:heater'
+        assert_workspace_placement(host, confirmed)
+    finally:
+        probe.release.set()
+        host.stop()
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize('fault,position,unknown_motion',[
     ('move-after','D1',True),('heat-stop','module:heater',False)])
@@ -179,6 +250,7 @@ def test_real_simulator_unknown_query_survives_restart(tmp_path,fault,position,u
         else:
             assert device['positions']['current']['assay']==position
         assert device['unresolved_operations'][-1]['status']=='unknown'
+        assert_workspace_placement(host, device['positions'])
         assert device['consumables']['tips']['available_from_records'] is None
         assert probe.dispatches==before
     finally:host.stop()
@@ -186,6 +258,7 @@ def test_real_simulator_unknown_query_survives_restart(tmp_path,fault,position,u
     try:
         result=restarted.client.execute({'action':'device-status'})
         assert result['devices']==report['devices']
+        assert_workspace_placement(restarted, result['devices'][0]['positions'])
         assert result['resources']['locks']==report['resources']['locks']
         assert not restarted.sessions.dispatches
     finally:restarted.stop()
@@ -214,10 +287,10 @@ def test_real_simulator_completed_queue_reports_registered_position_and_shared_t
 def test_inspection_ownership_and_read_only_architecture():
     files={
         'device_manager/repository.py':{'os_devices'},
-        'workspace_manager/state/positions_repository.py':{'os_layouts','os_labware_positions','os_motion_registrations','os_station_motion_intents','os_workspace_imports'},
-        'workspace_manager/state/inspection_repository.py':{'os_resource_locks','os_permits','os_run_reservations','os_run_resources'},
-        'resource_manager/repository.py':{'os_station_usage','os_supply_loads'},
-        'event_journal/repositories/inspection.py':{'os_attempts','os_evidence','os_logical_completions','os_attempt_stops'},
+        'workspace_manager/state/storage/positions.py':{'os_layouts','os_labware_positions','os_motion_registrations','os_station_motion_intents','os_workspace_imports','os_workspace_updates'},
+        'workspace_manager/state/storage/current_state.py':{'os_resource_locks','os_permits','os_run_reservations','os_run_resources','os_open_attempts','os_run_stores'},
+        'resource_manager/repository.py':{'os_station_usage','os_supply_loads','os_stock_initialized','os_current_stock','os_pending_loads'},
+        'event_journal/repositories/inspection.py':{'os_attempts','os_evidence','os_logical_completions','os_attempt_stops','os_open_attempts'},
         'material_system/repositories/inspection.py':{'os_material_changes'},
     }
     import re
@@ -312,10 +385,11 @@ def test_failed_query_closes_read_transaction_without_changing_records(tmp_path,
     before=fixture.dump()
     def unavailable(*args):raise ValueError('test observation failure')
     with monkeypatch.context() as change:
-        change.setattr(fixture.inspector.workspace,'inspect',unavailable)
+        change.setattr(fixture.inspector.state.inspection.positions,'inspect',unavailable)
         with pytest.raises(ValueError,match='test observation failure'):
             fixture.query()
-    assert fixture.inspector.snapshot.connection is None and not fixture.inspector.snapshot.active
+    for store in (fixture.inspector.state.inspection.store.local, fixture.inspector.state.inspection.store.station):
+        assert store.connection is None and not store.active
     assert fixture.query()['registration']=='recorded'
     assert fixture.dump()==before
 

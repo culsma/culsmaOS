@@ -38,6 +38,11 @@ class SqliteTaskRepository:
                 "CREATE TABLE IF NOT EXISTS os_run_outbox(event_id TEXT PRIMARY KEY,run_id TEXT,status TEXT,revision INTEGER,published INTEGER DEFAULT 0)"
             )
 
+            connection.execute("""CREATE INDEX IF NOT EXISTS os_unfinished_runs ON os_runs(run_id)
+                WHERE status NOT IN ('completed','failed','cancelled') OR body_outcome IS NULL""")
+            connection.execute("""CREATE INDEX IF NOT EXISTS os_unpublished_events ON os_run_outbox(revision)
+                WHERE published=0""")
+
     def save(self, record, *, queue_submission=None):
         with self.connection:
             row = self.connection.execute(

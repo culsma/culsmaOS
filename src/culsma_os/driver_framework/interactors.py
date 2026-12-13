@@ -1,3 +1,5 @@
+from culsma_os.diagnostics.models import OperationKind
+from culsma_os.diagnostics.reporting import DiagnosticReporter
 from .models import (
     DeviceExecutionPort,
     PreparedDevicePlan,
@@ -331,13 +333,20 @@ class NormalizedReceiptInteractor:
     def __init__(self, fault_mapper=None, fault_schema=1):
         negotiate = getattr(fault_mapper, 'with_fault_schema', None)
         self.fault_mapper = negotiate(fault_schema) if callable(negotiate) else fault_mapper
+        self.reporter = DiagnosticReporter(self.fault_mapper)
 
     def preparation(self, error, operation_id):
         from .models import DevicePreparationError
         if self.fault_mapper is None:
             return error
-        faults = DeviceFaultInteractor().validate(self.fault_mapper.preparation(error, operation_id))
-        return DevicePreparationError(getattr(error, 'code', 'DEVICE_PREPARATION_REJECTED'), str(error), faults)
+        try:
+            faults = DeviceFaultInteractor().validate(self.fault_mapper.preparation(error, operation_id))
+        except Exception:
+            faults, issues = (), ('preparation_fault_invalid',)
+        else:
+            issues = self.reporter.enrich(faults, OperationKind.DEVICE_PREPARE)
+        return DevicePreparationError(getattr(error, 'code', 'DEVICE_PREPARATION_REJECTED'),
+                                      str(error), faults, reporting_issues=issues)
 
     def map(self, plan, payload):
         from copy import deepcopy
@@ -393,6 +402,10 @@ class NormalizedReceiptInteractor:
                 details.pop('faults', None)
         elif not matches:
             details.pop('faults', None)
+        # Enrich only validated evidence after resolving identity and outcome.
+        issues = self.reporter.enrich(details.get('faults', ()), OperationKind.DEVICE_EXECUTE)
+        if issues:
+            details['reporting_issues'] = list(issues)
         return DeviceReceipt(
             outcome,
             plan.context.mode,

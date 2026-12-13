@@ -41,6 +41,14 @@ class AttemptObservation:
     evidence: ExecutionEvidence | None
     stop: dict | None = None
 
+    @classmethod
+    def from_row(cls, row):
+        import json
+        attempt, receipt, stop = row
+        return cls(AttemptRecord(**json.loads(attempt)),
+                   ExecutionEvidence(**json.loads(receipt)) if receipt else None,
+                   json.loads(stop) if stop else None)
+
 
 @dataclass(frozen=True)
 class DeviceEvidenceObservation:

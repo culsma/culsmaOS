@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import json
 import pytest
 from culsma_os.lifecycle_manager.interactors import ConfigurationPreparationInteractor
-from culsma_os.workspace_manager.state.inspection import WorkspaceStateInspectionInteractor
+from culsma_os.workspace_manager.state.current import CurrentWorkspaceState
 from culsma_driver_hamilton.integrations.culsma_os.interactors.configuration_snapshot import HamiltonConfigurationSnapshotInteractor
 from tests.support.integration.hamilton import fixture
 
@@ -16,10 +16,10 @@ def history_devices(device_id, rack, consumed):
                      permits=[], locks=[], station_reservations=[], station_locks=[], supply_loads=[],
                      local_accounting='recorded', station_accounting='recorded')
     evidence = SimpleNamespace(known_consumption={},reserved_consumption={},evidence_ids=[],accounting='recorded')
-    inspection = WorkspaceStateInspectionInteractor(None, None)
-    inspection.inspect = lambda: resources
-    return SimpleNamespace(snapshot=nullcontext(),station_snapshot=nullcontext(),workspace_snapshot=None,
-                           resources=inspection,evidence=SimpleNamespace(inspect=lambda *args,**kw:evidence))
+    inspection = CurrentWorkspaceState(None, SimpleNamespace(read=nullcontext), None,
+        SimpleNamespace(inspect=lambda *args,**kw:evidence))
+    inspection.observe = lambda: resources
+    return inspection
 
 
 def test_original_short_pool_conflict_is_detected_before_activation(fixture):
@@ -121,10 +121,19 @@ def test_candidate_only_becomes_durable_after_ready_and_restart_keeps_old(fixtur
     assert restarted.repository.receipt('candidate')['status'] == 'interrupted'
     # Retry uses a new request, and only the ready observation commits the candidate.
     request.request_id = 'candidate-again'
-    status = ResidentStatusInteractor(); status.mark_ready()
+    reader = HamiltonConfigurationSnapshotInteractor()
+    status = ResidentStatusInteractor()
+    original_device = reader.execute(context.config_path)
+    status.mark_ready(original_device)
+    assert status.current_device() is original_device
     restarted.request(request,context,status)
+    assert status.current_device() is None
     candidate = restarted.apply(request.request_id,context)
-    status.mark_ready(); restarted.observe(status)
+    next_device = reader.execute(candidate.config_path)
+    status.mark_ready(next_device)
+    assert status.current_device() is None
+    restarted.observe(status)
+    assert status.current_device() is next_device
     assert restarted.repository.receipt(request.request_id)['status'] == 'applied'
     assert restarted.repository.active()['fingerprint'] == restarted.calculate_fingerprint(candidate)
     assert not status.activation_pending

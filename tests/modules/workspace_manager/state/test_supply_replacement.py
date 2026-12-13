@@ -4,7 +4,8 @@ from dataclasses import asdict, replace
 from types import SimpleNamespace
 import sqlite3
 import pytest
-from culsma_os.workspace_manager.state.loading import SupplyReplacementInteractor, SupplyInteractionInteractor, LoadedConsumablesInteractor
+from culsma_os.workspace_manager.supply_replacement import SupplyReplacement, SupplyInteractionInteractor
+from culsma_os.workspace_manager.state.consumables import LoadedConsumables, SupplyLoadState
 from culsma_os.resource_manager.repository import SqliteSupplyLoadRepository
 from culsma_os.resource_manager.models import SupplyReplacementRequest, SupplyReplacementError
 from culsma_os.auth.interactors import TokenInteractor
@@ -31,7 +32,7 @@ class Stock:
 def system(tmp_path):
     repo=SqliteSupplyLoadRepository(sqlite3.connect(tmp_path/'stock.sqlite3'))
     stock=Stock();devices=SimpleNamespace(execute=lambda:{'devices':[{'device_id':'robot','consumables':{'tips':{'known_consumed':2,'status':'recorded'}}}]})
-    usecase=SupplyReplacementInteractor(repo,SimpleNamespace(guard=nullcontext),stock,devices)
+    usecase=SupplyReplacement(SupplyLoadState(repo),SimpleNamespace(guard=nullcontext),stock,devices)
     req=asdict(SupplyReplacementRequest('replace','new-box',usecase.current()['revision'],'tips',['1','2'],True))
     return SimpleNamespace(repo=repo,stock=stock,usecase=usecase,req=req)
 
@@ -51,7 +52,7 @@ def test_supply_lost_response_reconciliation(system):
     s=system;s.stock.lost=True
     assert s.usecase.execute('replace',s.req,'human',lambda:None)['status']=='applying'
     with pytest.raises(ValueError,match='UNRESOLVED'):s.usecase.require_settled()
-    restarted=SupplyReplacementInteractor(s.repo,s.usecase.guard,s.stock,s.usecase.devices)
+    restarted=SupplyReplacement(SupplyLoadState(s.repo),s.usecase.guard,s.stock,s.usecase.devices)
     assert restarted.execute('status',{'request_id':'new-box'},'human',lambda:None)['status']=='applied'
     assert s.stock.calls==1 and len(s.repo.records())==1
 
@@ -64,7 +65,7 @@ def test_supply_busy_and_unknown_gate(system):
     with pytest.raises(ValueError,match='STALE'):s.usecase.execute('replace',{**s.req,'expected_revision':'b'*64},'human',lambda:None)
     s.stock.lost=True;s.usecase.execute('replace',s.req,'human',lambda:None);s.stock.saved=None;s.stock.drift=True
     assert s.usecase.execute('status',{'request_id':'new-box'},'human',lambda:None)['status']=='applying'
-    stock=LoadedConsumablesInteractor(SimpleNamespace(get=lambda _:SimpleNamespace(consumable_capacities={'tips':2})),SimpleNamespace(known_consumption=lambda _:{}),s.repo)
+    stock=LoadedConsumables(lambda _:SimpleNamespace(consumable_capacities={'tips':2}),SimpleNamespace(known_consumption=lambda _:{}),s.repo)
     with pytest.raises(ValueError,match='UNRESOLVED'):stock.require('another-device',{'tips':1})
     s.stock.drift=False
     assert s.usecase.execute('status',{'request_id':'new-box'},'human',lambda:None)['status']=='rejected'
@@ -90,7 +91,7 @@ def test_new_load_restores_cursor_even_when_consumption_count_is_unchanged():
     calls=[]
     port=SimpleNamespace(restore_consumables=lambda value:calls.append(dict(value)))
     device=DeviceInteractor(None,port)
-    device.consumables=SimpleNamespace(restore=lambda port,identifier:{'tips':0})
+    device.workspace_state=SimpleNamespace(manual_placement=lambda _:None, current_loads=lambda identifier:({}, {'tips':0}))
     device.restore_consumables('robot',None)
     device.restore_consumables('robot',None)
     assert calls==[{'tips':0},{'tips':0}]
@@ -135,3 +136,13 @@ def test_pending_manual_model_load_is_restored_only_inside_replacement(system):
     assert state['restored'] == 1
     assert s.usecase.current()['current_load']['request_id'] == request['request_id']
     assert state['restored'] == 1
+
+
+def test_replacement_uses_current_rows_even_when_no_history_is_requested(system, monkeypatch):
+    s = system
+    monkeypatch.setattr(s.repo, 'records', lambda *args: pytest.fail('replacement read the load history'))
+    result = s.usecase.execute('replace', s.req, 'human', lambda: None)
+    view = s.usecase.current(include_history=False)
+    assert view['current_load'] == result
+    assert view['pending'] == [] and view['history'] == []
+    s.usecase.require_settled()

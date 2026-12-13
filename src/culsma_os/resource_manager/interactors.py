@@ -2,6 +2,16 @@ class InventoryUsageInteractor:
     def __init__(self, repository):
         self.repository = repository
 
+    def source_imported(self, device_id, source):
+        return self.repository.stock.source_imported(device_id, source)
+
+    def finish_import(self, device_id, source):
+        self.repository.stock.finish_import(device_id, source)
+
+    def recorded(self, evidence, device_id):
+        return self.repository.matches_usage(evidence.evidence_id, device_id, evidence.consumed_resources,
+                                             evidence.mode, evidence.payload.get('consumable_positions'))
+
     def record(self, evidence, device_id):
         if evidence.mode not in ("simulation", "physical"):
             raise ValueError("STATION_USAGE_MODE_UNSUPPORTED")
@@ -28,6 +38,11 @@ class InventoryUsageInteractor:
 class InventoryAccounting:
     """Stock arithmetic using supplied inventory data, without workstation objects."""
 
+    def active_loads(self, records, mode):
+        """Latest applied load per resource within one inventory scope, in ledger order."""
+        return {row['resource_id']: row for row in records
+                if row['status'] == 'applied' and row.get('mode', 'simulation') == mode}
+
     def capacities(self, configured, loads):
         values = dict(configured)
         for resource, load in loads.items():
@@ -35,9 +50,13 @@ class InventoryAccounting:
                 values[resource] = len(load['positions'])
         return values
 
+    def usage_since_load(self, configured, totals, loads):
+        """Keep inconsistent deltas visible for inspection and reconciliation."""
+        return {resource: totals.get(resource, 0) - (loads[resource]['baseline'] if resource in loads else 0)
+                for resource in configured}
+
     def consumption(self, configured, totals, loads):
-        current = {resource: totals.get(resource, 0) - (loads[resource]['baseline'] if resource in loads else 0)
-                   for resource in configured}
+        current = self.usage_since_load(configured, totals, loads)
         if any(value < 0 for value in current.values()):
             raise ValueError('SUPPLY_ACCOUNTING_STALE')
         return current

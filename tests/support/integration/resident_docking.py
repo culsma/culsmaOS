@@ -61,7 +61,7 @@ class ObservedMotionPort:
 
 def opentrons_motion_database(context):
     from culsma_os.driver_framework.execution_mode import ExecutionSelectionInteractor, motion_state_database
-    from culsma_os.workspace_manager.state.storage import StationPathInteractor
+    from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor
 
     selection = ExecutionSelectionInteractor().selection(OpentronsSessionFactory(), context)
     return motion_state_database(StationPathInteractor().database_path(context), selection.mode, selection.simulator)

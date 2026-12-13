@@ -11,7 +11,7 @@ from culsma.driver.stub import StubDriver
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import HostBuildContext, RunRequest
 from culsma_os.transfer_engine.models import TransferRequest
-from culsma_os.workspace_manager.state.bindings_repository import SqliteSpaceRepository
+from culsma_os.workspace_manager.repositories.address_bindings import SqliteSpaceRepository
 from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture, BUFFER
 from tests.support.transfer_engine.plate96 import PlateFixture
 
@@ -260,10 +260,10 @@ a << [stock:40uL]; b << [a[0]:20uL]; stock << [b[0]:20uL];'''
         finally:app.close()
 
     def test_geometry_snapshot_roundtrip_and_staleness(self,tmp_path):
-        from culsma_os.workspace_manager.state.bindings import SpaceInteractor
+        from culsma_os.workspace_manager.address_bindings import WorkspaceAddressBindings
         from types import SimpleNamespace
         conn=sqlite3.connect(tmp_path/'geometry.sqlite3');repo=SqliteSpaceRepository(conn)
-        space=SpaceInteractor(repo,{'alloc':SimpleNamespace(labware='p',well='A1')},{('p','A1'):200},{'p':(4,6)})
+        space=WorkspaceAddressBindings(repo,{'alloc':SimpleNamespace(labware='p',well='A1')},{('p','A1'):200},{'p':(4,6)})
         step=SimpleNamespace(op='AllocContainer',step_id='alloc',args={
             'kind':'well','carrier_kind':'plate','carrier_id':'P','container_namespace':'N',
             'carrier_position':'A1','carrier_rows':{'kind':'IRQuantity','value':4,'unit':None},

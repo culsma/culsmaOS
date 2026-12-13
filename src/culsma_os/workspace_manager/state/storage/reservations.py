@@ -1,145 +1,9 @@
 from contextlib import contextmanager
 import json
 from typing import Protocol
-from .models import ExecutionPermit, ResourceConflict
+from ..occupancy import ResourceConflict
+from ..reservations import RunReservation
 
-class OccupancyRepository(Protocol):
-
-    def acquire(self, permit: ExecutionPermit) -> None: ...
-
-    def authorize(self, permit: ExecutionPermit) -> None: ...
-
-    def validate_authorized(self, permit: ExecutionPermit) -> None: ...
-
-    def validate(self, permit: ExecutionPermit) -> None: ...
-
-    def release(self, attempt_id: str) -> None: ...
-
-    def occupied(self) -> tuple[str, ...]: ...
-
-    def abandon_reserved(self, attempt_id: str) -> None: ...
-
-    def active_attempts(self) -> tuple[str, ...]: ...
-
-
-class SqliteOccupancyRepository:
-
-    def __init__(self, connection):
-        self.connection = connection
-        with connection:
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS os_resource_locks(resource_id TEXT PRIMARY KEY,attempt_id TEXT)"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS os_permits(attempt_id TEXT PRIMARY KEY,effect_id TEXT,resources TEXT,status TEXT)"
-            )
-
-    def acquire(self, permit):
-        with self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
-            existing = self.connection.execute(
-                "SELECT effect_id,resources,status FROM os_permits WHERE attempt_id=?",
-                (permit.attempt_id,),
-            ).fetchone()
-            if existing:
-                if existing != (
-                    permit.effect_id,
-                    json.dumps(permit.resources),
-                    "reserved",
-                ):
-                    raise ResourceConflict("PERMIT_ALREADY_DISPATCHED")
-                self.validate(permit)
-                return
-            for resource in permit.resources:
-                if self.connection.execute(
-                    "SELECT 1 FROM os_resource_locks WHERE resource_id=?", (resource,)
-                ).fetchone():
-                    raise ResourceConflict("RESOURCE_OCCUPIED")
-                self.connection.execute(
-                    "INSERT INTO os_resource_locks VALUES(?,?)",
-                    (resource, permit.attempt_id),
-                )
-            self.connection.execute(
-                "INSERT INTO os_permits VALUES(?,?,?,'reserved')",
-                (permit.attempt_id, permit.effect_id, json.dumps(permit.resources)),
-            )
-
-    def validate(self, permit):
-        row = self.connection.execute(
-            "SELECT effect_id,resources,status FROM os_permits WHERE attempt_id=?",
-            (permit.attempt_id,),
-        ).fetchone()
-        if row != (permit.effect_id, json.dumps(permit.resources), "reserved"):
-            raise ResourceConflict("PERMIT_INVALID")
-        for resource in permit.resources:
-            row = self.connection.execute(
-                "SELECT attempt_id FROM os_resource_locks WHERE resource_id=?",
-                (resource,),
-            ).fetchone()
-            if row != (permit.attempt_id,):
-                raise ResourceConflict("RESOURCE_OWNERSHIP_LOST")
-
-    def validate_authorized(self, permit):
-        row = self.connection.execute("SELECT effect_id,resources,status FROM os_permits WHERE attempt_id=?", (permit.attempt_id,)).fetchone()
-        if row != (permit.effect_id, json.dumps(permit.resources), "authorized"):
-            raise ResourceConflict("GROUP_PERMIT_NOT_AUTHORIZED")
-        if any(self.connection.execute("SELECT attempt_id FROM os_resource_locks WHERE resource_id=?", (resource,)).fetchone() != (permit.attempt_id,) for resource in permit.resources):
-            raise ResourceConflict("RESOURCE_OWNERSHIP_LOST")
-
-    def authorize(self, permit):
-        with self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
-            self.validate(permit)
-            self.connection.execute(
-                "UPDATE os_permits SET status='authorized' WHERE attempt_id=?",
-                (permit.attempt_id,),
-            )
-
-    def release(self, attempt_id):
-        with self.connection:
-            self.connection.execute(
-                "DELETE FROM os_resource_locks WHERE attempt_id=?", (attempt_id,)
-            )
-            self.connection.execute(
-                "UPDATE os_permits SET status='released' WHERE attempt_id=?",
-                (attempt_id,),
-            )
-
-    def abandon_reserved(self, attempt_id):
-        with self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
-            row = self.connection.execute(
-                "SELECT status FROM os_permits WHERE attempt_id=?", (attempt_id,)
-            ).fetchone()
-            if row != ("reserved",):
-                raise ResourceConflict("PERMIT_MAY_BE_ACTIVE")
-            self.connection.execute(
-                "DELETE FROM os_resource_locks WHERE attempt_id=?", (attempt_id,)
-            )
-            self.connection.execute(
-                "UPDATE os_permits SET status='released' WHERE attempt_id=?",
-                (attempt_id,),
-            )
-
-    def occupied(self):
-        return tuple(
-            (
-                r[0]
-                for r in self.connection.execute(
-                    "SELECT resource_id FROM os_resource_locks ORDER BY resource_id"
-                )
-            )
-        )
-
-    def active_attempts(self):
-        return tuple(
-            (
-                row[0]
-                for row in self.connection.execute(
-                    "SELECT attempt_id FROM os_permits WHERE status!='released'"
-                )
-            )
-        )
 
 class RunReservationRepository(Protocol):
     def run_stores(self): ...
@@ -165,6 +29,13 @@ class SqliteRunReservationRepository:
             connection.execute("CREATE TABLE IF NOT EXISTS os_run_reservations(run_id TEXT PRIMARY KEY,record TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS os_run_resources(resource_id TEXT PRIMARY KEY,run_id TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS os_run_releases(run_id TEXT PRIMARY KEY,proof TEXT NOT NULL)")
+            connection.execute("""CREATE INDEX IF NOT EXISTS os_active_reservations
+                ON os_run_reservations(run_id) WHERE json_extract(record,'$.status')='active'""")
+            connection.execute('BEGIN IMMEDIATE')
+            if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='os_run_stores'").fetchone():
+                connection.execute('CREATE TABLE os_run_stores(path TEXT PRIMARY KEY)')
+                connection.execute("""INSERT OR IGNORE INTO os_run_stores
+                    SELECT json_extract(record,'$.run_store') FROM os_run_reservations""")
 
 
     @contextmanager
@@ -190,7 +61,6 @@ class SqliteRunReservationRepository:
             self.lock.release()
 
     def get(self, run_id):
-        from .models import RunReservation
         row = self.connection.execute("SELECT record FROM os_run_reservations WHERE run_id=?", (run_id,)).fetchone()
         if not row:
             return None
@@ -199,11 +69,11 @@ class SqliteRunReservationRepository:
 
     def store(self, reservation):
         from dataclasses import asdict
+        self.connection.execute('INSERT OR IGNORE INTO os_run_stores VALUES(?)', (reservation.run_store,))
         self.connection.execute("INSERT INTO os_run_reservations VALUES(?,?) ON CONFLICT(run_id) DO UPDATE SET record=excluded.record",
                                 (reservation.run_id, json.dumps(asdict(reservation), sort_keys=True)))
 
     def claim(self, station_id, run_id, owner_id, run_store, resources):
-        from .models import RunReservation
         with self.guard(), self.connection:
             self.connection.execute("BEGIN IMMEDIATE")
             existing = self.get(run_id)
@@ -263,8 +133,7 @@ class SqliteRunReservationRepository:
 
 
     def run_stores(self):
-        return tuple(sorted({json.loads(row[0])['run_store'] for row in self.connection.execute(
-            'SELECT record FROM os_run_reservations')}))
+        return tuple(row[0] for row in self.connection.execute('SELECT path FROM os_run_stores ORDER BY path'))
 
     def close(self):
         import os

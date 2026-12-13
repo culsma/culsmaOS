@@ -9,8 +9,7 @@ class DeviceInteractor:
         self.readiness = readiness
         self.configured_snapshot = configured_snapshot
         self.restored_consumption = None
-        self.consumables = None
-        self.workspace_positions = None
+        self.workspace_state = None
 
     def register(self, snapshot):
         if snapshot.mode not in ("simulation", "physical"):
@@ -18,12 +17,10 @@ class DeviceInteractor:
         self.repository.put(snapshot)
 
     def get(self, device_id):
-        try:
-            return self.repository.get(device_id)
-        except KeyError:
-            if self.configured_snapshot is not None and self.configured_snapshot.device_id == device_id:
-                return self.configured_snapshot
-            raise
+        """Planning and execution use the loaded device, even before first admission."""
+        if self.configured_snapshot is None or self.configured_snapshot.device_id != device_id:
+            raise KeyError(device_id)
+        return self.configured_snapshot
 
     def require_session_configuration(self):
         if self.configured_snapshot is not None:
@@ -52,16 +49,12 @@ class DeviceInteractor:
         self.register(self.configured_snapshot)
 
     def validate_ready(self, context):
-        current = self.get(context.device_id)
-        if (
-            current.mode,
-            current.configuration_revision,
-            current.calibration_revision,
-        ) != (
-            context.mode,
-            context.configuration_revision,
-            context.calibration_revision,
-        ):
+        # A prepared action must still match both the worker and its durable admission.
+        configured = self.get(context.device_id)
+        registered = self.repository.get(context.device_id)
+        expected = (context.mode, context.configuration_revision, context.calibration_revision)
+        if any((d.mode, d.configuration_revision, d.calibration_revision) != expected
+               for d in (configured, registered)):
             raise ValueError("DEVICE_CONFIGURATION_STALE")
         self.readiness.check_ready()
 
@@ -71,8 +64,8 @@ class DeviceInteractor:
         if self.configured_snapshot.mode != 'simulation':
             raise ValueError('SIMULATION_SCOPE_REQUIRES_SIMULATION')
         self.readiness.begin_simulation_run(run_id)
-        if self.consumables is not None:
-            self.consumables.simulation_run_id = run_id
+        if self.workspace_state is not None:
+            self.workspace_state.select_simulation_run(run_id)
 
     def prepare_simulation_loading(self, run_id, plan):
         """Pass the same planned loading to an optional independent run simulator."""
@@ -87,22 +80,33 @@ class DeviceInteractor:
             plan['fingerprint'], tuple(deepcopy(plan['loadout'])), tuple(deepcopy(plan['supplies']))))
 
     def restore_workspace_positions(self, device_id):
-        if self.workspace_positions is None or not self.workspace_positions.manual_updates(device_id):
+        stored = self.workspace_state.manual_placement(device_id) if self.workspace_state else None
+        if stored is None:
             return
-        stored = self.workspace_positions.get(device_id)
         restore = getattr(self.readiness, 'restore_labware_positions', None)
         if restore is None:
             raise ValueError('WORKSPACE_POSITION_RESTORE_UNSUPPORTED')
         restore(stored[1], stored[2])
 
+    @staticmethod
+    def restore_supply_loads(port, loads):
+        active, consumption = loads
+        if active:
+            restore = getattr(port, 'restore_supply_loads', None)
+            if restore is None:
+                raise ValueError('SUPPLY_RESTORE_UNSUPPORTED')
+            restore(active)
+        return consumption
+
     def restore_consumables(self, device_id, evidence):
         self.restore_workspace_positions(device_id)
-        consumption = self.consumables.restore(self.readiness,device_id) if self.consumables else evidence.known_consumption(device_id)
+        consumption = (self.restore_supply_loads(self.readiness, self.workspace_state.current_loads(device_id))
+                       if self.workspace_state else evidence.known_consumption(device_id))
         # A new load can have the same count as the previous restoration.
         # Restore the authoritative current-load cursor even when its count is unchanged.
         restore_positions = getattr(self.readiness, 'restore_consumable_positions', None)
-        if restore_positions is not None and self.consumables is not None:
-            restore_positions(consumption, self.consumables.position_history(device_id))
+        if restore_positions is not None and self.workspace_state is not None:
+            restore_positions(consumption, self.workspace_state.position_history(device_id))
         else:
             self.readiness.restore_consumables(consumption)
         self.restored_consumption = dict(consumption)
@@ -110,38 +114,41 @@ class DeviceInteractor:
 
 class DeviceInspectionInteractor:
     """Assemble owner observations; never load a session or advance execution."""
-    def __init__(self, repository: DeviceInspectionRepository, snapshot, workspace, resources, evidence, station_path, station_snapshot, workspace_snapshot=None):
-        self.repository, self.snapshot = repository, snapshot
-        self.workspace, self.resources, self.evidence = workspace, resources, evidence
-        self.station_path, self.station_snapshot = station_path, station_snapshot
-        self.workspace_snapshot = workspace_snapshot
+    def __init__(self, repository: DeviceInspectionRepository, state, current_device=None):
+        self.repository, self.state = repository, state
+        self.current_device = current_device
 
     def execute(self):
         from datetime import datetime, timezone
-        from contextlib import nullcontext
-        with self.snapshot, self.station_snapshot, self.workspace_snapshot or nullcontext():
-            devices = self.repository.snapshots()
-            resources = self.resources.inspect()
+        with self.state.session() as resources:
+            if self.current_device is None:
+                # Offline inspection has only historical OS records.
+                devices = self.repository.snapshots()
+                registered = bool(devices)
+                source = 'last_admission' if devices else 'unavailable'
+            else:
+                device = self.current_device()
+                devices = (device,) if device is not None else ()
+                registered = device is not None and self.repository.registered(device.device_id)
+                source = 'active' if devices else 'unavailable'
             reports = [self.describe(device, resources) for device in devices]
             return {'source': 'os_records', 'observed_at': datetime.now(timezone.utc).isoformat(),
                     'consistency': 'one_read_snapshot_per_store', 'hardware_observed': False,
-                    'run_store': str(self.snapshot.path.resolve()), 'station_store': str(self.station_path.resolve()),
-                    'registration': 'recorded' if devices else 'not_recorded',
+                    **self.state.sources(),
+                    'registration': 'recorded' if registered else 'not_recorded',
+                    'configuration_source': source,
                     'devices': reports,
-                    'resources': {key: value for key, value in resources.items() if key != 'station_usage'}}
+                    'resources': {key: value for key, value in resources.items() if key not in ('station_usage', 'current_stock')}}
 
     def preparation_snapshot(self, catalogue, configured=None):
-        """Read the registered device matching the driver catalogue; never open hardware."""
-        from contextlib import nullcontext
-        with self.snapshot, self.station_snapshot, self.workspace_snapshot or nullcontext():
-            candidates = [d for d in ((configured,) if configured is not None else self.repository.snapshots())
-                          if d.device_id == catalogue.get('device_id')
-                          and d.configuration_revision == catalogue.get('configuration_revision')]
-            if len(candidates) != 1:
-                raise ValueError('SETUP_DEVICE_SNAPSHOT_UNAVAILABLE: The current device configuration has not been registered. Wait for the workstation to become ready, then check again.')
-            device = candidates[0]
+        """Match a preview to the loaded device, or an explicit offline configuration."""
+        with self.state.session() as resources:
+            device = self.current_device() if self.current_device is not None else configured
+            if (device is None or device.device_id != catalogue.get('device_id')
+                    or device.configuration_revision != catalogue.get('configuration_revision')):
+                raise ValueError('SETUP_DEVICE_SNAPSHOT_UNAVAILABLE: The loading catalogue does not match the active device configuration.')
             device.verify_workspace_capabilities(catalogue)
-            observation = self.describe(device, self.resources.inspect())
+            observation = self.state.get(device, resources)
             positions = observation['positions']
             if observation['unresolved_operations']:
                 raise ValueError('SETUP_DEVICE_EXECUTION_UNRESOLVED: Review the previous unresolved execution before preparing another experiment.')
@@ -150,26 +157,14 @@ class DeviceInspectionInteractor:
             return device, positions['current'] or {}
 
     def describe(self, device, resources):
-        from pathlib import Path
-        evidence = self.evidence.inspect(device.device_id, mode=device.mode)
-        positions = self.workspace.inspect(device, evidence)
-        if any(Path(record['run_store']).resolve() != self.snapshot.path.resolve()
-               for record in resources['station_reservations']):
-            positions = {**positions, 'status': 'unknown', 'current': None,
-                         'unresolved_motion': [*positions['unresolved_motion'], 'external_run_store_active']}
-        elif positions['scope'] != 'station' and any(
-                Path(store).resolve() != self.snapshot.path.resolve() for store in resources['station_run_stores']):
-            positions = {**positions, 'status': 'unknown', 'current': None,
-                         'unresolved_motion': [*positions['unresolved_motion'], 'external_run_store_history']}
-        unresolved = [self.describe_operation(operation) for operation in evidence.operations
-                      if operation.stop is None and (operation.evidence is None or operation.evidence.outcome not in {'completed', 'rejected'})]
+        state = self.state.get(device, resources)
         return {'device_id': device.device_id, 'mode': device.mode,
                 'instrument_drivers': device.instrument_drivers,
                 'configuration_revision': device.configuration_revision,
                 'calibration_revision': device.calibration_revision, 'simulation_scope': device.simulation_scope,
-                'positions': positions, 'evidence_accounting': evidence.accounting, 'unresolved_operations': unresolved,
-                'consumables': self.resources.consumables(device, evidence, resources,
-                    unresolved or positions['unresolved_motion'])}
+                'positions': state['positions'], 'evidence_accounting': state['evidence_accounting'],
+                'unresolved_operations': [self.describe_operation(op) for op in state['unresolved_operations']],
+                'consumables': state['consumables']}
 
     def describe_operation(self, operation):
         attempt, receipt = operation.attempt, operation.evidence

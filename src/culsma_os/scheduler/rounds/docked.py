@@ -80,7 +80,7 @@ class DockedProcessingRounds(PreparedProcessingRounds):
         intent = LabwareMoveIntent(f'{self.members[index].step_id}/{phase}',carrier,plate,source,destination,revision)
         child = self.description['load_effect_ids'][index]
         plan = scheduler.gateway.prepare_motion(f'{child}/{phase}',intent,self.context)
-        self.dispatch_member(scheduler,plan,permit,attempt,True)
+        self.dispatch_member(scheduler, plan, permit, attempt)
 
     def dispatch(self, scheduler, permit, attempt):
         from culsma_os.device_manager.instruments.execution_models import ProcessingWaveIntent
@@ -97,6 +97,6 @@ class DockedProcessingRounds(PreparedProcessingRounds):
                 child = self.description['load_effect_ids'][wave[0]]
                 intent = self.members[wave[0]]
             plan = scheduler.gateway.prepare_processing(child,intent,self.context,self.layout.bindings)
-            self.dispatch_member(scheduler,plan,permit,attempt,False)
+            self.dispatch_member(scheduler, plan, permit, attempt)
             for index in wave: self.move(scheduler,permit,attempt,index,'unload')
         return scheduler.evidence.complete_group(attempt)

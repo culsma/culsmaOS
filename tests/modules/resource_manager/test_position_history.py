@@ -49,3 +49,70 @@ def test_position_write_failure_rolls_back_quantity(tmp_path):
     assert repo.usage('robot', mode='physical') == {}
     assert repo.position_history('robot', 'physical') == []
     repo.close()
+
+
+def test_reconciliation_compares_quantity_positions_mode_and_device_without_mutating():
+    repo = SqliteInventoryUsageRepository(sqlite3.connect(':memory:'))
+    inventory = InventoryUsageInteractor(repo)
+    fact = SimpleNamespace(evidence_id='id', mode='physical', consumed_resources={'box': 1},
+                           payload={'consumable_positions': {'box': ['9']}})
+    try:
+        assert not inventory.recorded(fact, 'robot')
+        repo.record_usage('id', 'robot', {'box': 1}, mode='physical')
+        assert not inventory.recorded(fact, 'robot')
+        inventory.record(fact, 'robot')
+        before = repo.connection.total_changes
+        assert inventory.recorded(fact, 'robot')
+        assert not inventory.recorded(fact, 'other')
+        assert not repo.matches_usage('id', 'robot', {'box': 2}, 'physical', {'box': ['9']})
+        assert not repo.matches_usage('id', 'robot', {'box': 1}, 'simulation', {'box': ['9']})
+        assert not repo.matches_usage('id', 'robot', {'box': 1}, 'physical', {'box': ['10']})
+        assert repo.connection.total_changes == before
+    finally:
+        repo.close()
+
+
+def test_upgrade_materializes_only_latest_load_and_active_positions_once(tmp_path):
+    import json
+    from culsma_os.resource_manager.repository import SqliteSupplyLoadRepository
+    path = tmp_path / 'old.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.executescript('''
+            CREATE TABLE os_station_usage(evidence_id TEXT PRIMARY KEY,device_id TEXT,consumption TEXT,mode TEXT);
+            CREATE TABLE os_station_usage_positions(evidence_id TEXT PRIMARY KEY,positions TEXT);
+            CREATE TABLE os_supply_loads(sequence INTEGER PRIMARY KEY,request_id TEXT,device_id TEXT,record TEXT);
+        ''')
+        for index, identity in enumerate(('old','pick','a:stop')):
+            db.execute('INSERT INTO os_station_usage VALUES(?,?,?,?)', (identity,'robot','{"a":1}','physical'))
+            db.execute('INSERT INTO os_station_usage_positions VALUES(?,?)',
+                       (identity,json.dumps({'a':[str(index + 1)]})))
+        for key, baseline in [('original',0),('refill',1)]:
+            record = dict(device_id='robot',mode='physical',resource_id='a',status='applied',
+                          request_id=key,positions=['1','2','3'],baseline=baseline)
+            db.execute('INSERT INTO os_supply_loads(request_id,device_id,record) VALUES(?,?,?)',
+                       (key,'robot',json.dumps(record)))
+    with sqlite3.connect(path) as db:
+        repo = SqliteSupplyLoadRepository(db)
+        row = repo.stock.current('robot','physical')['a']
+        assert row['total'] == 3 and row['reserved'] == 1
+        assert row['remaining'] == 1 and row['available'] == ['1']
+        assert row['load']['request_id'] == 'refill' and row['blocked'] == ['2','3']
+        assert not repo.stock.current('robot','simulation')
+    with sqlite3.connect(path) as db:
+        sql = []
+        db.set_trace_callback(sql.append)
+        assert SqliteInventoryUsageRepository(db).stock.current('robot','physical')['a'] == row
+        assert not any('FROM os_station_usage ' in q or 'FROM os_supply_loads ' in q for q in sql)
+
+
+def test_partial_pool_never_infers_loaded_positions_from_installation_choices():
+    repo = SqliteInventoryUsageRepository(sqlite3.connect(':memory:'))
+    repo.stock.configure('robot','physical',{'a':2}, {'a':['1','2','3']})
+    repo.record_usage('pick','robot',{'a':1}, 'physical')
+    row = repo.stock.current('robot','physical')['a']
+    assert row['remaining'] == 1 and row['available'] is None
+    repo.record_usage('pick','robot',{'a':1}, 'physical', {'a':['3']})
+    row = repo.stock.current('robot','physical')['a']
+    assert row['blocked'] == ['3'] and row['remaining'] == 1
+    assert row['available'] is None
+    repo.close()

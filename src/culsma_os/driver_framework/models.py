@@ -228,8 +228,12 @@ class DriverLoadError(ValueError):
 class DevicePreparationError(ValueError):
     """Transport-neutral preparation rejection with the plugin diagnostic code."""
 
-    def __init__(self, code: str, message: str, faults=()):
+    def __init__(self, code: str, message: str, faults=(), *, reporting_issues=()):
+        self.reporting_issues = tuple(reporting_issues)
         self.faults = tuple(faults)
+        self.diagnostics = tuple(f['native_details']['diagnostic'] for f in self.faults
+                                 if isinstance(f, dict) and isinstance(f.get('native_details'), dict)
+                                 and 'diagnostic' in f['native_details'])
         self.code = code
         self.message = message
         super().__init__(f"{code}: {message}")

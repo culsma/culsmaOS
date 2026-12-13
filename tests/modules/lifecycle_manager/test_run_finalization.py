@@ -165,7 +165,7 @@ class TestRunFinalization:
             lifecycle.runs.advance_ready(run_id)
             ops = lifecycle.operations
             plan = ops.transfer.prepare(TransferRequest(run_id, ops.execution.pending(run_id)))
-            ops.resource.acquire(plan, "prepared-without-intent")
+            ops.resource.begin(plan, "prepared-without-intent")
             lifecycle.state.mark_failed(run_id, "PREPARATION_INTERRUPTED")
             record = app.client.run_until_settled(run_id)
             assert record.status == "needs_reconciliation" and record.body_outcome == "failed"

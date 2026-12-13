@@ -1,5 +1,6 @@
 import json
 from typing import Protocol
+from .repositories.current_stock import SqliteCurrentStock
 
 class SqliteInventoryUsageRepository:
     """Inventory evidence ledger; legacy table names remain readable in place.
@@ -15,6 +16,18 @@ class SqliteInventoryUsageRepository:
             if 'mode' not in {row[1] for row in connection.execute('PRAGMA table_info(os_station_usage)')}:
                 connection.execute("ALTER TABLE os_station_usage ADD COLUMN mode TEXT NOT NULL DEFAULT 'simulation'")
             connection.execute('CREATE TABLE IF NOT EXISTS os_station_usage_positions(evidence_id TEXT PRIMARY KEY, positions TEXT NOT NULL)')
+
+            connection.execute('CREATE TABLE IF NOT EXISTS os_supply_loads(sequence INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT UNIQUE NOT NULL,device_id TEXT NOT NULL,record TEXT NOT NULL)')
+        self.stock = SqliteCurrentStock(connection)
+
+    def matches_usage(self, evidence_id, device_id, consumption, mode, positions):
+        """A missing or inconsistent row must pass through the normal guarded write."""
+        row = self.connection.execute(
+            'SELECT u.device_id,u.consumption,u.mode,p.positions FROM os_station_usage u '
+            'LEFT JOIN os_station_usage_positions p USING(evidence_id) WHERE u.evidence_id=?',
+            (evidence_id,)).fetchone()
+        return row == (device_id, json.dumps(consumption, sort_keys=True), mode,
+                       json.dumps(positions, sort_keys=True) if positions else None)
 
     def record_usage(self, evidence_id, device_id, consumption, mode='simulation', positions=None):
         """Persist quantity and identity together, including idempotent evidence replay."""
@@ -33,6 +46,12 @@ class SqliteInventoryUsageRepository:
             self.connection.execute("INSERT OR IGNORE INTO os_station_usage(evidence_id,device_id,consumption,mode) VALUES(?,?,?,?)", (evidence_id, device_id, encoded, mode))
             if encoded_positions is not None:
                 self.connection.execute('INSERT OR IGNORE INTO os_station_usage_positions VALUES(?,?)', (evidence_id, encoded_positions))
+
+            if row is None:
+                self.stock.consume(evidence_id, device_id, mode, consumption, positions or {})
+            elif old is None and positions:
+                for resource in positions:
+                    self.stock.rebuild_positions(device_id, mode, resource)
 
     def usage(self, device_id, excluded_evidence_ids=(), mode='simulation'):
         excluded = set(excluded_evidence_ids)
@@ -63,9 +82,8 @@ class SupplyLoadRepository(Protocol):
 class SqliteSupplyLoadRepository:
     """Inventory replacement baselines and immutable terminal receipts."""
     def __init__(self, connection):
-        self.connection=connection
-        with connection:
-            connection.execute('CREATE TABLE IF NOT EXISTS os_supply_loads(sequence INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT UNIQUE NOT NULL,device_id TEXT NOT NULL,record TEXT NOT NULL)')
+        self.connection = connection
+        self.stock = SqliteInventoryUsageRepository(connection).stock
 
     def records(self, device_id=None):
         rows=self.connection.execute('SELECT record FROM os_supply_loads'+(' WHERE device_id=?' if device_id else '')+' ORDER BY sequence', (device_id,) if device_id else ())
@@ -80,6 +98,8 @@ class SqliteSupplyLoadRepository:
             self.connection.execute('INSERT INTO os_supply_loads(request_id,device_id,record) VALUES(?,?,?)',
                 (record['request_id'],record['device_id'],json.dumps(record,sort_keys=True)))
 
+            self.stock.load(record)
+
     def settle(self, request_id, status, receipt):
         with self.connection:
             value=self.get(request_id)
@@ -89,6 +109,7 @@ class SqliteSupplyLoadRepository:
             value.update(status=status,receipt=receipt)
             self.connection.execute('UPDATE os_supply_loads SET record=? WHERE request_id=?',
                 (json.dumps(value,sort_keys=True),request_id))
+            self.stock.load(value)
             return value
 
 
@@ -96,8 +117,26 @@ class InventoryInspectionRepository:
     def __init__(self, snapshot):
         self.snapshot = snapshot
 
+    def current(self):
+        if not self.snapshot.rows('os_stock_initialized', 'SELECT 1 FROM os_stock_initialized'):
+            return None
+        stocks = {(device, mode, resource): json.loads(state) for device, mode, resource, state in
+                  self.snapshot.rows('os_current_stock', 'SELECT device_id,mode,resource_id,state FROM os_current_stock')}
+        loads = [s['load'] for s in stocks.values() if s['load']]
+        loads.extend(json.loads(row[0]) for row in self.snapshot.rows('os_pending_loads', 'SELECT record FROM os_pending_loads'))
+        return stocks, loads
+
+    def posted(self, evidence_id):
+        return bool(self.snapshot.rows('os_station_usage',
+            'SELECT 1 FROM os_station_usage WHERE evidence_id=?', (evidence_id,)))
+
     def available(self):
         return 'os_station_usage' in self.snapshot.tables
+
+    def load_receipt(self, request_id):
+        rows = self.snapshot.rows('os_supply_loads',
+            'SELECT record FROM os_supply_loads WHERE request_id=?', (request_id,))
+        return json.loads(rows[0][0]) if rows else None
 
     def supply_loads(self):
         return [json.loads(r[0]) for r in self.snapshot.rows('os_supply_loads','SELECT record FROM os_supply_loads ORDER BY sequence')]

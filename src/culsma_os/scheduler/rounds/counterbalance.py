@@ -45,5 +45,5 @@ class PreparedCounterbalanceRounds(PreparedProcessingRounds):
             scheduler.resource.validate_active_permit(permit)
             scheduler.space.validate_snapshot(attempt.run_id, self.context.layout_revision)
             member = self.prepare_round_action(scheduler.gateway, action, self.context)
-            self.dispatch_member(scheduler, member, permit, attempt, False)
+            self.dispatch_member(scheduler, member, permit, attempt)
         return scheduler.evidence.complete_group(attempt)

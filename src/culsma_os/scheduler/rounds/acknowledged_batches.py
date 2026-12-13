@@ -97,11 +97,11 @@ class AcknowledgedBatchStages:
                     description['fill_effect_id'] = operations[0].effect_id
                 plan = replace(plan, description=description)
                 scheduler.resource.require_consumables(plan)
-                attempt = evidence.record_intent(plan, str(uuid4()))
+                attempt = scheduler.resource.record_intent(plan, str(uuid4()))
                 receipt = gateway.execute_batch_stage(plan, permit, root, index, attempt.attempt_id)
-                fact = evidence.ingest(evidence.normalize(attempt, receipt))
+                fact = scheduler.resource.apply(evidence.normalize(attempt, receipt))
             if fact.outcome != 'completed':
                 raise ValueError(f'BATCH_STAGE_INCOMPLETE: {index} {fact.outcome}')
             completed.append(fact.evidence_id)
-        return evidence.ingest(ExecutionEvidence(root.attempt_id + ':receipt', root.run_id, root.effect_id,
+        return scheduler.resource.apply(ExecutionEvidence(root.attempt_id + ':receipt', root.run_id, root.effect_id,
             root.attempt_id, root.mode, 'completed', {'stage_receipts': completed}, {}))

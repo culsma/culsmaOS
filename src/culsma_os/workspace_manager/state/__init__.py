@@ -1,1 +1,1 @@
-"""Workstation bindings, locations, loading and execution occupancy."""
+"""Current workstation facts, manual changes and confirmed or pending action effects."""

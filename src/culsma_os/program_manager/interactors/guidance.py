@@ -22,7 +22,10 @@ class RunGuidanceInteractor:
         labels = {'device':'Device','module':'Module','channel':'Channel',
                   'planned_location':'Planned position','reported_location':'Device-reported position',
                   'requested':'Requested quantity','available':'Available quantity','unit':'Unit'}
-        return {'code':fault['code'], 'reason':fault.get('reason'),
+        document = fault.get('native_details', {}).get('diagnostic')
+        return {**({'diagnostic': document} if isinstance(document, dict)
+                   and document.get('schema') == 'culsma_diagnostic_v1' else {}),
+                'code':fault['code'], 'reason':fault.get('reason'),
                 'title':entry.title if entry else 'The device reported a problem',
                 'check':entry.check if entry else 'Review the original diagnostic with the device specialist; no specific remedy is established.',
                 'operation':fault.get('operation_id'), 'basis':fault.get('basis', 'not_reported'),

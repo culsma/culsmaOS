@@ -53,7 +53,7 @@ class TestTransferNoAction:
         plan,context,app=NoActionFixture().build(tmp_path,body,load)
         def forbidden(*args,**kwargs):raise AssertionError('no-motion effect reached physical preparation')
         monkeypatch.setattr(app.host.gateway,'prepare',forbidden)
-        monkeypatch.setattr(app.client.lifecycle.operations.resource,'acquire',forbidden)
+        monkeypatch.setattr(app.client.lifecycle.operations.resource,'begin',forbidden)
         try:
             result=app.execute(plan,init_state(plan))
             NoActionFixture().assert_complete(app,plan,result,1,0)

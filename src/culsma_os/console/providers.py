@@ -109,8 +109,8 @@ class ConsoleApplicationFactory:
         source = ProgramSourceInteractor(FileProgramSourceRepository(settings.program_root,
             settings.program_store or Path('run-artifacts/console/programs'), settings.home_path),CompilationInteractor(),HostedRuntimeInteractor())
         from culsma_os.workspace_manager.interactors import LabwareConfigurationInteractor
-        from culsma_os.workspace_manager.state.loading import SupplyInteractionInteractor
-        from culsma_os.workspace_manager.state.manual_update import ConsoleWorkspaceStateInteractor
+        from culsma_os.workspace_manager.supply_replacement import SupplyInteractionInteractor
+        from culsma_os.workspace_manager.operator_requests import ConsoleWorkspaceStateInteractor
         from culsma_os.developer_tools.interactors import DeveloperTestInteractor
         from culsma_os.lifecycle_manager.interactors import ConsoleWorkflowSimulationSettingInteractor
         from culsma_os.workspace_manager.floor_plan import ConsoleFloorPlanInteractor
@@ -146,8 +146,8 @@ class ConsoleApplicationFactory:
         source = ProgramSourceInteractor(FileProgramSourceRepository(settings.program_root,
             settings.program_store or Path('run-artifacts/console/programs'), settings.home_path), CompilationInteractor(), HostedRuntimeInteractor())
         view_reads, view_requests, _ = self.build_view_interaction(settings,tokens,ConsoleCommandInteractor(resident),self.build_document_query(source))
-        from culsma_os.workspace_manager.state.loading import SupplyInteractionInteractor
-        from culsma_os.workspace_manager.state.manual_update import ConsoleWorkspaceStateInteractor
+        from culsma_os.workspace_manager.supply_replacement import SupplyInteractionInteractor
+        from culsma_os.workspace_manager.operator_requests import ConsoleWorkspaceStateInteractor
         repository = SqliteStationConfigurationRepository(settings.drafts_path or Path('run-artifacts/console/drafts.sqlite3'))
         from culsma_os.device_manager.interactors import RemoteDeviceProfileInteractor
         profiles = profiles or RemoteDeviceProfileInteractor(resident)

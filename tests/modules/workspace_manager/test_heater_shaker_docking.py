@@ -47,7 +47,7 @@ def test_dock_heat_shake_undock_transfer(tmp_path, shake_only):
         attempts = app.client.lifecycle.evidence.attempts_for_run(identity)
         assert len(attempts) == (5 if shake_only else 6)
         for attempt in attempts:
-            if motion.is_move_attempt(attempt):
+            if app.client.lifecycle.operations.motions.is_move_attempt(attempt):
                 evidence = app.client.lifecycle.evidence.find_evidence(attempt.effect_id)
                 assert attempt.context['description']['required_access'] == evidence.payload['completed_access']
         assert not session.backend.module_access.active
@@ -134,7 +134,7 @@ def test_missing_access_evidence_never_registers_position(tmp_path, monkeypatch,
 def test_docking_restart_never_replays_completed_move(tmp_path, monkeypatch, move, after_registration):
     plan, context, app = HeaterShakerDockingFixture().build(tmp_path)
     identity, _ = MotionFixture().waiting(app, plan)
-    motion = app.client.lifecycle.operations.motions.motion
+    motion = app.client.lifecycle.operations.resource.positions
     original = motion.register
     def interrupted(attempt,evidence):
         if attempt.context['description']['motion_intent']['position_revision'] == move:
@@ -192,7 +192,9 @@ def test_transfer_on_current_adapter_uses_latch_prerequisite(tmp_path):
 
 def test_docking_architecture():
     root = ROOT/'src/culsma_os'
-    source = (root/'workspace_manager/state/positions.py').read_text()
+    source = '\n'.join((root / path).read_text() for path in (
+        'workspace_manager/state/labware_positions.py', 'workspace_manager/movement_planning.py',
+        'event_journal/movement.py'))
     imports = [n.module or '' for n in ast.walk(ast.parse(source)) if isinstance(n,ast.ImportFrom)]
     assert not any(n.startswith(('opentrons','culsma_opentrons')) for n in imports)
     assert 'open_labware_latch' not in source

@@ -102,7 +102,8 @@ class StationConfigurationRequest:
 
 
 class ConfigurationError(ValueError):
-    def __init__(self, code, kind='invalid_request'):
+    def __init__(self, code, kind='invalid_request', *, diagnostics=()):
+        self.diagnostics = tuple(diagnostics)
         super().__init__(code)
         self.code, self.kind = code, kind
 

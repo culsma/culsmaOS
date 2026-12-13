@@ -124,7 +124,7 @@ def test_inspection_reads_the_same_motion_store_as_execution(tmp_path, explicit)
     from culsma_os.bootstrap import OSApplicationFactory
     from culsma_os.driver_framework.execution_mode import motion_state_database
     from culsma_os.storage import DatabaseConnection
-    from culsma_os.workspace_manager.state.positions_repository import SqliteLabwarePositionRepository
+    from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
     from tests.support.device_manager.device_inspection import InspectionFixture
     fixture = InspectionFixture(tmp_path)
     selection = ExecutionSelection(ExecutionMode.SIMULATION, 'vendor')

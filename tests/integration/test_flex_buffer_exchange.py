@@ -91,7 +91,7 @@ class TestFlexBufferExchange:
             assert fault.calls==hit and len(session.backend.receipts)==[1,2,3,4,5,6][hit-1]
             assert app.host.material.get(identity)[2]==[1,3,4,6,7,9][hit-1]
             assert session.motion.state['uncertain']
-            assert app.client.lifecycle.operations.motions.motion.repository.pending('opentrons')
+            assert app.client.lifecycle.operations.resource.positions.repository.pending('opentrons')
             assert app.client.lifecycle.reservations.get(identity).status=='active'
         finally: app.close()
         restarted=OSApplicationFactory().build(context)
@@ -155,7 +155,7 @@ class TestFlexBufferExchange:
 
     def test_saved_removal_registers_without_guessing_live_release(self, tmp_path, monkeypatch):
         plan,context,app=FlexBufferExchangeFixture().build(tmp_path)
-        motion=app.client.lifecycle.operations.motions.motion; original=motion.register
+        motion=app.client.lifecycle.operations.resource.positions; original=motion.register
         def crash(attempt,fact):
             if attempt.context['description']['motion_intent']['destination']=='D1':
                 raise KeyboardInterrupt('after removal receipt before station registration')
@@ -170,7 +170,7 @@ class TestFlexBufferExchange:
         try:
             restarted.client.take_over_run(identity); restarted.client.start()
             assert restarted.client.run_until_settled(identity).status=='needs_reconciliation'
-            registered=restarted.client.lifecycle.operations.motions.motion
+            registered=restarted.client.lifecycle.operations.resource.positions
             assert registered.positions()[0]==2 and registered.positions()[1]['assay']=='D1'
             assert not registered.repository.pending('opentrons')
             assert restarted.client.lifecycle.reservations.get(identity).status=='active'

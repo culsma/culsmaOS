@@ -3,8 +3,11 @@ from typing import Protocol
 from culsma_os.resource_manager.repository import InventoryInspectionRepository
 
 class StateInspectionRepository(Protocol):
+    def current_stock(self): ...
+    def posted(self, evidence_id): ...
+    def load_receipt(self, request_id): ...
     def supply_loads(self): ...
-    def accounting(self): ...
+    def accounting(self, loads): ...
     def locks(self): ...
     def permits(self): ...
     def reservations(self): ...
@@ -18,9 +21,20 @@ class SqliteStateInspectionRepository:
         self.inventory = InventoryInspectionRepository(station)
 
 
-    def accounting(self):
+    def load_receipt(self, request_id):
+        return self.inventory.load_receipt(request_id)
+
+    def current_stock(self):
+        if 'os_open_attempts' not in self.local.tables:
+            return None
+        return self.inventory.current()
+
+    def posted(self, evidence_id):
+        return self.inventory.posted(evidence_id)
+
+    def accounting(self, loads):
         return {'local_accounting': 'recorded' if {'os_resource_locks', 'os_permits'} <= self.local.tables else 'unavailable',
-                'station_accounting': 'unresolved_supply' if any(r['status']=='applying' for r in self.supply_loads()) else 'recorded' if self.inventory.available() and {'os_run_reservations', 'os_run_resources'} <= self.station.tables else 'unavailable'}
+                'station_accounting': 'unresolved_supply' if any(r['status']=='applying' for r in loads) else 'recorded' if self.inventory.available() and {'os_run_reservations', 'os_run_resources'} <= self.station.tables else 'unavailable'}
 
     def locks(self):
         return [dict(zip(('resource_id', 'attempt_id'), row)) for row in self.local.rows(
@@ -33,10 +47,12 @@ class SqliteStateInspectionRepository:
 
     def reservations(self):
         records = [json.loads(row[0]) for row in self.station.rows(
-            'os_run_reservations', 'SELECT record FROM os_run_reservations ORDER BY run_id')]
+            'os_run_reservations', "SELECT record FROM os_run_reservations WHERE json_extract(record,'$.status')='active' ORDER BY run_id")]
         return [r for r in records if r['status'] == 'active']
 
     def run_stores(self):
+        if 'os_run_stores' in self.station.tables:
+            return [row[0] for row in self.station.rows('os_run_stores', 'SELECT path FROM os_run_stores ORDER BY path')]
         return sorted({json.loads(row[0])['run_store'] for row in self.station.rows(
             'os_run_reservations', 'SELECT record FROM os_run_reservations')})
 

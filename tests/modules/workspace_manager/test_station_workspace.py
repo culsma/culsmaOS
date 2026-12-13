@@ -127,7 +127,12 @@ def test_legacy_adoption_preserves_proofs_and_never_overwrites_newer_station_pos
     assert old_file.read_bytes()==before
     fresh=OSApplicationFactory().build(context)
     try:
+        sql = []
+        for db in fresh.host.connections:
+            db.set_trace_callback(sql.append)
         fresh.client.start()
+        assert not [q for q in sql if any('FROM ' + table in q for table in (
+            'os_attempts', 'os_evidence', 'os_attempt_stops', 'os_motion_registrations', 'os_station_usage'))]
         assert fresh.client.lifecycle.operations.motions.motion.positions()[0]==4
         assert fresh.host.gateway.port.session.motion.state['revision']==4
         assert not fresh.host.gateway.port.session.backend.protocol.commands()
@@ -241,7 +246,7 @@ def test_confirmed_rejection_clears_pending_without_changing_position(tmp_path,m
 def test_local_intent_crash_before_station_write_is_recovered_without_dispatch(tmp_path,monkeypatch):
     plan,context,app=MotionFixture().build(tmp_path)
     def interrupt(*args,**kwargs):raise KeyboardInterrupt('before station intent')
-    monkeypatch.setattr(app.client.lifecycle.operations.motions.motion,'record_intent',interrupt)
+    monkeypatch.setattr(app.client.lifecycle.operations.resource.positions,'record_intent',interrupt)
     try:
         with pytest.raises(KeyboardInterrupt):app.execute(plan,init_state(plan))
         assert not app.host.gateway.port.session.backend.protocol.commands()
@@ -292,7 +297,7 @@ def test_os_derives_state_directory_from_station_identity(tmp_path):
 
 @pytest.mark.integration
 def test_equal_coordinates_do_not_merge_independent_legacy_proof_histories(tmp_path):
-    from culsma_os.workspace_manager.state.positions_repository import SqliteLabwarePositionRepository
+    from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
     plan,context,app=MotionFixture().build(tmp_path)
     try:assert app.execute(plan,init_state(plan)).ok
     finally:app.close()

@@ -24,9 +24,7 @@ class LifecycleInteractor:
     def start_and_reconcile(self):
         if self.ready:
             return ()
-        if self.operations.motions is not None:
-            self.operations.motions.motion.initialize(self.evidence, self.reservations)
-        self.evidence.synchronize_device_usage(self.device_id)
+        self.operations.resource.restore(self.device_id)
         self.device.restore_consumables(self.device_id, self.evidence)
         decisions = self.recovery.reconcile_unfinished_runs()
         self.state.publish_pending_events()
@@ -109,7 +107,7 @@ class LifecycleInteractor:
             return self.tasks.resume_dispatch(run_id)
 
     def cancel_run(self, run_id):
-        from culsma_os.workspace_manager.state.models import ResourceConflict
+        from culsma_os.workspace_manager.state.occupancy import ResourceConflict
         current = self.tasks.get(run_id)
         if current.status in ('completed', 'failed', 'cancelled'):
             return current
@@ -176,7 +174,7 @@ class RunFinalizationInteractor:
                     self.conditions.finish(run_id)
             except Exception as error:
                 return self.state.mark_reconciliation_required(run_id, f"PROCESSING_CONDITION_RELEASE_PENDING: {error}")
-            self.settle_confirmed_attempts(run_id)
+            self.resource.settle_run(run_id)
             if self.has_unsettled_permits(run_id):
                 return self.state.mark_reconciliation_required(run_id, "FINALIZATION_PERMITS_UNSETTLED")
             if not self.reservations.finish(run_id):
@@ -189,7 +187,7 @@ class RunFinalizationInteractor:
         if owner is not None and release is None:
             return self.state.mark_reconciliation_required(run_id, "FINALIZATION_RELEASE_UNCONFIRMED")
         if owner is not None and owner.status == "released":
-            self.settle_confirmed_attempts(run_id)
+            self.resource.settle_run(run_id)
         if self.has_unsettled_permits(run_id):
             return self.state.mark_reconciliation_required(run_id, "FINALIZATION_PERMITS_UNSETTLED")
         verified = self.safety.release_proof(run_id)
@@ -199,15 +197,6 @@ class RunFinalizationInteractor:
         confirmation = RunFinalizationProof(run_id, record.revision, record.body_outcome,
             tuple(verified["evidence_ids"]), release)
         return self.state.complete_finalization(run_id, confirmation)
-
-    def settle_confirmed_attempts(self, run_id):
-        for attempt in self.evidence.attempts_for_run(run_id):
-            stop = self.evidence.find_stop(attempt.attempt_id)
-            if stop is not None:
-                self.resource.settle_stop(attempt, stop)
-            receipt = self.evidence.find_evidence(attempt.effect_id)
-            if receipt is not None:
-                self.resource.settle(attempt.attempt_id, receipt)
 
     def has_unsettled_permits(self, run_id):
         for attempt_id in self.resource.active_attempts():
@@ -250,6 +239,7 @@ class ResidentStatusInteractor:
         self.rebuild_id = None
         self.activation_pending = False
         self.cleanup_failed = False
+        self.device_snapshot = None
 
     def request_rebuild(self, request_id):
         with self.lock:
@@ -265,9 +255,17 @@ class ResidentStatusInteractor:
     def worker_should_stop(self):
         return self.stop_requested.is_set() or self.rebuild_requested.is_set()
 
-    def mark_ready(self):
+    def mark_ready(self, device_snapshot=None):
         with self.lock:
+            self.device_snapshot = device_snapshot
             self.ready = True
+
+    def current_device(self):
+        """Expose the worker's immutable description only after activation commits."""
+        with self.lock:
+            if self.ready and not self.activation_pending:
+                return self.device_snapshot
+            return None
 
     def mark_failed(self, error):
         with self.lock:
@@ -533,19 +531,14 @@ class ResidentConfigurationInteractor:
 
 class ConfigurationPreparationInteractor:
     """Check a candidate against durable stock before stopping the current worker."""
-    def __init__(self, snapshot_reader, devices):
-        self.snapshot_reader, self.devices = snapshot_reader, devices
+    def __init__(self, snapshot_reader, state):
+        self.snapshot_reader, self.state = snapshot_reader, state
 
     def validate(self, path, previous_path=None):
         if self.snapshot_reader is None:
             return
         candidate = self.snapshot_reader.execute(path)
-        from contextlib import nullcontext
-        devices = self.devices
-        with devices.snapshot, devices.station_snapshot, devices.workspace_snapshot or nullcontext():
-            resources = devices.resources.inspect()
-            evidence = devices.evidence.inspect(candidate.device_id, mode=candidate.mode)
-            counts = devices.resources.consumables(candidate, evidence, resources, False)
+        counts = self.state.stock(candidate)
         consumption = {name: row['current_load_consumed'] for name, row in counts.items()
                        if row.get('current_load_consumed') is not None}
         invalid = [name for name, count in consumption.items()

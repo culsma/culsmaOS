@@ -5,10 +5,10 @@ import pytest
 
 from culsma_os.resource_manager.repository import SqliteInventoryUsageRepository
 from culsma_os.resource_manager.interactors import InventoryUsageInteractor
-from culsma_os.workspace_manager.state.loading import GuardedInventoryUsageInteractor
-from culsma_os.workspace_manager.state.models import ResourceConflict
-from culsma_os.workspace_manager.state.occupancy_repository import SqliteRunReservationRepository
-from culsma_os.workspace_manager.state.positions_repository import SqliteLabwarePositionRepository
+from culsma_os.workspace_manager.state.consumables import ConsumableUsage
+from culsma_os.workspace_manager.state.occupancy import ResourceConflict
+from culsma_os.workspace_manager.state.storage.reservations import SqliteRunReservationRepository
+from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
 
 
 def test_existing_stock_positions_and_occupancy_survive_independent_reopen(tmp_path):
@@ -54,7 +54,7 @@ def test_inventory_updates_use_workspace_guard_without_inventory_knowing_it(tmp_
     first = SqliteRunReservationRepository(sqlite3.connect(path), lock)
     second = SqliteRunReservationRepository(sqlite3.connect(path), lock)
     stock = SqliteInventoryUsageRepository(sqlite3.connect(path))
-    usage = GuardedInventoryUsageInteractor(InventoryUsageInteractor(stock), second)
+    usage = ConsumableUsage(InventoryUsageInteractor(stock), second)
     receipt = SimpleNamespace(mode='physical', evidence_id='pickup', consumed_resources={'tips': 1},
                               payload={'consumable_positions': {'tips': ['65']}})
     try:

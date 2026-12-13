@@ -9,7 +9,7 @@ import pytest
 from culsma.runtime.state import init_state
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import RunRequest
-from culsma_os.workspace_manager.state.storage import StationPathInteractor
+from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor
 from tests.support.integration.resident_docking import opentrons_motion_database
 from tests.support.workspace_manager.labware_motion import MotionFixture
 

@@ -113,7 +113,7 @@ def test_unknown_stage_keeps_station_isolated(tmp_path,monkeypatch,stage,after):
 
 def test_completed_move_registration_recovers_without_replay(tmp_path,monkeypatch):
     f=FlexWorkstationFixture();plan,context,app=f.build(tmp_path)
-    motion=app.client.lifecycle.operations.motions.motion
+    motion=app.client.lifecycle.operations.resource.positions
     original=motion.register
     def crash(attempt,evidence):
         if attempt.context['description']['motion_intent']['destination']=='module:heater':

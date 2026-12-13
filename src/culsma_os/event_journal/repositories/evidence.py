@@ -1,15 +1,17 @@
 from dataclasses import asdict
 import json
 from typing import Protocol
-from ..models import ExecutionEvidence, AttemptRecord, LogicalCompletion
+from ..models import ExecutionEvidence, AttemptRecord, LogicalCompletion, AttemptObservation
 
 
 class EvidenceRepository(Protocol):
+    def acknowledge(self, attempt_id): ...
     def request_cancellation(self, run_id): ...
     def cancellation_requested(self, run_id): ...
     def record_stop(self, attempt_id, proof): ...
     def find_stop(self, attempt_id): ...
     def attempts_for_device(self, device_id): ...
+    def pending_for_device(self, device_id): ...
 
     def record_logical_completion(self, completion: LogicalCompletion) -> None: ...
 
@@ -47,6 +49,47 @@ class SqliteEvidenceRepository:
                 "CREATE TABLE IF NOT EXISTS os_evidence(evidence_id TEXT PRIMARY KEY,effect_id TEXT UNIQUE,record TEXT)"
             )
 
+            connection.execute('BEGIN IMMEDIATE')
+            if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='os_open_attempts'").fetchone():
+                connection.execute("""CREATE TABLE os_open_attempts(
+                    attempt_id TEXT PRIMARY KEY, device_id TEXT, mode TEXT,
+                    attempt TEXT NOT NULL, receipt TEXT, stop TEXT)""")
+                for attempt, receipt, stop in connection.execute(
+                        'SELECT a.record,e.record,s.record FROM os_attempts a '
+                        'LEFT JOIN os_evidence e ON a.effect_id=e.effect_id '
+                        'LEFT JOIN os_attempt_stops s ON a.attempt_id=s.attempt_id ORDER BY a.rowid'):
+                    self.track(AttemptRecord(**json.loads(attempt)), receipt, stop)
+
+            connection.execute('CREATE INDEX IF NOT EXISTS os_pending_device ON os_open_attempts(device_id,mode)')
+            connection.execute("CREATE INDEX IF NOT EXISTS os_attempt_run ON os_attempts(json_extract(record,'$.run_id'))")
+
+    def pending_for_device(self, device_id):
+        """One snapshot covers both outstanding postings and unresolved operations."""
+        return tuple(AttemptObservation.from_row(row) for row in self.connection.execute(
+            'SELECT attempt,receipt,stop FROM os_open_attempts WHERE device_id=? ORDER BY rowid',
+            (device_id,)))
+
+    def track(self, attempt, receipt, stop):
+        """Keep unresolved actions and cross-store postings until explicitly acknowledged."""
+        fact = json.loads(receipt) if receipt else None
+        if fact and (fact['attempt_id'], fact['mode'], fact['run_id']) != (
+                attempt.attempt_id, attempt.mode, attempt.run_id):
+            receipt = fact = None
+        move = attempt.context.get('description', {}).get('operation_kind') == 'labware_move'
+        if fact and not fact['consumed_resources'] and not move and fact['outcome'] in ('completed', 'rejected') and not stop:
+            self.connection.execute('DELETE FROM os_open_attempts WHERE attempt_id=?', (attempt.attempt_id,))
+            return
+        self.connection.execute('INSERT OR REPLACE INTO os_open_attempts VALUES(?,?,?,?,?,?)',
+            (attempt.attempt_id, attempt.context.get('device_id'), attempt.mode,
+             json.dumps(asdict(attempt)), receipt, stop))
+
+    def acknowledge(self, attempt_id):
+        """Retire only terminal results after the station commit. Unknown remains visible."""
+        with self.connection:
+            self.connection.execute("""DELETE FROM os_open_attempts WHERE attempt_id=?
+                AND (stop IS NOT NULL OR json_extract(receipt,'$.outcome') IN ('completed','rejected'))""",
+                (attempt_id,))
+
     def request_cancellation(self, run_id):
         with self.connection:
             self.connection.execute('INSERT OR IGNORE INTO os_run_cancellations VALUES(?)', (run_id,))
@@ -60,7 +103,11 @@ class SqliteEvidenceRepository:
             old = self.find_stop(attempt_id)
             if old is not None and old != proof:
                 raise ValueError('ATTEMPT_STOP_CONFLICT')
-            self.connection.execute('INSERT OR IGNORE INTO os_attempt_stops VALUES(?,?)', (attempt_id, payload))
+            if self.connection.execute('INSERT OR IGNORE INTO os_attempt_stops VALUES(?,?)', (attempt_id, payload)).rowcount:
+                attempt = self.find_attempt_by_id(attempt_id)
+                if attempt:
+                    fact = self.find_evidence(attempt.effect_id)
+                    self.track(attempt, json.dumps(asdict(fact)) if fact else None, payload)
 
     def find_stop(self, attempt_id):
         row = self.connection.execute('SELECT record FROM os_attempt_stops WHERE attempt_id=?', (attempt_id,)).fetchone()
@@ -77,10 +124,13 @@ class SqliteEvidenceRepository:
             ).fetchone()
             if old and old[0] != payload:
                 raise ValueError("ATTEMPT_CONFLICT")
-            self.connection.execute(
+            inserted = self.connection.execute(
                 "INSERT OR IGNORE INTO os_attempts VALUES(?,?,?)",
                 (attempt.attempt_id, attempt.effect_id, payload),
             )
+
+            if inserted.rowcount:
+                self.track(attempt, None, None)
 
     def find_attempt(self, effect_id):
         row = self.connection.execute(
@@ -104,10 +154,16 @@ class SqliteEvidenceRepository:
             ).fetchone()
             if old and old[0] != payload:
                 raise ValueError("EVIDENCE_CONFLICT")
-            self.connection.execute(
+            inserted = self.connection.execute(
                 "INSERT OR IGNORE INTO os_evidence VALUES(?,?,?)",
                 (evidence.evidence_id, evidence.effect_id, payload),
             )
+
+            if inserted.rowcount:
+                stop = self.find_stop(attempt.attempt_id)
+                self.track(attempt, payload, json.dumps(stop) if stop else None)
+            elif old is None:
+                raise ValueError("EVIDENCE_CONFLICT")
 
     def find_evidence(self, effect_id):
         row = self.connection.execute(
@@ -135,8 +191,9 @@ class SqliteEvidenceRepository:
 
 
     def attempts_for_run(self, run_id):
-        rows = self.connection.execute("SELECT record FROM os_attempts")
-        return tuple(AttemptRecord(**value) for row in rows if (value := json.loads(row[0]))["run_id"] == run_id)
+        rows = self.connection.execute(
+            "SELECT record FROM os_attempts WHERE json_extract(record,'$.run_id')=? ORDER BY rowid", (run_id,))
+        return tuple(AttemptRecord(**json.loads(row[0])) for row in rows)
 
 
     def record_logical_completion(self, completion):

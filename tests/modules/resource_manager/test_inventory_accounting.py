@@ -3,6 +3,17 @@ import pytest
 from culsma_os.resource_manager.interactors import InventoryAccounting
 
 
+def test_current_load_uses_latest_applied_record_in_requested_mode():
+    first = dict(resource_id='tips', status='applied', baseline=2, positions=['1'])
+    replacement = dict(first, baseline=3, positions=[])
+    physical = dict(first, mode='physical', baseline=5)
+    records = [first, replacement, physical, dict(first, status='applying'), dict(first, status='rejected')]
+    inventory = InventoryAccounting()
+    assert inventory.active_loads(records, 'simulation') == {'tips': replacement}
+    assert inventory.active_loads(records, 'physical') == {'tips': physical}
+    assert inventory.usage_since_load({'tips': 3}, {'tips': 2}, {'tips': replacement}) == {'tips': -1}
+
+
 def test_loaded_capacity_only_changes_the_referenced_inventory():
     configured = {'small': 96, 'large': 24}
     loads = {'small': {'positions': ['65', '67']}, 'unrelated': {'positions': ['1']}}

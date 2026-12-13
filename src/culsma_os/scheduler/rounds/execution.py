@@ -33,19 +33,13 @@ class PreparedProcessingRounds:
             scheduler.space.validate_snapshot(self.context.run_id, self.context.layout_revision)
             if scheduler.evidence.cancellation_requested(self.context.run_id):
                 raise ValueError('PROCESSING_ROUNDS_CANCELLED')
-            self.dispatch_member(scheduler, member, permit, attempt, False)
+            self.dispatch_member(scheduler, member, permit, attempt)
         return scheduler.evidence.complete_group(attempt)
 
-    def dispatch_member(self, scheduler, member, permit, attempt, is_move):
+    def dispatch_member(self, scheduler, member, permit, attempt):
         from uuid import uuid4
-        member_attempt = scheduler.evidence.record_intent(member, str(uuid4()))
-        if is_move:
-            scheduler.motions.motion.record_intent(member_attempt)
+        member_attempt = scheduler.resource.record_intent(member, str(uuid4()))
         receipt = scheduler.gateway.execute_processing_round(self, member, permit, attempt.attempt_id, member_attempt.attempt_id)
-        evidence = scheduler.evidence.ingest(scheduler.evidence.normalize(member_attempt, receipt))
-        if is_move and evidence.outcome == 'rejected':
-            scheduler.motions.motion.reject(member_attempt, evidence)
+        evidence = scheduler.resource.apply(scheduler.evidence.normalize(member_attempt, receipt))
         if evidence.outcome != 'completed':
             raise ValueError(f'PROCESSING_ROUND_INCOMPLETE: {member.intent.step_id} {evidence.outcome}')
-        if is_move:
-            scheduler.motions.motion.register(member_attempt, evidence)

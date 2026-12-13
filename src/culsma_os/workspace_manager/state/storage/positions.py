@@ -3,14 +3,17 @@ from typing import Protocol
 
 class LabwarePositionRepository(Protocol):
     def manual_update(self, request_id): ...
+    def has_manual_update(self, device_id): ...
     def manual_updates(self, device_id): ...
     def update_manual(self, device_id, configuration_revision, initial, expected_revision, positions, record): ...
     def get(self, device_id): ...
     def registration(self, effect_id): ...
     def apply(self, device_id, configuration_revision, initial, expected_revision, positions, registration): ...
     def initialize(self, device_id, configuration_revision, initial): ...
+    def legacy_verified(self, device_id, mode): ...
+    def mark_legacy_verified(self, device_id, mode, digest): ...
     def legacy_position(self, device_id): ...
-    def legacy_registrations(self, effect_ids): ...
+    def legacy_registrations(self): ...
     def adopt(self, device_id, position, registrations, digest): ...
     def pending(self, device_id): ...
     def record_pending(self, device_id, record): ...
@@ -27,6 +30,12 @@ class SqliteLabwarePositionRepository:
             connection.execute("CREATE TABLE IF NOT EXISTS os_motion_registrations(effect_id TEXT PRIMARY KEY,record TEXT)")
             connection.execute("CREATE TABLE IF NOT EXISTS os_station_motion_intents(effect_id TEXT PRIMARY KEY,device_id TEXT,record TEXT)")
             connection.execute("CREATE TABLE IF NOT EXISTS os_workspace_imports(run_store TEXT,device_id TEXT,digest TEXT,PRIMARY KEY(run_store,device_id))")
+
+            connection.execute('CREATE INDEX IF NOT EXISTS os_manual_device ON os_workspace_updates(device_id)')
+
+    def has_manual_update(self, device_id):
+        return self.connection.execute(
+            'SELECT 1 FROM os_workspace_updates WHERE device_id=? LIMIT 1', (device_id,)).fetchone() is not None
 
     def manual_update(self, request_id):
         row = self.connection.execute('SELECT record FROM os_workspace_updates WHERE request_id=?', (request_id,)).fetchone()
@@ -78,14 +87,42 @@ class SqliteLabwarePositionRepository:
             return ()
         return tuple(self.legacy.execute(statement, parameters))
 
+    def legacy_verified(self, device_id, mode):
+        """A migration receipt is valid only for the same source and destination."""
+        verified = self.legacy_rows('os_verified_motion_imports',
+            'SELECT digest FROM os_verified_motion_imports WHERE device_id=? AND mode=?',
+            (device_id, mode))
+        if not verified:
+            return False
+        imported = self.connection.execute(
+            'SELECT digest FROM os_workspace_imports WHERE run_store=? AND device_id=?',
+            (self.run_store, device_id)).fetchone()
+        return imported == verified[0] and self.get(device_id) is not None
+
+    def mark_legacy_verified(self, device_id, mode, digest):
+        # Only old run databases have these position tables. Invalidate the
+        # migration receipt on changes without modifying archived positions.
+        with self.legacy:
+            self.legacy.execute("""CREATE TABLE IF NOT EXISTS os_verified_motion_imports(
+                device_id TEXT, mode TEXT, digest TEXT, PRIMARY KEY(device_id,mode))""")
+            for table in ('os_labware_positions', 'os_motion_registrations'):
+                if not self.legacy.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                                           (table,)).fetchone():
+                    continue
+                for event in ('INSERT', 'UPDATE', 'DELETE'):
+                    self.legacy.execute(f"""CREATE TRIGGER IF NOT EXISTS invalidate_{table}_{event}
+                        AFTER {event} ON {table} BEGIN DELETE FROM os_verified_motion_imports; END""")
+            self.legacy.execute('INSERT OR REPLACE INTO os_verified_motion_imports VALUES(?,?,?)',
+                                (device_id, mode, digest))
+
     def legacy_position(self, device_id):
         rows = self.legacy_rows('os_labware_positions',
             'SELECT configuration_revision,revision,positions FROM os_labware_positions WHERE device_id=?', (device_id,))
         return None if not rows else (rows[0][0], rows[0][1], json.loads(rows[0][2]))
 
-    def legacy_registrations(self, effect_ids):
+    def legacy_registrations(self):
         return {row[0]: json.loads(row[1]) for row in self.legacy_rows(
-            'os_motion_registrations', 'SELECT effect_id,record FROM os_motion_registrations') if row[0] in effect_ids}
+            'os_motion_registrations', 'SELECT effect_id,record FROM os_motion_registrations')}
 
     def adopt(self, device_id, position, registrations, digest):
         with self.connection:
@@ -133,6 +170,8 @@ class SqliteLabwarePositionRepository:
 
 
 class WorkspaceInspectionRepository(Protocol):
+    def manual_update(self, request_id): ...
+    def manual_updates(self, device_id): ...
     def position(self, device_id): ...
     def registrations(self): ...
     def scope(self, device_id): ...
@@ -142,6 +181,15 @@ class WorkspaceInspectionRepository(Protocol):
 class SqliteWorkspaceInspectionRepository:
     def __init__(self, snapshot, legacy=None):
         self.snapshot, self.legacy = snapshot, legacy
+
+    def manual_update(self, request_id):
+        rows = self.snapshot.rows('os_workspace_updates',
+            'SELECT record FROM os_workspace_updates WHERE request_id=?', (request_id,))
+        return json.loads(rows[0][0]) if rows else None
+
+    def manual_updates(self, device_id):
+        return [json.loads(row[0]) for row in self.snapshot.rows('os_workspace_updates',
+            'SELECT record FROM os_workspace_updates WHERE device_id=? ORDER BY rowid', (device_id,))]
 
     def position_from(self, source, device_id):
         rows = source.rows('os_labware_positions',

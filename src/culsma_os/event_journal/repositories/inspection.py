@@ -5,6 +5,7 @@ from ..models import AttemptRecord, ExecutionEvidence, LogicalCompletion
 
 
 class EvidenceInspectionRepository(Protocol):
+    def pending(self, device_id, mode): ...
     def progress_for_run(self, run_id) -> dict | None: ...
     def stops(self) -> dict: ...
     def attempts(self, device_id) -> tuple[AttemptRecord, ...]: ...
@@ -17,6 +18,14 @@ class EvidenceInspectionRepository(Protocol):
 class SqliteEvidenceInspectionRepository:
     def __init__(self, snapshot):
         self.snapshot = snapshot
+
+    def pending(self, device_id, mode):
+        if 'os_open_attempts' not in self.snapshot.tables:
+            return None
+        from ..models import AttemptObservation
+        return tuple(AttemptObservation.from_row(row) for row in self.snapshot.rows('os_open_attempts',
+                        'SELECT attempt,receipt,stop FROM os_open_attempts WHERE device_id=? AND mode=? ORDER BY attempt_id',
+                        (device_id, mode)))
 
     def available(self):
         return {'os_attempts', 'os_evidence'} <= self.snapshot.tables
