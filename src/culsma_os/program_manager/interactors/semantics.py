@@ -38,6 +38,8 @@ class HostedRuntimeInteractor:
             "agit",
             "sep",
             "frac",
+            # Culsma validates protocol arguments locally before entering the body.
+            "check_protocol_inputs",
             "assign_local",
             "assign_member",
             "append",

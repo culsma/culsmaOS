@@ -142,6 +142,47 @@ class TestHostedGroupRuntime(TestHostedRuntime):
 
 
 
+class TestProtocolEntry(HostedRuntimeFixture):
+    @pytest.mark.parametrize("value,valid", [('3', True), ('"wrong"', False)])
+    def test_protocol_input_check_stays_local_across_replay(self, tmp_path, value, valid):
+        pytest.importorskip("culsma.runtime.protocol_inputs", reason="Requires protocol entry checks")
+        from culsma_os.program_manager.interactors.compilation import CompilationInteractor
+
+        source = tmp_path / "entry.culs"
+        source.write_text("""protocol Use(x, s, d) {
+    d << [s:1uL];
+    let y = x * 2;
+    return y;
+}
+let a = tube(capacity=10uL, load=[content(kind=formulation,type=buffer,code="A"):5uL]);
+let b = tube(capacity=10uL);
+let n = 1;
+n = VALUE;
+let r = Use(x=n, s=a, d=b);""".replace("VALUE", value))
+        compiled = CompilationInteractor().compile([source])
+        plan = compiled.plan
+        check, = [step for p in plan.plans for step in p.steps if step.op == "check_protocol_inputs"]
+        host = HostedRuntimeInteractor()
+        assert not host.validate_plan(plan)
+        checkpoint = host.advance(host.create(plan, compiled.state, "run"))
+        restored = HostedRuntimeInteractor()
+        pending = restored.pending(checkpoint)
+        if valid:
+            assert pending.prepared.runtime_step.op == "Mutation"
+            checkpoint = restored.resume(checkpoint, self.resolution(restored, pending))
+        else:
+            assert pending is None
+        result = restored.result(checkpoint)
+        reference = run(plan, StandaloneTestDriver(), init_state(plan))
+        assert result.ok == reference.ok == valid
+        assert result.state.step_status == reference.state.step_status
+        assert result.state.artifacts["material_state"] == reference.state.artifacts["material_state"]
+        assert len(restored.restore(checkpoint)[0]["confirmed"]) == int(valid)
+        if not valid:
+            assert any(d.code == "RT_PROTOCOL_INPUT_INVALID" and d.node_id == check.step_id
+                       for d in result.diagnostics)
+
+
 class TestExecutionMode(HostedRuntimeFixture):
     @pytest.mark.parametrize('mode,other', [('physical', 'simulation'), ('simulation', 'physical')])
     def test_resume_and_restore_cannot_switch_completed_effect_mode(self, mode, other):
