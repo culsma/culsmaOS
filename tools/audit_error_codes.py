@@ -138,17 +138,17 @@ class ErrorCodeAudit:
         for code in report['codes']:
             locations = ''.join('<li><code>' + html.escape(row['path'] + ':' + str(row['line'])) + '</code><br>'
                 + html.escape(row['symbol'] + ' — ' + row['role'])
-                + '<pre>' + html.escape('条件：' + ' && '.join(row['conditions']) + '\n' + row['statement']) + '</pre></li>'
+                + '<pre>' + html.escape('Conditions: ' + ' && '.join(row['conditions']) + '\n' + row['statement']) + '</pre></li>'
                 for row in code['occurrences'])
             entries.append('<details><summary>' + html.escape(code['code']) + ' · '
-                + ('发现产生点' if code['emission_observed'] else '仅引用／常量候选') + ' · '
-                + ('状态或能力优先审阅' if code['review_priority'] == 'state_or_capability' else '其他')
+                + ('Emission found' if code['emission_observed'] else 'Reference or constant only') + ' · '
+                + ('Review state or capability first' if code['review_priority'] == 'state_or_capability' else 'Other')
                 + '</summary><ul>' + locations + '</ul></details>')
-        return '''<!doctype html><meta charset="utf-8"><title>OS / Hamilton 错误码清单</title>
+        return '''<!doctype html><meta charset="utf-8"><title>OS / Hamilton error codes</title>
 <style>body{font:16px system-ui;margin:32px;max-width:1400px}input{width:95%;padding:12px;position:sticky;top:0;background:white}details{padding:10px;border-bottom:1px solid #ddd}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f5f5;padding:10px}code{overflow-wrap:anywhere}</style>
-<h1>OS / Hamilton 错误码静态清单</h1><p>可搜索错误码、模块、方法或条件。候选不是已确认缺陷；动态错误、未编码异常及原生数值错误不由此表穷尽。审阅结论见同目录上级报告。</p>
-<input id="search" placeholder="搜索，例如 TIP、LOCKED、manual_update"><p id="count"></p>
-''' + ''.join(entries) + '''<script>const items=[...document.querySelectorAll('details')];function filter(){let n=0;const q=document.querySelector('#search').value.toLowerCase();for(const item of items){item.hidden=!item.textContent.toLowerCase().includes(q);if(!item.hidden)n++}document.querySelector('#count').textContent=n+' / '+items.length+' 项'}document.querySelector('#search').addEventListener('input',filter);filter();</script>'''
+<h1>OS / Hamilton static error code inventory</h1><p>Search by code, module, method or condition. Each match needs review. This scan can miss dynamic codes, uncoded exceptions and native numeric errors. See the accompanying report for findings.</p>
+<input id="search" placeholder="Search for TIP, LOCKED or manual_update"><p id="count"></p>
+''' + ''.join(entries) + '''<script>const items=[...document.querySelectorAll('details')];function filter(){let n=0;const q=document.querySelector('#search').value.toLowerCase();for(const item of items){item.hidden=!item.textContent.toLowerCase().includes(q);if(!item.hidden)n++}document.querySelector('#count').textContent=n+' / '+items.length+' entries'}document.querySelector('#search').addEventListener('input',filter);filter();</script>'''
 
 
 def main():

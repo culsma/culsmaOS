@@ -64,7 +64,7 @@ def test_virtual_workflow_settings_survive_reopen_and_never_adopt_unscoped_setti
 
 def test_simulation_keys_do_not_alias_or_escape_the_station_root(context):
     paths = StationPathInteractor()
-    keys = ('A', 'a', '~A', '../a', '..\\a', '%2fa', '/a', 'CON', '工位', 'a' * 310, 'a' * 309 + 'b')
+    keys = ('A', 'a', '~A', '../a', '..\\a', '%2fa', '/a', 'CON', '\u5de5\u4f4d', 'a' * 310, 'a' * 309 + 'b')
     assert len({paths.scope_key(name).casefold() for name in keys}) == len(keys)
     assert all(len(part) < 160 for part in paths.scope_path('station', keys[-1]).parts)
     locations = [paths.simulation_path(replace(context, station_id=name), simulator)

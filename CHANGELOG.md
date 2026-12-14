@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4rc6 — Internal component pre-release, 2026-12-14
+
+- Keep current system state in one database. Separate physical and virtual inventory and retain manual updates across runs.
+- Read the selected system in preflight and project consumption without changing stored state.
+- Route driver diagnostics through the shared catalog. Keep configuration corrections available after an execution fault.
+- Pin the Hamilton extra to 0.1.3rc7. Use the public driver checkout for maintenance builds.
+- This release updates Python components. Native console changes require a matching desktop build.
+
 ## 0.2.4rc4 — Internal Windows pre-release, 2026-12-07
 
 - Stage, verify, select and roll back Python component updates through MCP or CLI; activate them on application restart without reinstalling the desktop bundle.
