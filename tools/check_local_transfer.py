@@ -7,6 +7,14 @@ import subprocess
 import sys
 
 
+def read_simulation_state(workspace):
+    """A fresh smoke run must produce one ledger, regardless of driver partitioning."""
+    ledgers = list(workspace.rglob('simulation.json'))
+    if len(ledgers) != 1:
+        raise AssertionError(f'Expected one simulation ledger in {workspace}, found {ledgers}')
+    return json.loads(ledgers[0].read_text(encoding='utf-8'))['state']
+
+
 def run_transfer(defaults, output):
     defaults, output = Path(defaults).resolve(), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -31,9 +39,7 @@ def run_transfer(defaults, output):
         raise AssertionError(result.get('error', result))
     execution = result['result']['execution']
     assert execution['completed_steps'] == execution['total_steps'] == 13, execution
-    ledgers = list((output / 'local-model/runs').glob('*/simulation.json'))
-    assert len(ledgers) == 1, ledgers
-    state = json.loads(ledgers[0].read_text())['state']
+    state = read_simulation_state(output / 'local-model')
     volumes = {well: float(state['vessels'][state['aliases']['DWP96_E4/' + well]]['volume_uL'])
                for well in ('A1', 'A2', 'A3')}
     assert volumes == {'A1': 100, 'A2': 100, 'A3': 100}, volumes
