@@ -15,7 +15,8 @@ class RunControlInteractor:
     def execute_owned(self, request):
         if request.action not in {"resume", "pause", "cancel", "status"}:
             raise ValueError("RUN_CONTROL_ACTION_INVALID")
-        if not request.context.database_path.is_file():
+        from culsma_os.system.state.storage import StationPathInteractor
+        if not StationPathInteractor().database_path(request.context).is_file():
             raise ValueError("RUN_DATABASE_NOT_FOUND")
         if request.action != "resume":
             inspector = self.applications.build_run_inspector(request.context)

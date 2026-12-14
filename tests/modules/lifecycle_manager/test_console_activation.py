@@ -3,8 +3,8 @@ import pytest
 from culsma_os.auth.models import ConsoleAccessError
 from culsma_os.lifecycle_manager.models import ConsoleActivationRequest
 from culsma_os.lifecycle_manager.interactors import ConsoleActivationInteractor
-from culsma_os.workspace_manager.interactors import ConfigurationDraftInteractor
-from culsma_os.workspace_manager.models import ConfigurationError
+from culsma_os.device_manager.configuration.drafts import ConfigurationDraftInteractor
+from culsma_os.device_manager.configuration.models import ConfigurationError
 from tests.support.workspace_manager.bindings import ProgramBindingFixture
 
 

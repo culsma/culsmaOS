@@ -2,7 +2,9 @@
 import ast
 import inspect
 from culsma_os.auth.interactors import AuthorizedInteractor
-from culsma_os.workspace_manager.interactors import StationConfigurationInteractor,ProgramBindingInteractor,LabwareConfigurationInteractor
+from culsma_os.device_manager.configuration.drafts import StationConfigurationInteractor
+from culsma_os.program_manager.placement.binding_review import ProgramBindingInteractor
+from culsma_os.device_manager.configuration.labware import LabwareConfigurationInteractor
 from culsma_os.lifecycle_manager.interactors import ConsoleActivationInteractor,StationSelectionInteractor
 from culsma_os.developer_tools.interactors import DeveloperTestInteractor
 from culsma_os.console.adapters.settings_mcp import MCPSettingsTools

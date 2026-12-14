@@ -22,9 +22,9 @@ class ResourceConflict(ValueError):
 
 class ResourceOccupancy:
 
-    def __init__(self, repository: OccupancyRepository, workspace, reservations=None):
+    def __init__(self, repository: OccupancyRepository, system_state, reservations=None):
         self.repository = repository
-        self.workspace = workspace
+        self.system_state = system_state
         self.reservations = reservations
 
     def begin(self, plan, attempt_id):
@@ -65,4 +65,4 @@ class ResourceOccupancy:
         return self.repository.active_attempts()
 
     def require_consumables(self, plan):
-        self.workspace.require_consumables(plan)
+        self.system_state.require_consumables(plan)

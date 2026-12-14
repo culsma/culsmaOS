@@ -2,8 +2,8 @@
 
 
 class RunCancellationInteractor:
-    def __init__(self, evidence, gateway, workspace=None):
-        self.workspace = workspace
+    def __init__(self, evidence, gateway, system_state=None):
+        self.system_state = system_state
         self.evidence, self.gateway = evidence, gateway
 
     def reconcile(self, run_id):
@@ -34,14 +34,14 @@ class RunCancellationInteractor:
                     if str(error) == 'DEVICE_CANCELLATION_UNSUPPORTED' and receipt is None:
                         continue  # Existing synchronous devices may still finish this call.
                     raise
-            self.workspace.apply_stop(attempt, proof)
+            self.system_state.apply_stop(attempt, proof)
 
         for parent in round_parents:
             if self.evidence.find_evidence(parent.effect_id) or self.evidence.find_stop(parent.attempt_id):
                 continue
             proof = self.processing_round_stop(parent, attempts)
             if proof is not None:
-                self.workspace.apply_stop(parent, proof)
+                self.system_state.apply_stop(parent, proof)
 
     def processing_round_stop(self, parent, attempts):
         """Close the round envelope only after every dispatched motion or treatment settled."""

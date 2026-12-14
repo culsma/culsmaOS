@@ -5,7 +5,7 @@ import pytest
 from culsma.runtime.state import init_state
 from culsma_os.device_manager.instruments.incubator.interactors import IncubatorExecutionPreparationInteractor
 from culsma_os.device_manager.instruments.execution_models import ThermalHoldIntent, ProcessingMaterialVolume
-from culsma_os.workspace_manager.models import ResolvedContainerRef
+from culsma_os.device_manager.layout.models import ResolvedContainerRef
 from tests.support.processing_engine.plate_rounds import FourPlates
 
 

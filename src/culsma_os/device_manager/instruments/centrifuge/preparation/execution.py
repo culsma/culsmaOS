@@ -1,7 +1,7 @@
 """Translate a counterplate fill into ordinary pipetting operations."""
 from culsma_os.driver_framework.models import BatchOperation, MaterialExpectation
 from culsma_os.device_manager.instruments.pipetting.models import TransferAliquot, TransferIntent
-from culsma_os.workspace_manager.models import ResolvedContainerRef, SpaceBinding
+from culsma_os.device_manager.layout.models import ResolvedContainerRef, SpaceBinding
 
 
 class CounterbalanceTransferPreparation:

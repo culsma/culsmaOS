@@ -47,7 +47,8 @@ try {
    return range.getBoundingClientRect().width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)<=node.clientWidth+.1;
   }))))throw new Error('Numeric site label is clipped');
   const stack=layout.locator('[data-carrier-id="CAR_5STACK_0003"] .setup-deck-stack');
-  for(const node of await stack.locator('.setup-deck-site').all())if((await node.boundingBox()).height<24)throw new Error('Stacked item is squeezed');
+  const heights=await stack.locator('.setup-deck-site').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height));
+  if(!heights.length || heights.some(height=>height<24))throw new Error('Stacked items are missing or squeezed');
   await viewport.evaluate(node=>node.scrollLeft=node.scrollWidth);
   const right=await visiblePanelScreenshot(layout, {path:`${output}/overview-layout-${width}-right.png`,animations:'disabled'}, layout.locator('.setup-deck-scroll')),rightFile=`${baselines}/overview-layout-${width}-right.png`;
   if(process.env.CULSMA_OS_CAPTURE_GOLDEN==='1')writeFileSync(rightFile,right);

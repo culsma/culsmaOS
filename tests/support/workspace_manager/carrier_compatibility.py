@@ -11,9 +11,9 @@ from culsma.runtime.executor import run
 from culsma.runtime.state import init_state
 from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
 from culsma_os.program_manager.models import HostContractError
-from culsma_os.workspace_manager.address_bindings import WorkspaceAddressBindings
-from culsma_os.workspace_manager.state.labware_positions import LabwarePositions
-from culsma_os.workspace_manager.repositories.address_bindings import SqliteSpaceRepository
+from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
+from culsma_os.system.state.labware_positions import LabwarePositions
+from culsma_os.program_manager.repositories.address_bindings import SqliteSpaceRepository
 from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
 
 

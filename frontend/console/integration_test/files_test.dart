@@ -95,6 +95,25 @@ void main() {
       final completedId = c.active!.entityId!;
       await tester.tap(find.byKey(ValueKey('close-run:$completedId')));
       await tester.pumpAndSettle();
+      // The same virtual system keeps its stock between runs. A preview must
+      // reject the empty rack without starting a second job or replenishing it.
+      final blocked = await api.command('/api/v1/programs', {
+        'action': 'preview',
+        'program_id': 'examples/transfer.culs',
+        'source_scope': 'installation',
+      });
+      expect(blocked['preparation']['status'], 'blocked');
+      expect(blocked['preparation']['device_check']['status'], 'rejected');
+      const statePath = '/api/v1/workspace/state';
+      final empty = await api.command(statePath, {'action': 'read'});
+      expect(empty['supplies']['tips']['available_count'], 0);
+      final refill = await api.command(statePath, {
+        'action': 'update',
+        'request_id': 'native-files-second-load',
+        'resource_id': 'tips',
+        'available_positions': ['1', '2'],
+      });
+      expect(refill['status'], 'applied');
       await tester.tap(file);
       await tester.pump(const Duration(milliseconds: 60));
       await tester.tap(file);
@@ -115,9 +134,14 @@ void main() {
         reason: c.message,
       );
       expect(find.text('More tips are needed'), findsNothing);
-      expect(find.byKey(const Key('run-open-files')), findsOneWidget);
+      expect(find.text('Simulation completed'), findsWidgets);
       expect(find.textContaining('BATCH_PREPARATION_REJECTED'), findsNothing);
       expect(find.textContaining('semantic steps'), findsNothing);
+      final after = await api.command(statePath, {'action': 'read'});
+      expect(after['supplies']['tips']['available_count'], 0);
+      await tester.tap(find.byKey(ValueKey('close-run:${c.active!.entityId!}')));
+      await tester.pumpAndSettle();
+      expect(file, findsOneWidget);
       expect(tester.takeException(), isNull);
       await mouse.removePointer();
       await tester.pumpWidget(const SizedBox());

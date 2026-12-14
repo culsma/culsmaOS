@@ -70,7 +70,7 @@ class SetupRequirementsInteractor:
                         [{'allocation_id': allocation, 'name': row['name']}],
                         action='Declare a plate-bound well, or use container(...) with an explicit loading binding. '
                                'No device operation has been dispatched.')
-                from culsma_os.workspace_manager.address_bindings import WorkspaceAddressBindings
+                from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
                 geometry = WorkspaceAddressBindings.well_geometry_requirement(step, metadata)
                 row.update(carrier=namespace + ':' + carrier, well=arg_string(step.args.get('carrier_position')),
                            geometry=list(geometry) if geometry is not None else None)

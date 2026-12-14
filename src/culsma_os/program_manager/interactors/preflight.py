@@ -1,5 +1,5 @@
 """Read-only model projection before a new program's first external effect."""
-from copy import deepcopy
+from copy import copy, deepcopy
 from culsma.common.diagnostics import Diagnostic
 from culsma.driver.base import DriverResult
 from culsma.driver.groups import GroupDriverResult
@@ -11,26 +11,88 @@ from .replay import ReplayEffectInteractor
 from .workflow_simulation import WorkflowSimulationInteractor
 
 
+class ConsumableProjection:
+    """A private transfer assessor and running balance, discarded after inspect()."""
+    def __init__(self, assessor, stock):
+        self.assessor = assessor
+        self.stock = deepcopy(stock)
+        self.balance = {}
+        self.projector = None
+        self.deferred = set()
+
+    def break_sequence(self):
+        stop = getattr(self.projector, 'break_sequence', None)
+        if stop is not None:
+            stop()
+
+    def assess_transfer(self, intent, bindings, expectations):
+        factory = getattr(self.assessor, 'consumable_projection', None)
+        if factory is None or any(row.get('status') == 'history_only' for row in self.stock.values()):
+            self.deferred.add('transfer consumables')
+            return self.assessor.assess_transfer(intent, bindings, expectations) if self.assessor else ()
+        if self.projector is None:
+            self.projector = factory(deepcopy(self.stock))
+        checks, requirements = self.projector.project_transfer(intent, bindings, expectations)
+        errors = []
+        for name, count in requirements.items():
+            if type(count) is not int or count < 0:
+                raise ValueError(f'OS_RESOURCE_REQUIREMENTS_INVALID: Invalid projected consumption for {name}')
+            row = self.stock.get(name, {})
+            available = row.get('available_from_records')
+            if available is None:
+                # An upper bound can prove shortage, never readiness.
+                self.deferred.add(f'confirmed availability of {name}')
+                available = row.get('remaining_upper_bound')
+            item = self.balance.setdefault(name, {'initial': available, 'required': 0, 'remaining': available})
+            item['required'] += count
+            if available is not None:
+                item['remaining'] = available - item['required']
+                if item['remaining'] < 0:
+                    errors.append(f"{name} requires {item['required']} in total, at most {available} available")
+        if errors:
+            raise ValueError('OS_CONSUMABLES_INSUFFICIENT: ' + ', '.join(errors))
+        return checks
+
+
 class ProgramPreflightInteractor:
-    def __init__(self, space, snapshot, planners: dict[str, OperationPreflightPort], max_rounds=10000, motion=None, conditions: ConditionPreflightPort | None = None):
+    def __init__(self, space, snapshot, planners: dict[str, OperationPreflightPort], max_rounds=10000, motion=None, conditions: ConditionPreflightPort | None = None, *, read_state=None):
         self.space, self.snapshot = space, deepcopy(snapshot)
+        self.read_state = read_state
         self.planners = dict(planners)
         self.max_rounds = max_rounds
         self.motion, self.conditions = motion, conditions
 
-    def inspect(self, plan, state, scope_id, *, workflow=None, counterbalance=None):
+    def inspect(self, plan, state, scope_id, *, workflow=None, counterbalance=None, current=None):
+        if current is None and self.read_state is not None:
+            current = self.read_state()
+        # A concurrent preview or a subsequent batch must never see this ledger.
+        local = copy(self)
+        local.planners = dict(self.planners)
+        transfer = self.planners.get('Mutation')
+        inventory = ConsumableProjection(getattr(transfer, 'transfer_assessor', None),
+                                         (current or {}).get('consumables', {}))
+        if hasattr(transfer, 'transfer_assessor'):
+            local.planners['Mutation'] = copy(transfer)
+            local.planners['Mutation'].transfer_assessor = inventory
         projection = deepcopy(state)
         data = {"plan": plan, "scope_id": scope_id, "confirmed": [], "schema": 3}
         if counterbalance is not None:
             data['workspace'] = {'counterbalance': counterbalance}
         if workflow is not None:
             data["workflow_simulation"] = workflow
-        effects = PreflightEffectInteractor(data, projection, self)
+        effects = PreflightEffectInteractor(data, projection, local)
+        effects.inventory = inventory
         effects.motion_projection = None
         if self.motion is not None:
             try:
                 self.motion.validate_routes(plan, scope_id)
-                effects.motion_projection = self.motion.positions()
+                if current is None:
+                    effects.motion_projection = self.motion.positions()
+                else:
+                    positions = current['positions']
+                    if positions['status'] == 'unknown':
+                        raise ValueError('SETUP_DEVICE_POSITION_UNKNOWN')
+                    effects.motion_projection = positions['revision'], deepcopy(positions['current'] or {})
             except ValueError as error:
                 effects.diagnostics.append(Diagnostic("PREFLIGHT_MOTION_REJECTED", str(error), plan.span))
         result = run(plan, SemanticReplayDriver(effects), projection, max_scheduler_rounds=self.max_rounds)
@@ -49,10 +111,13 @@ class ProgramPreflightInteractor:
             "configuration_revision": self.snapshot.configuration_revision,
             "projected_path_complete": result.ok,
             "checked_effects": effects.checked_effects,
+            "system_id": (current or {}).get('system_id'),
+            "consumables": inventory.balance,
             "transfer_checks": effects.transfer_checks,
             "centrifuge_balance_estimates": effects.centrifuge_balance_estimates,
             "diagnostics": [d.to_dict() for d in diagnostics],
-            "deferred_checks": ["vendor preparation and unadvertised parameter bounds", "live readiness and consumables", "physical outcomes and non-projected paths"],
+            "deferred_checks": ["vendor preparation and unadvertised parameter bounds", "live readiness",
+                                *sorted(inventory.deferred), "physical outcomes and non-projected paths"],
         }
         if self.snapshot.supports_transfer is None:
             report["deferred_checks"].append("legacy device has no explicit transfer capability declaration")
@@ -83,6 +148,7 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
         self.counterbalance_ledger = CounterbalanceLedger(resources) if resources else None
         self.counterbalance_plan = None
         self.checked_effects = 0
+        self.inventory = None
         self.transfer_checks = []
         self.centrifuge_balance_estimates = []
         self.retained_conditions = ()
@@ -90,6 +156,8 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
     def validate(self, pending):
         self.checked_effects += 1
         try:
+            if self.inventory and pending.prepared.runtime_step.op != 'Mutation':
+                self.inventory.break_sequence()
             if self.preflight.motion is not None and self.motion_projection is not None:
                 allocations = tuple(s for p in self.data["plan"].plans for s in PlanStepTree.leaves(p.steps) if s.op == "AllocContainer")
                 if self.preflight.conditions is not None:
@@ -127,11 +195,15 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
                     pending, allocations, self.retained_conditions, self.motion_projection)
         except (ValueError, NotImplementedError) as error:
             step = pending.prepared.runtime_step
-            self.diagnostics.append(Diagnostic("PREFLIGHT_OPERATION_REJECTED", str(error), step.span, node_id=step.step_id))
+            code = getattr(error, 'code', None)
+            message = f'{code}: {error}' if code and not str(error).startswith(str(code)) else str(error)
+            self.diagnostics.append(Diagnostic("PREFLIGHT_OPERATION_REJECTED", message, step.span, node_id=step.step_id))
 
     def execute(self, step):
         simulated = WorkflowSimulationInteractor.execute_step(self.data, step)
         if simulated is not None:
+            if self.inventory:
+                self.inventory.break_sequence()
             return simulated
         if step.op in self.bootstrap_ops:
             return DriverResult(True, "PREFLIGHT_DECLARATION", {"internal": True})

@@ -6,7 +6,7 @@ from culsma_os.device_manager.instruments.models import ModuleProfileError
 from culsma_os.device_manager.instruments.profile_api_models import InstrumentProfileRequest
 from culsma_os.device_manager.instruments.sqlite_repository import FileModuleProfileRepository
 from culsma_os.driver_framework.interactors import DriverInstrumentMethodInteractor
-from culsma_os.workspace_manager.models import StationConfigurationRequest
+from culsma_os.device_manager.configuration.models import StationConfigurationRequest
 from tests.support.device_manager.profile_api import ProfileAPIFixture
 
 

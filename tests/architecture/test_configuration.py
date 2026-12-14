@@ -10,7 +10,7 @@ def test_configuration_adapter_and_authorization_boundaries():
         assert not imports & {'TokenInteractor','CallerContext','AuthorizedInteractor'}
         assert not any(isinstance(node,ast.Call) and isinstance(node.func,ast.Name)
             and node.func.id in {'CallerContext','TokenInteractor'} for node in ast.walk(tree))
-    path=ROOT/'src/culsma_os/workspace_manager/interactors.py'
+    path=ROOT/'src/culsma_os/device_manager/configuration/drafts.py'
     tree=ast.parse(path.read_text())
     concrete=next(node for node in tree.body if isinstance(node,ast.ClassDef) and node.name=='StationConfigurationInteractor')
     assert [base.id for base in concrete.bases]==['AuthorizedInteractor']
@@ -30,7 +30,7 @@ def test_configuration_adapter_and_authorization_boundaries():
             execute = next(node for node in adapter.body if isinstance(node, ast.FunctionDef)
                            and node.name == 'execute')
             assert all(node in list(ast.walk(execute)) for node in callers), path
-    repo=(ROOT/'src/culsma_os/workspace_manager/repositories/configuration.py').read_text()
+    repo=(ROOT/'src/culsma_os/device_manager/configuration/repository.py').read_text()
     assert not any(name in repo for name in ['os_material','os_runs','os_station','os_devices'])
     assert not any(name in path.read_text() for path in (ROOT/'src/culsma_os/auth').glob('*.py')
-                   for name in ['culsma_opentrons','workspace_manager.repositories'])
+                   for name in ['culsma_opentrons','device_manager.configuration.repository'])

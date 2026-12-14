@@ -12,12 +12,15 @@ from culsma_os.program_manager.interactors.semantics import HostedRuntimeInterac
 from culsma_os.program_manager.interactors.setup_requirements import SetupRequirementsInteractor
 from culsma_os.program_manager.interactors.setup_preflight import SetupProgramPreflightInteractor, PreparationIssueInteractor
 from culsma_os.program_manager.providers import ProgramPreviewScopeFactory
-from culsma_os.workspace_manager.interactors import WorkspacePlanningInteractor
+from culsma_os.program_manager.placement.loading_plan import WorkspacePlanningInteractor
 
 
-def prepare(tmp_path, suffix=''):
+def prepare(tmp_path, suffix='', *, tip_limit=None):
     pytest.importorskip('culsma_driver_hamilton', reason='Optional Hamilton driver is not installed')
     data = json.loads((HAMILTON_TRANSFER/'setup.json').read_text())
+    if tip_limit is not None:
+        tips = data['execution']['tips']
+        tips['available_positions'] = tips['available_positions'][:tip_limit]
     config = tmp_path/'configuration.json'
     config.write_text(json.dumps({'schema':'culsma_hamilton_device_v1', 'device_id':'preview-test',
         'mode':'simulation', 'layout':data['layout'], 'execution':data['execution'],
@@ -43,9 +46,20 @@ def test_fresh_station_preview_projects_real_transfer_without_creating_persisten
     result = check.inspect(compiled, catalogue, loading)
     assert result['status'] == 'passed', result
     assert result['checked_effects'] == 2
+    assert result['consumables']['tips']['required'] == 2
     assert result['projected_path_complete']
     assert RuntimeCheckpointCodecInteractor().dumps(compiled.state) == state
     assert {p:p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()} == before
+
+
+def test_preview_rejects_exhaustion_on_second_action_without_creating_a_run(tmp_path):
+    check, compiled, catalogue, loading, _ = prepare(tmp_path, tip_limit=1)
+    before = {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
+    result = check.inspect(compiled, catalogue, loading)
+    assert result['status'] == 'rejected' and result['checked_effects'] == 2, result
+    assert len(result['issues']) == 1 and result['issues'][0]['node_id']
+    assert 'TIP' in result['issues'][0]['detail'].upper()
+    assert {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()} == before
 
 
 @pytest.mark.parametrize('suffix,code', [

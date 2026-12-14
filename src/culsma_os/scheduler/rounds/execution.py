@@ -38,8 +38,8 @@ class PreparedProcessingRounds:
 
     def dispatch_member(self, scheduler, member, permit, attempt):
         from uuid import uuid4
-        member_attempt = scheduler.resource.workspace.record_intent(member, str(uuid4()))
+        member_attempt = scheduler.resource.system_state.record_intent(member, str(uuid4()))
         receipt = scheduler.gateway.execute_processing_round(self, member, permit, attempt.attempt_id, member_attempt.attempt_id)
-        evidence = scheduler.resource.workspace.apply(scheduler.evidence.normalize(member_attempt, receipt))
+        evidence = scheduler.resource.system_state.apply(scheduler.evidence.normalize(member_attempt, receipt))
         if evidence.outcome != 'completed':
             raise ValueError(f'PROCESSING_ROUND_INCOMPLETE: {member.intent.step_id} {evidence.outcome}')

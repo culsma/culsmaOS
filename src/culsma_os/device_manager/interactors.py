@@ -9,7 +9,7 @@ class DeviceInteractor:
         self.readiness = readiness
         self.configured_snapshot = configured_snapshot
         self.restored_consumption = None
-        self.workspace_state = None
+        self.system_state = None
 
     def register(self, snapshot):
         if snapshot.mode not in ("simulation", "physical"):
@@ -64,8 +64,8 @@ class DeviceInteractor:
         if self.configured_snapshot.mode != 'simulation':
             raise ValueError('SIMULATION_SCOPE_REQUIRES_SIMULATION')
         self.readiness.begin_simulation_run(run_id)
-        if self.workspace_state is not None:
-            self.workspace_state.select_simulation_run(run_id)
+        if self.system_state is not None:
+            self.system_state.select_simulation_run(run_id)
 
     def prepare_simulation_loading(self, run_id, plan):
         """Pass the same planned loading to an optional independent run simulator."""
@@ -80,7 +80,7 @@ class DeviceInteractor:
             plan['fingerprint'], tuple(deepcopy(plan['loadout'])), tuple(deepcopy(plan['supplies']))))
 
     def restore_workspace_positions(self, device_id):
-        stored = self.workspace_state.manual_placement(device_id) if self.workspace_state else None
+        stored = self.system_state.manual_placement(device_id) if self.system_state else None
         if stored is None:
             return
         restore = getattr(self.readiness, 'restore_labware_positions', None)
@@ -100,13 +100,13 @@ class DeviceInteractor:
 
     def restore_consumables(self, device_id, evidence):
         self.restore_workspace_positions(device_id)
-        consumption = (self.restore_supply_loads(self.readiness, self.workspace_state.current_loads(device_id))
-                       if self.workspace_state else evidence.known_consumption(device_id))
+        consumption = (self.restore_supply_loads(self.readiness, self.system_state.current_loads(device_id))
+                       if self.system_state else evidence.known_consumption(device_id))
         # A new load can have the same count as the previous restoration.
         # Restore the authoritative current-load cursor even when its count is unchanged.
         restore_positions = getattr(self.readiness, 'restore_consumable_positions', None)
-        if restore_positions is not None and self.workspace_state is not None:
-            restore_positions(consumption, self.workspace_state.position_history(device_id))
+        if restore_positions is not None and self.system_state is not None:
+            restore_positions(consumption, self.system_state.position_history(device_id))
         else:
             self.readiness.restore_consumables(consumption)
         self.restored_consumption = dict(consumption)
@@ -138,23 +138,25 @@ class DeviceInspectionInteractor:
                     'registration': 'recorded' if registered else 'not_recorded',
                     'configuration_source': source,
                     'devices': reports,
-                    'resources': {key: value for key, value in resources.items() if key not in ('station_usage', 'current_stock')}}
+                    'resources': self.state.resource_view(devices, resources)}
 
     def preparation_snapshot(self, catalogue, configured=None):
+        device, observation = self.preparation_state(catalogue, configured)
+        return device, observation['positions']['current'] or {}
+
+    def preparation_state(self, catalogue, configured=None):
         """Match a preview to the loaded device, or an explicit offline configuration."""
-        with self.state.session() as resources:
-            device = self.current_device() if self.current_device is not None else configured
-            if (device is None or device.device_id != catalogue.get('device_id')
-                    or device.configuration_revision != catalogue.get('configuration_revision')):
-                raise ValueError('SETUP_DEVICE_SNAPSHOT_UNAVAILABLE: The loading catalogue does not match the active device configuration.')
-            device.verify_workspace_capabilities(catalogue)
-            observation = self.state.get(device, resources)
-            positions = observation['positions']
-            if observation['unresolved_operations']:
-                raise ValueError('SETUP_DEVICE_EXECUTION_UNRESOLVED: Review the previous unresolved execution before preparing another experiment.')
-            if positions['status'] == 'unknown':
-                raise ValueError('SETUP_DEVICE_POSITION_UNKNOWN: Review the unresolved workstation movement before preparing another experiment.')
-            return device, positions['current'] or {}
+        device = self.current_device() if self.current_device is not None else configured
+        if (device is None or device.device_id != catalogue.get('device_id')
+                or device.configuration_revision != catalogue.get('configuration_revision')):
+            raise ValueError('SETUP_DEVICE_SNAPSHOT_UNAVAILABLE: The loading catalogue does not match the active device configuration.')
+        device.verify_workspace_capabilities(catalogue)
+        observation = self.state.projection_snapshot(device)
+        if observation['unresolved_operations']:
+            raise ValueError('SETUP_DEVICE_EXECUTION_UNRESOLVED: Review the previous unresolved execution before preparing another experiment.')
+        if observation['positions']['status'] == 'unknown':
+            raise ValueError('SETUP_DEVICE_POSITION_UNKNOWN: Review the unresolved workstation movement before preparing another experiment.')
+        return device, observation
 
     def describe(self, device, resources):
         state = self.state.get(device, resources)

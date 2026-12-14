@@ -1,7 +1,9 @@
 from copy import deepcopy
-from culsma_os.workspace_manager.interactors import ProgramBindingInteractor, StationConfigurationInteractor
-from culsma_os.workspace_manager.models import ProgramBindingRequest, StationConfigurationRequest
-from culsma_os.workspace_manager.repositories.configuration import SqliteStationConfigurationRepository
+from culsma_os.program_manager.placement.binding_review import ProgramBindingInteractor
+from culsma_os.device_manager.configuration.drafts import StationConfigurationInteractor
+from culsma_os.program_manager.placement.models import ProgramBindingRequest
+from culsma_os.device_manager.configuration.models import StationConfigurationRequest
+from culsma_os.device_manager.configuration.repository import SqliteStationConfigurationRepository
 from tests.support.program_manager.console_program import ProgramCommandFixture
 
 

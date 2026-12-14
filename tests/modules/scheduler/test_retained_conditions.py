@@ -4,7 +4,7 @@ from culsma_os.processing_engine.interactors.conditions import BatchProcessingCo
 from culsma_os.processing_engine.interactors.preparation import ProcessingInteractor
 from culsma_os.processing_engine.models import MagneticSeparationIntent,MagneticReleaseIntent
 from culsma_os.device_manager.models import DeviceConfigurationSnapshot
-from culsma_os.workspace_manager.models import ResolvedContainerRef,SpaceBinding,LayoutSnapshot
+from culsma_os.device_manager.layout.models import ResolvedContainerRef, SpaceBinding, LayoutSnapshot
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
 from culsma_os.program_manager.models import PendingEffect,PreparedRuntimeStep
 

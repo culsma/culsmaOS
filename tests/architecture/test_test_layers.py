@@ -26,7 +26,8 @@ def test_directory_marks_only_real_integration_owner(path, expected):
 def test_unit_guard_rejects_host_process_and_socket_startup(monkeypatch):
     enforce_unit_boundaries(monkeypatch)
     assert OSApplicationFactory.build is reject_integration_dependency
-    assert subprocess.Popen is reject_integration_dependency
+    assert subprocess.Popen[bytes].__origin__ is subprocess.Popen
+    assert subprocess.Popen.__init__ is reject_integration_dependency
     assert socket.socket.bind is reject_integration_dependency
     with pytest.raises(pytest.fail.Exception, match='UNIT_BOUNDARY'):
         OSApplicationFactory().build(None)

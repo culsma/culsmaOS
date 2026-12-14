@@ -12,13 +12,15 @@ class SetupProgramPreflightInteractor:
     def inspect(self, compiled, catalogue, loading, workflow=None):
         try:
             configured = self.snapshot_reader.execute(self.config_path) if self.snapshot_reader is not None else None
-            snapshot, positions = self.devices.preparation_snapshot(catalogue, configured)
+            snapshot, current = self.devices.preparation_state(catalogue, configured)
+            positions = current['positions']['current'] or {}
             read_assessor = getattr(self.snapshot_reader, 'transfer_assessor', None)
             options = ({'transfer_assessor': read_assessor(self.config_path, snapshot.configuration_revision)}
                        if read_assessor is not None else {})
             scope = self.scopes.build(snapshot, catalogue, loading, positions, **options)
             try:
                 report, _ = scope.preflight.inspect(compiled.plan, compiled.state, 'preview',
+                    current=current,
                     workflow=workflow if workflow and workflow.get('enabled') else None,
                     **({'counterbalance': loading['counterbalance']} if 'counterbalance' in loading else {}))
                 report['issues'] = PreparationIssueInteractor().describe(report['diagnostics'])
@@ -35,6 +37,7 @@ class SetupProgramPreflightInteractor:
 class PreparationIssueInteractor:
     """Explain preparation blockers without claiming the equipment was inspected."""
     explanations = {
+        'OS_CONSUMABLES_INSUFFICIENT': ('The loaded supply cannot cover the cumulative demand.', 'Check the indicated stock and update the load after replenishment.'),
         'INSTRUMENT_DRIVER_UNAVAILABLE': ('No driver provides the requested instrument operation in this execution mode.', 'Select a workstation with a compatible driver.'),
         'INSTRUMENT_DEVICE_NOT_CONFIGURED': ('The driver supports this operation, but no corresponding device is configured.', 'Connect or configure the corresponding device.'),
         'INSTRUMENT_DEVICE_DISCONNECTED': ('The configured device is disconnected.', 'Check the device connection before running.'),

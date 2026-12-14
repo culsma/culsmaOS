@@ -9,7 +9,7 @@ from culsma_os.diagnostics.definitions.workspace import WorkspaceCode, Workspace
 from culsma_os.diagnostics.models import DiagnosticContext, DiagnosticError, OperationKind
 from culsma_os.diagnostics.reporting import DiagnosticReporter
 from culsma_os.driver_framework.interactors import NormalizedReceiptInteractor
-from culsma_os.workspace_manager.state.update import InstalledRackPositions
+from culsma_os.system.state.update import InstalledRackPositions
 
 
 def test_catalog_is_complete_atomic_and_checks_operation_and_schema():

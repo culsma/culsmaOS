@@ -204,11 +204,12 @@ class StationConsoleApp {
       ready:'Queued for execution.',waiting:'Experiment running.',finalizing:'Finishing the experiment.'};
     outcome.append(this.element('p',messages[data.status] || 'Experiment in progress.','experiment-summary'));
     const progress=data.run_progress;
-    if(progress){
+    // A completed run already has an outcome. Keep progress when it adds device detail.
+    if(progress && (data.status!=='completed' || progress.statement || progress.step_label || progress.current_step || progress.last_completed_step)){
       const panel=this.element('section','','run-progress');panel.dataset.region='run-progress';
       panel.setAttribute('role','status');
-      panel.append(this.element('p',progress.scope || progress.title,'note'),
-        this.element('h3',progress.step_label || progress.title));
+      if(progress.scope) panel.append(this.element('p',progress.scope,'note'));
+      panel.append(this.element('h3',progress.step_label || progress.title));
       if(Number.isFinite(progress.fraction)) {
         const bar=document.createElement('progress');bar.max=1;bar.value=progress.fraction;
         bar.setAttribute('aria-label','Completed steps');bar.style.width='100%';

@@ -1,6 +1,6 @@
 """Prepare the magnetic instrument alone; program ordering belongs to the scheduler."""
 from math import isfinite
-from culsma_os.workspace_manager.models import ResolvedContainerRef
+from culsma_os.device_manager.layout.models import ResolvedContainerRef
 from .models import MagneticSeparationRequest, PreparedMagneticSeparation
 from .ports import MagneticPreparationPort
 from ..execution import InstrumentExecutionPreparationInteractor

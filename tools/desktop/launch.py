@@ -89,6 +89,7 @@ class MacPreviewProduct:
                     '--driver-config', str(self.state / 'deck.json'), '--application', str(self.native), *shared]
         if mode == 'mcp':
             return ['mcp', '--socket', str(self.socket), '--drafts-db', str(self.drafts),
+                    '--host-db', str(self.state / 'os.sqlite3'),
                     '--program-store', str(self.snapshots), *shared]
         if mode == 'service':
             return ['serve', '--socket', str(self.socket), '--host-db', str(self.state / 'os.sqlite3'),

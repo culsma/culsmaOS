@@ -14,5 +14,5 @@ def test_no_parallel_hamilton_program_preparation_inside_os():
     assert 'culsma.program_bundles' not in (source/'bootstrap.py').read_text()
     assert 'culsma.os_devices' in (source/'bootstrap.py').read_text()
     assert 'build_program_bundle' not in (source/'cli.py').read_text()
-    assert 'class WorkspaceAddressBindings' in (source/'workspace_manager/address_bindings.py').read_text()
+    assert 'class WorkspaceAddressBindings' in (source/'program_manager/placement/address_bindings.py').read_text()
     assert 'class DeviceExecutionPort' in (source/'driver_framework/models.py').read_text()

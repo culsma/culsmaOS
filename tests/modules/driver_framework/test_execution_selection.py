@@ -111,20 +111,12 @@ def test_duplicate_implementation_is_not_ambiguously_selected(context):
         ExecutionSelectionInteractor().build(factory,context)
 
 
-def test_simulated_motion_has_separate_store_from_physical(context):
-    from culsma_os.driver_framework.execution_mode import motion_state_database
-    physical=motion_state_database(context.database_path,ExecutionMode.PHYSICAL)
-    simulator=motion_state_database(context.database_path,ExecutionMode.SIMULATION,'vendor')
-    model=motion_state_database(context.database_path,ExecutionMode.SIMULATION,'model')
-    assert physical==context.database_path and len({physical,simulator,model})==3
-
-
 @pytest.mark.parametrize('explicit', [True, False])
 def test_inspection_reads_the_same_motion_store_as_execution(tmp_path, explicit):
     from culsma_os.bootstrap import OSApplicationFactory
-    from culsma_os.driver_framework.execution_mode import motion_state_database
+    from culsma_os.system.state.storage import StationPathInteractor
     from culsma_os.storage import DatabaseConnection
-    from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
+    from culsma_os.system.state.storage.positions import SqliteLabwarePositionRepository
     from tests.support.device_manager.device_inspection import InspectionFixture
     fixture = InspectionFixture(tmp_path)
     selection = ExecutionSelection(ExecutionMode.SIMULATION, 'vendor')
@@ -133,7 +125,9 @@ def test_inspection_reads_the_same_motion_store_as_execution(tmp_path, explicit)
         path = tmp_path/'configuration.json'
         path.write_text(json.dumps({'execution_selection': selection.as_record()}))
         context = replace(context, execution_selection=None, config_path=path, driver_name='test')
-    connection = DatabaseConnection(motion_state_database(fixture.station, selection.mode, selection.simulator)).open()
+    from culsma_os.device_manager.repository import SqliteDeviceRepository
+    connection = OSApplicationFactory({'test': Provider()}).inspection_store(context).open()
+    SqliteDeviceRepository(connection).put(fixture.device)
     try:
         repository = SqliteLabwarePositionRepository(connection)
         repository.initialize('test', 'r1', {'plate': 'module:heater'})
@@ -157,7 +151,7 @@ def test_inspection_reads_the_same_motion_store_as_execution(tmp_path, explicit)
 
 def test_configuration_command_saves_choice_without_changing_devices(tmp_path,monkeypatch):
     from culsma_os.bootstrap import OSApplicationFactory
-    from culsma_os.workspace_manager.models import StationConfigurationRequest
+    from culsma_os.device_manager.configuration.models import StationConfigurationRequest
     from tests.support.workspace_manager.configuration import ConfigurationFixture
     factory=Provider()
     monkeypatch.setattr(OSApplicationFactory,'device_factory',lambda self,context:factory)
@@ -203,7 +197,7 @@ def test_selection_parser_reads_legacy_and_explicit_context(context):
 
 def test_unsupported_selection_does_not_advance_configuration_revision(tmp_path,monkeypatch):
     from culsma_os.bootstrap import OSApplicationFactory
-    from culsma_os.workspace_manager.models import ConfigurationError,StationConfigurationRequest
+    from culsma_os.device_manager.configuration.models import ConfigurationError, StationConfigurationRequest
     from tests.support.workspace_manager.configuration import ConfigurationFixture
     monkeypatch.setattr(OSApplicationFactory,'device_factory',lambda self,context:Provider())
     fixture=ConfigurationFixture(tmp_path/'drafts.db')

@@ -108,13 +108,3 @@ class ExecutionSelectionInteractor:
         self.select(factory, selection)
         value = factory.configuration_for_execution(configuration, selection)
         return {**value, 'execution_selection': selection.as_record()}
-
-
-def motion_state_database(station_database, mode, simulator=None):
-    """Physical location records retain their existing store; simulation has its own."""
-    from hashlib import sha256
-    mode = ExecutionMode(mode)
-    if mode is ExecutionMode.PHYSICAL:
-        return station_database
-    identity = sha256((simulator or 'legacy').encode()).hexdigest()[:12]
-    return station_database.with_name('motion-simulation-' + identity + '.sqlite3')

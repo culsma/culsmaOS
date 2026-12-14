@@ -9,7 +9,8 @@ class RunSetupCommandInteractor:
     def execute(self, request):
         if request.action not in {'show', 'revise', 'begin', 'confirm'}:
             raise ValueError('SETUP_COMMAND_INVALID')
-        if not request.context.database_path.is_file():
+        from culsma_os.system.state.storage import StationPathInteractor
+        if not StationPathInteractor().database_path(request.context).is_file():
             raise ValueError('RUN_DATABASE_NOT_FOUND')
         with self.ownership.embedded(request.context) if request.action != 'show' else nullcontext():
             app = self.applications.build(request.context)

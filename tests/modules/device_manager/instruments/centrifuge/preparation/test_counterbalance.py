@@ -194,7 +194,7 @@ def test_select_lighter_confirmed_plate_when_first_plate_is_too_heavy():
 ])
 def test_prefer_sample_pairs_before_using_counterplate(volumes, expected_spins, expected_fill):
     from culsma_os.device_manager.instruments.execution_models import CentrifugeIntent
-    from culsma_os.workspace_manager.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
+    from culsma_os.device_manager.layout.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
 
     samples = list('ABCE')[:len(volumes)]
     resources = CounterbalanceLoading.resolve_loading_resources(AUX, [*LOCATIONS, dict(LOCATIONS[0], labware='E')])

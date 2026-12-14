@@ -101,6 +101,7 @@ class CulsmaOSCLI:
         mcp.add_argument('--port', type=int, default=8768, help='HTTP loopback port')
         mcp.add_argument("--file-root", type=Path, help="User workspace shown by Files; defaults to --home (~/Culsma)")
         mcp.add_argument('--socket',type=Path,required=True)
+        mcp.add_argument('--host-db', type=Path, help='Use the local desktop system database')
         mcp.add_argument('--program-root',type=Path)
         mcp.add_argument('--drafts-db',type=Path,help='Configuration store shared with the native console')
         mcp.add_argument("--home", type=Path, default=Path.home() / "Culsma", help="User Home directory; programs default to HOME/projects")
@@ -210,7 +211,7 @@ class CulsmaOSCLI:
             from culsma_os.console.providers import ConsoleApplicationFactory
             settings = ConsoleSettings(args.socket, port=args.port, drafts_path=args.drafts_db,
                 program_root=args.program_root, program_store=args.program_store,
-                home_path=args.home, file_root=args.file_root)
+                home_path=args.home, file_root=args.file_root, system_database=args.host_db)
             try:
                 if args.transport == 'http':
                     from culsma_os.remote_access.adapters.console_http import RemoteConsoleHTTP
@@ -240,7 +241,8 @@ class CulsmaOSCLI:
                 '--driver-config', str(args.driver_config.resolve()), '--station-id', 'desktop',
                 '--artifacts-dir', str(state / 'runs')]
             settings = ConsoleSettings(socket, 0, args.drafts_db.resolve() if args.drafts_db else state / 'drafts.sqlite3',
-                args.program_root.resolve() if args.program_root else None, state / 'programs', args.home, file_root=args.file_root)
+                args.program_root.resolve() if args.program_root else None, state / 'programs', args.home, file_root=args.file_root,
+                system_database=state / 'os.sqlite3' if resident_command else None)
             try:
                 application = ConsoleApplicationFactory().build_desktop(
                     settings, application.resolve(), resident_command, state / 'resident.log',

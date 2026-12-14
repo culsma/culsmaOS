@@ -30,7 +30,8 @@ def reject_integration_dependency(*args, **kwargs):
 def enforce_unit_boundaries(monkeypatch):
     from culsma_os.bootstrap import OSApplicationFactory
     monkeypatch.setattr(OSApplicationFactory, 'build', reject_integration_dependency)
-    monkeypatch.setattr(subprocess, 'Popen', reject_integration_dependency)
+    # Keep Popen[bytes] valid for SDK type annotations imported during a test.
+    monkeypatch.setattr(subprocess.Popen, '__init__', reject_integration_dependency)
     monkeypatch.setattr(socket.socket, 'bind', reject_integration_dependency)
     monkeypatch.setattr(socket, 'socketpair', create_internal_socket_pair)
     backend = sys.modules.get('culsma_opentrons.backend')

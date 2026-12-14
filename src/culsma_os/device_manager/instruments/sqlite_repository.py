@@ -1,4 +1,4 @@
-"""Append-only profile revisions in an owner-supplied standalone SQLite database."""
+"""Append-only profile revisions in an owner-supplied SQLite database."""
 import json
 from uuid import uuid4
 from .models import InstrumentModule, ProfileReference, ModuleProfileDraft, ModuleProfileRevision, ModuleProfileError
@@ -10,12 +10,16 @@ class SqliteModuleProfileRepository:
     def __init__(self, connection):
         self.connection = connection
         with connection:
-            connection.execute("""CREATE TABLE IF NOT EXISTS module_profile_revisions (
-                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-                device_id TEXT NOT NULL, module_id TEXT NOT NULL, profile_id TEXT NOT NULL,
-                revision TEXT NOT NULL UNIQUE, payload TEXT NOT NULL)""")
-            connection.execute("""CREATE INDEX IF NOT EXISTS module_profile_lookup
-                ON module_profile_revisions(device_id,module_id,profile_id,revision)""")
+            self.initialize_schema(connection)
+
+    @staticmethod
+    def initialize_schema(connection):
+        connection.execute("""CREATE TABLE IF NOT EXISTS module_profile_revisions (
+            sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT NOT NULL, module_id TEXT NOT NULL, profile_id TEXT NOT NULL,
+            revision TEXT NOT NULL UNIQUE, payload TEXT NOT NULL)""")
+        connection.execute("""CREATE INDEX IF NOT EXISTS module_profile_lookup
+            ON module_profile_revisions(device_id,module_id,profile_id,revision)""")
 
     def encode(self, profile):
         module = profile.module

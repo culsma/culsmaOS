@@ -61,7 +61,7 @@ class TestDeviceBoundary:
             OpentronsExecutionAdapter,
         )
         from culsma_os.transfer_engine.models import TransferIntent, TransferAliquot
-        from culsma_os.workspace_manager.models import ResolvedContainerRef
+        from culsma_os.device_manager.layout.models import ResolvedContainerRef
         from culsma_opentrons.operations import TransferIntent as DeviceIntent
         from culsma_opentrons.operations import ResolvedContainerRef as DeviceReference
 
@@ -85,4 +85,3 @@ class TestDeviceBoundary:
         assert converted.aliquots[0].volume_uL == 10
         assert converted.requirements == request.requirements
         assert converted.environment_requirements == request.environment_requirements
-

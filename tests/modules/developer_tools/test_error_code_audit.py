@@ -42,7 +42,7 @@ def test_migrated_workspace_errors_require_registered_declarations():
     audit = ErrorCodeAudit()
     registered = {d.code for d in WorkspaceDefinitions.entries()}
     for name in ('state/update.py', 'operator_requests.py'):
-        path = ROOT / 'src/culsma_os/workspace_manager' / name
+        path = ROOT / 'src/culsma_os/system' / name
         assert not audit.migrated_violations(path, path.read_text(), WorkspaceCode, registered)
     bad = "raise ValueError('NEW_LOCK')\ncode = WorkspaceCode.UNKNOWN"
     assert {issue[1] for issue in audit.migrated_violations('bad.py', bad, WorkspaceCode, registered)} == {

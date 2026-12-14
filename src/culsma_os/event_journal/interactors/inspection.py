@@ -13,12 +13,14 @@ class EvidenceInspectionInteractor:
             return None
         return DeviceEvidenceObservation(operations, {}, (), 'recorded' if self.repository.available() else 'unavailable')
 
-    def inspect(self, device_id, mode="simulation"):
+    def inspect(self, device_id, mode="simulation", *, include=None):
         evidence = {e.effect_id: e for e in self.repository.evidence()}
         stops = self.repository.stops()
         operations, consumption, identities = [], {}, []
         reserved = {}
         for attempt in self.repository.attempts(device_id):
+            if include is not None and not include(attempt):
+                continue
             receipt = evidence.get(attempt.effect_id)
             if receipt is not None and (receipt.attempt_id, receipt.run_id, receipt.mode) != (
                     attempt.attempt_id, attempt.run_id, attempt.mode):
@@ -38,8 +40,8 @@ class EvidenceInspectionInteractor:
 
 
     def inspect_run(self, run_id):
-        evidence = {e.effect_id: e for e in self.repository.evidence()}
-        stops = self.repository.stops()
+        evidence = {e.effect_id: e for e in self.repository.evidence(run_id)}
+        stops = self.repository.stops(run_id)
         operations, mismatched = [], []
         for attempt in self.repository.attempts_for_run(run_id):
             receipt = evidence.get(attempt.effect_id)

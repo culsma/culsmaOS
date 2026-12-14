@@ -1,3 +1,4 @@
+from culsma_os.storage import DatabaseConnection
 from dataclasses import asdict
 import json
 from typing import Protocol
@@ -37,7 +38,7 @@ class SqliteEvidenceRepository:
     def __init__(self, connection, *, requires_posting=None):
         self.requires_posting = requires_posting
         self.connection = connection
-        with connection:
+        with DatabaseConnection.transaction(connection):
             connection.execute('CREATE TABLE IF NOT EXISTS os_run_cancellations(run_id TEXT PRIMARY KEY)')
             connection.execute('CREATE TABLE IF NOT EXISTS os_attempt_stops(attempt_id TEXT PRIMARY KEY,record TEXT NOT NULL)')
             connection.execute(
@@ -50,7 +51,6 @@ class SqliteEvidenceRepository:
                 "CREATE TABLE IF NOT EXISTS os_evidence(evidence_id TEXT PRIMARY KEY,effect_id TEXT UNIQUE,record TEXT)"
             )
 
-            connection.execute('BEGIN IMMEDIATE')
             if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='os_open_attempts'").fetchone():
                 connection.execute("""CREATE TABLE os_open_attempts(
                     attempt_id TEXT PRIMARY KEY, device_id TEXT, mode TEXT,
@@ -62,6 +62,7 @@ class SqliteEvidenceRepository:
                     self.track(AttemptRecord(**json.loads(attempt)), receipt, stop)
 
             connection.execute('CREATE INDEX IF NOT EXISTS os_pending_device ON os_open_attempts(device_id,mode)')
+            connection.execute("CREATE INDEX IF NOT EXISTS os_logical_run ON os_logical_completions(json_extract(record,'$.run_id'))")
             connection.execute("CREATE INDEX IF NOT EXISTS os_attempt_run ON os_attempts(json_extract(record,'$.run_id'))")
 
     def pending_for_device(self, device_id):
@@ -85,13 +86,13 @@ class SqliteEvidenceRepository:
 
     def acknowledge(self, attempt_id):
         """Retire only terminal results after the station commit. Unknown remains visible."""
-        with self.connection:
+        with DatabaseConnection.transaction(self.connection):
             self.connection.execute("""DELETE FROM os_open_attempts WHERE attempt_id=?
                 AND (stop IS NOT NULL OR json_extract(receipt,'$.outcome') IN ('completed','rejected'))""",
                 (attempt_id,))
 
     def request_cancellation(self, run_id):
-        with self.connection:
+        with DatabaseConnection.transaction(self.connection):
             self.connection.execute('INSERT OR IGNORE INTO os_run_cancellations VALUES(?)', (run_id,))
 
     def cancellation_requested(self, run_id):
@@ -99,7 +100,7 @@ class SqliteEvidenceRepository:
 
     def record_stop(self, attempt_id, proof):
         payload = json.dumps(proof, sort_keys=True)
-        with self.connection:
+        with DatabaseConnection.transaction(self.connection):
             old = self.find_stop(attempt_id)
             if old is not None and old != proof:
                 raise ValueError('ATTEMPT_STOP_CONFLICT')
@@ -115,8 +116,7 @@ class SqliteEvidenceRepository:
 
     def record_intent(self, attempt):
         payload = json.dumps(asdict(attempt), sort_keys=True)
-        with self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
+        with DatabaseConnection.transaction(self.connection):
             if self.find_logical_completion(attempt.effect_id) is not None:
                 raise ValueError("LOGICAL_PHYSICAL_CONFLICT")
             old = self.connection.execute(
@@ -143,7 +143,7 @@ class SqliteEvidenceRepository:
         if attempt is None or not attempt.matches_evidence(evidence):
             raise ValueError("EVIDENCE_ATTEMPT_MISMATCH")
         payload = json.dumps(asdict(evidence), sort_keys=True)
-        with self.connection:
+        with DatabaseConnection.transaction(self.connection):
             old = self.connection.execute(
                 "SELECT record FROM os_evidence WHERE effect_id=?",
                 (evidence.effect_id,),
@@ -194,8 +194,7 @@ class SqliteEvidenceRepository:
 
     def record_logical_completion(self, completion):
         payload = json.dumps(asdict(completion), sort_keys=True)
-        with self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
+        with DatabaseConnection.transaction(self.connection):
             if self.find_attempt(completion.effect_id) is not None:
                 raise ValueError("LOGICAL_PHYSICAL_CONFLICT")
             old = self.find_logical_completion(completion.effect_id)

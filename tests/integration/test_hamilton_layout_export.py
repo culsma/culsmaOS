@@ -7,7 +7,7 @@ from pathlib import Path
 import zipfile
 import pytest
 from culsma_os.device_manager.interactors import DeviceProfileInteractor
-from culsma_os.workspace_manager.models import StationConfigurationRequest
+from culsma_os.device_manager.configuration.models import StationConfigurationRequest
 from tests.support.workspace_manager.configuration import ConfigurationFixture
 
 

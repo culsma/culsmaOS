@@ -8,7 +8,8 @@ from socket import SOMAXCONN
 from urllib.parse import unquote, urlsplit
 
 from culsma_os.program_manager.models import ConsoleReadError, ConsoleReadRequest, ConsoleProgramRequest, ConsoleProgramError, SetupInteractionRequest
-from culsma_os.workspace_manager.models import StationConfigurationRequest, ConfigurationError, ProgramBindingRequest, LabwareRequest
+from culsma_os.device_manager.configuration.models import StationConfigurationRequest, ConfigurationError, LabwareRequest
+from culsma_os.program_manager.placement.models import ProgramBindingRequest
 from culsma_os.auth.models import ConsoleAccessError
 from culsma_os.device_manager.instruments.models import ModuleProfileError
 from .instrument_profiles import InstrumentProfileRequestMapper

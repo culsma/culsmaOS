@@ -222,7 +222,7 @@ finally:
             assert other.execute(request.plan, request.state).ok
             assert factory.ports[1].remaining == 92
             assert other.client.lifecycle.evidence.known_consumption("fake") == {"tips":4}
-            workspace = other.client.lifecycle.operations.resource.workspace
+            workspace = other.system.state
             assert workspace.usage.known("fake") == {"tips":4}
         finally:
             first.close()
@@ -269,9 +269,9 @@ class TestStationUsageMigration:
             assert app.client.lifecycle.evidence.known_consumption('fake') == {'tips':4}
             app.client.start()
             assert factory.ports[-1].remaining == 92
-            assert app.client.lifecycle.operations.resource.workspace.usage.known('fake') == {'tips':4}
-            app.client.lifecycle.operations.resource.workspace.restore('fake', app.client.lifecycle.reservations)
-            assert app.client.lifecycle.operations.resource.workspace.usage.known('fake') == {'tips':4}
+            assert app.system.state.usage.known('fake') == {'tips':4}
+            app.system.state.restore('fake', app.client.lifecycle.reservations)
+            assert app.system.state.usage.known('fake') == {'tips':4}
         finally:
             app.close()
 
@@ -433,7 +433,7 @@ class TestTerminalReservationRecovery:
 def test_building_a_candidate_does_not_change_stock_before_start(tmp_path):
     app = FakeSessionFactory().open(tmp_path)
     try:
-        db = app.host.connections[8]
+        db = app.system.state.usage.occupancy.connection
         query = "SELECT state FROM os_current_stock WHERE device_id='fake' AND resource_id='tips'"
         assert db.execute(query).fetchone() is None
         app.client.start()

@@ -1,16 +1,33 @@
 """Thin local adapter; business decisions stay in Interactors."""
 
 from culsma_os.program_manager.models import RunRequest
+from culsma_os.system import System
 
 
 class CulsmaOSClient:
 
-    def __init__(self, tasks, lifecycle, execution, report, external_simulation=None):
-        self.tasks = tasks
-        self.lifecycle = lifecycle
-        self.execution = execution
-        self.report = report
-        self.external_simulation = external_simulation
+    def __init__(self, system: System):
+        self.system = system
+
+    @property
+    def tasks(self):
+        return self.system.programs
+
+    @property
+    def lifecycle(self):
+        return self.system.lifecycle
+
+    @property
+    def execution(self):
+        return self.system.execution
+
+    @property
+    def report(self):
+        return self.system.report
+
+    @property
+    def external_simulation(self):
+        return self.system.external_simulation
 
     def start(self):
         return self.lifecycle.start_and_reconcile()
@@ -63,6 +80,10 @@ class OSApplication:
     def __init__(self, host, client):
         self.host = host
         self.client = client
+
+    @property
+    def system(self) -> System:
+        return self.client.system
 
     def execute(self, plan, state):
         return self.host.execute(plan, state)

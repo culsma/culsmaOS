@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import json
 import pytest
 from culsma_os.lifecycle_manager.interactors import ConfigurationPreparationInteractor
-from culsma_os.workspace_manager.state.current import CurrentWorkspaceState
+from culsma_os.system.state.current import CurrentSystemState
 from culsma_driver_hamilton.integrations.culsma_os.interactors.configuration_snapshot import HamiltonConfigurationSnapshotInteractor
 from tests.support.integration.hamilton import fixture
 
@@ -16,10 +16,10 @@ def history_devices(device_id, rack, consumed):
                      permits=[], locks=[], station_reservations=[], station_locks=[], supply_loads=[],
                      local_accounting='recorded', station_accounting='recorded')
     evidence = SimpleNamespace(known_consumption={},reserved_consumption={},evidence_ids=[],accounting='recorded')
-    inspection = CurrentWorkspaceState(None, SimpleNamespace(read=nullcontext), None,
+    inspection = CurrentSystemState(None, SimpleNamespace(read=nullcontext), None,
         SimpleNamespace(inspect=lambda *args,**kw:evidence))
     inspection.observe = lambda: resources
-    return inspection
+    return SimpleNamespace(system_id='test', stock=inspection.stock)
 
 
 def test_original_short_pool_conflict_is_detected_before_activation(fixture):
@@ -32,7 +32,7 @@ def test_original_short_pool_conflict_is_detected_before_activation(fixture):
     candidate['execution']['tips']['available_positions'] = [str(i) for i in range(61,67)]
     path = context.config_path.with_name('candidate.json'); path.write_text(json.dumps(candidate))
     checker = ConfigurationPreparationInteractor(HamiltonConfigurationSnapshotInteractor(),
-        history_devices(original['device_id'],rack,56))
+        lambda path: history_devices(original['device_id'],rack,56))
     with pytest.raises(ValueError,match='CONFIGURATION_CONSUMABLE_HISTORY_CONFLICT'):
         checker.validate(path,context.config_path)
     assert json.loads(context.config_path.read_text()) == original
@@ -76,7 +76,7 @@ def test_configuration_request_rejects_history_before_worker_stop(fixture):
         configuration_fingerprint=fingerprint,configuration_origin={'draft_id':'draft','revision':1,'title':'test',
         'fingerprint':hashlib.sha256(json.dumps(candidate,sort_keys=True,separators=(',',':')).encode()).hexdigest()})
     checker = ConfigurationPreparationInteractor(HamiltonConfigurationSnapshotInteractor(),
-        history_devices(raw['device_id'],rack,56))
+        lambda path: history_devices(raw['device_id'],rack,56))
     with pytest.raises(ValueError,match='CONSUMABLE_HISTORY_CONFLICT'):
         configuration.request(request,context,status,checker)
     assert status.snapshot()['status'] == 'ready'

@@ -1,8 +1,9 @@
 import sqlite3
 from contextlib import nullcontext
 from types import SimpleNamespace
-from culsma_os.workspace_manager.state.manager import WorkspaceStateManager
-from culsma_os.workspace_manager.state.consumables import ConsumableUsage
+from culsma_os.system.state.manager import SystemStateManager
+from culsma_os.system.state.ownership import StateScope
+from culsma_os.system.state.consumables import ConsumableUsage
 from unittest.mock import Mock
 import pytest
 from culsma_os.event_journal.repositories.evidence import SqliteEvidenceRepository
@@ -10,12 +11,18 @@ from culsma_os.event_journal.interactors.evidence import EvidenceInteractor
 from culsma_os.event_journal.models import AttemptRecord, ExecutionEvidence
 
 
+def stop_manager(evidence, usage, mode='physical'):
+    device = SimpleNamespace(device_id='robot', mode=mode, simulation_scope='station')
+    inspection = SimpleNamespace(store=SimpleNamespace(scope=StateScope('test', None)))
+    return SystemStateManager(inspection, device=device, evidence=evidence, usage=usage)
+
+
 def test_stop_observation_is_separate_durable_and_reserves_unknown_consumption():
     db = sqlite3.connect(':memory:')
     repository = SqliteEvidenceRepository(db)
     journal = EvidenceInteractor(repository, Mock())
-    manager = WorkspaceStateManager(None, evidence=journal, usage=ConsumableUsage(
-        Mock(recorded=Mock(return_value=False)), SimpleNamespace(guard=nullcontext)))
+    manager = stop_manager(evidence=journal, usage=ConsumableUsage(
+        Mock(recorded=Mock(return_value=False)), SimpleNamespace(guard=nullcontext, get=lambda run: SimpleNamespace(station_id='test'))))
     attempt = AttemptRecord('attempt', 'run', 'effect', 'physical',
         {'device_id': 'robot', 'description': {'resource_requirements': {'tips': 2}}})
     repository.record_intent(attempt)
@@ -42,8 +49,8 @@ def test_stop_observation_is_separate_durable_and_reserves_unknown_consumption()
     # An empty replacement ledger must import even receipts already closed in the old one.
     restarted.usage.source_imported.return_value = False
     restarted.usage.recorded.return_value = False
-    WorkspaceStateManager(None, evidence=restarted, usage=ConsumableUsage(
-        restarted.usage, SimpleNamespace(guard=nullcontext), source='old-run-store')).restore('robot')
+    stop_manager(evidence=restarted, usage=ConsumableUsage(
+        restarted.usage, SimpleNamespace(guard=nullcontext, get=lambda run: SimpleNamespace(station_id='test')), source='old-run-store')).restore('robot')
     assert restarted.usage.record.call_count == 2
     assert restarted.find_stop('attempt') == stop
     db.close()
@@ -53,8 +60,8 @@ def test_stop_observation_is_separate_durable_and_reserves_unknown_consumption()
 def test_stop_must_match_attempt(field, value):
     repository = SqliteEvidenceRepository(sqlite3.connect(':memory:'))
     journal = EvidenceInteractor(repository, Mock())
-    manager = WorkspaceStateManager(None, evidence=journal, usage=ConsumableUsage(
-        Mock(recorded=Mock(return_value=False)), SimpleNamespace(guard=nullcontext)))
+    manager = stop_manager(mode='simulation', evidence=journal, usage=ConsumableUsage(
+        Mock(recorded=Mock(return_value=False)), SimpleNamespace(guard=nullcontext, get=lambda run: SimpleNamespace(station_id='test'))))
     attempt = AttemptRecord('a', 'r', 'e', 'simulation', {'description': {}, 'device_id': 'robot'})
     repository.record_intent(attempt)
     journal.request_cancellation('r')
@@ -75,8 +82,8 @@ def test_stop_preserves_reserved_addresses_separately_from_observed_pickups(tmp_
     repository.record_intent(attempt)
     receipt = ExecutionEvidence('receipt', 'run', 'effect', 'attempt', 'physical', 'unknown',
                                 {'consumable_positions':{'small':['65']}}, {'small':1})
-    manager = WorkspaceStateManager(None, evidence=journal, usage=ConsumableUsage(
-        journal.usage, SimpleNamespace(guard=nullcontext)))
+    manager = stop_manager(evidence=journal, usage=ConsumableUsage(
+        journal.usage, SimpleNamespace(guard=nullcontext, get=lambda run: SimpleNamespace(station_id='test'))))
     manager.apply(receipt)
     journal.request_cancellation('run')
     stop = manager.apply_stop(attempt, {'attempt_id':'attempt','mode':'physical','state':'stopped','evidence_ref':'job'})

@@ -1,7 +1,7 @@
 from culsma_os.auth.interactors import TokenInteractor
 from culsma_os.auth.repository import SessionCredentialRepository
-from culsma_os.workspace_manager.interactors import StationConfigurationInteractor
-from culsma_os.workspace_manager.repositories.configuration import SqliteStationConfigurationRepository
+from culsma_os.device_manager.configuration.drafts import StationConfigurationInteractor
+from culsma_os.device_manager.configuration.repository import SqliteStationConfigurationRepository
 
 
 class OfflineProfileFixture:

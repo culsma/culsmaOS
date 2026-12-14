@@ -5,13 +5,14 @@ from ..repositories.evidence import EvidenceRepository
 
 class EvidenceInteractor:
 
-    def __init__(self, repository: EvidenceRepository, events, usage=None, *, batch_fields=None):
+    def __init__(self, repository: EvidenceRepository, events, usage=None, *, batch_fields=None, include=None):
+        self.include = include
         self.batch_fields = batch_fields
         self.repository = repository
         self.events = events
         self.usage = usage
 
-    def record_intent(self, plan, attempt_id):
+    def record_intent(self, plan, attempt_id, *, state_owner=None):
         attempt = AttemptRecord(
             attempt_id,
             plan.context.run_id,
@@ -19,6 +20,7 @@ class EvidenceInteractor:
             plan.context.mode,
             {
                 **asdict(plan.context),
+                **({"state_owner": state_owner} if state_owner is not None else {}),
                 "description": plan.description,
                 "step_id": plan.intent.step_id,
                 **({"member_effect_ids": plan.description["member_effect_ids"]} if "member_effect_ids" in plan.description else {}),
@@ -95,22 +97,28 @@ class EvidenceInteractor:
 
     def known_run_consumption(self, device_id, run_id):
         totals = {}
-        for evidence in self.repository.for_device(device_id):
-            if evidence.mode == 'simulation' and evidence.run_id == run_id:
+        attempts = [a for a in self.attempts_for_run(run_id)
+                    if a.mode == 'simulation' and a.context['device_id'] == device_id
+                    and (self.include is None or self.include(a))]
+        for attempt in attempts:
+            evidence = self.find_evidence(attempt.effect_id)
+            if evidence and attempt.matches_evidence(evidence):
                 for resource, count in evidence.consumed_resources.items():
                     totals[resource] = totals.get(resource, 0) + count
-        for attempt in self.attempts_for_run(run_id):
+        for attempt in attempts:
             stop = self.find_stop(attempt.attempt_id)
-            if stop and attempt.mode == 'simulation' and attempt.context['device_id'] == device_id:
+            if stop:
                 for resource, count in stop['reserved_consumption'].items():
                     totals[resource] = totals.get(resource, 0) + count
         return totals
 
     def known_consumption(self, device_id, mode="simulation"):
         totals = {}
-        local = self.repository.for_device(device_id)
+        attempts = self.attempts_for_device(device_id)
+        identities = {attempt.attempt_id for attempt in attempts}
+        local = [e for e in self.repository.for_device(device_id) if e.attempt_id in identities]
         stop_ids = []
-        for attempt in self.repository.attempts_for_device(device_id):
+        for attempt in attempts:
             stop = self.find_stop(attempt.attempt_id)
             if stop and attempt.mode == mode:
                 stop_ids.append(stop['stop_id'])
@@ -131,8 +139,10 @@ class EvidenceInteractor:
         if self.usage and run_id is None:
             return self.usage.position_history(device_id, mode)
         history = []
-        for attempt in self.attempts_for_device(device_id):
-            if attempt.mode != mode or (run_id is not None and attempt.run_id != run_id):
+        attempts = self.attempts_for_device(device_id) if run_id is None else self.attempts_for_run(run_id)
+        for attempt in attempts:
+            if (attempt.mode != mode or attempt.context['device_id'] != device_id
+                    or (self.include is not None and not self.include(attempt))):
                 continue
             receipt = self.find_evidence(attempt.effect_id)
             if receipt is not None:
@@ -214,7 +224,10 @@ class EvidenceInteractor:
         return self.repository.pending_for_device(device_id)
 
     def attempts_for_device(self, device_id):
-        return self.repository.attempts_for_device(device_id)
+        attempts = self.repository.attempts_for_device(device_id)
+        if self.include is None:
+            return attempts
+        return tuple(a for a in attempts if self.include(a))
 
 
     def project_batch_member(self, parent, descriptor):

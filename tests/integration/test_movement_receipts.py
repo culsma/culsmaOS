@@ -33,7 +33,7 @@ def test_completed_move_survives_restart_until_posted(tmp_path, batch):
     app = factory.open(tmp_path)
     try:
         app.client.start()
-        workspace = app.client.lifecycle.operations.resource.workspace
+        workspace = app.system.state
         journal = app.client.lifecycle.evidence
         attempt = workspace.record_intent(plan, 'attempt')
         receipt = NormalizedReceiptInteractor().map(plan, dict(mode='physical', outcome='completed',
@@ -53,7 +53,7 @@ def test_completed_move_survives_restart_until_posted(tmp_path, batch):
     app = factory.open(tmp_path)
     try:
         app.client.start()
-        workspace = app.client.lifecycle.operations.resource.workspace
+        workspace = app.system.state
         journal = app.client.lifecycle.evidence
         pending, = journal.pending_for_device('fake')
         assert pending.attempt.effect_id == 'transport'

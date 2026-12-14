@@ -3,7 +3,7 @@ import sqlite3
 from types import SimpleNamespace
 from culsma_os.device_manager.interactors import DeviceInteractor
 from culsma_os.device_manager.repository import SqliteDeviceRepository
-from culsma_os.workspace_manager.preview import WorkspacePreview
+from culsma_os.program_manager.placement.preview import WorkspacePreview
 from culsma_os.device_manager.instruments.providers import InstrumentPreparationFactory
 from culsma_os.scheduler.conditions import ProcessingConditionProjectionInteractor
 from .interactors.transfer_preparation import TransferPreparationInteractor
@@ -21,8 +21,8 @@ class ProgramPreviewScopeFactory:
             (CentrifugeTransferInteractor(), MagneticTransferInteractor()),
             preparation=InstrumentPreparationFactory.build_pipetting(), transfer_assessor=transfer_assessor)
         processing = ProcessingPreparationInteractor(space, device, None, snapshot.device_id,
-            devices=InstrumentPreparationFactory.build_processing(motion=motion))
+            devices=InstrumentPreparationFactory.build_processing(motion=motion.placement))
         preflight = ProgramPreflightInteractor(space, snapshot,
             {'Mutation': transfer, 'env_hold': processing, 'agit': processing, 'sep': processing, 'frac': processing},
-            motion=motion, conditions=ProcessingConditionProjectionInteractor(processing, space, snapshot, motion))
+            motion=motion, conditions=ProcessingConditionProjectionInteractor(processing, space, snapshot, motion.placement))
         return SimpleNamespace(preflight=preflight, close=connection.close)

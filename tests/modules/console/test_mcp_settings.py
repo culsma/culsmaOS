@@ -8,7 +8,7 @@ import pytest
 from culsma_os.console.models import ConsoleSettings
 from culsma_os.console.providers import ConsoleApplicationFactory
 from culsma_os.auth.models import ConsoleAccessError
-from culsma_os.workspace_manager.models import ConfigurationError, StationConfigurationRequest
+from culsma_os.device_manager.configuration.models import ConfigurationError, StationConfigurationRequest
 
 
 @pytest.fixture

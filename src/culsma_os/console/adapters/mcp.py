@@ -7,7 +7,7 @@ from culsma_os.software_updates.adapters import MCPSoftwareUpdateTools, Software
 from .instrument_profiles import MCPInstrumentProfileTools
 from culsma_os.device_manager.instruments.models import ModuleProfileError
 from culsma_os.device_manager.models import DeviceProfileQueryError
-from culsma_os.workspace_manager.models import ConfigurationError
+from culsma_os.device_manager.configuration.models import ConfigurationError
 from culsma_os.auth.models import ConsoleAccessError
 from culsma_os.lifecycle_manager.models import StationSelectionError
 from culsma_os.file_system.models import FileReadError

@@ -59,10 +59,10 @@ def test_binding_page_has_shared_controls():
 
 def test_binding_owner_uses_fixed_auth_and_no_foreign_repository():
     from culsma_os.auth.interactors import AuthorizedInteractor
-    from culsma_os.workspace_manager.interactors import ProgramBindingInteractor
+    from culsma_os.program_manager.placement.binding_review import ProgramBindingInteractor
     assert ProgramBindingInteractor.execute is AuthorizedInteractor.execute
     assert ProgramBindingInteractor.required_capability == 'configuration:drafts'
-    tree=ast.parse((ROOT/'src/culsma_os/workspace_manager/interactors.py').read_text())
+    tree=ast.parse((ROOT/'src/culsma_os/program_manager/placement/binding_review.py').read_text())
     imports=[node.module or '' for node in ast.walk(tree) if isinstance(node,ast.ImportFrom)]
     assert not any('program_manager.repositories' in name or 'culsma_opentrons' in name for name in imports)
 
@@ -75,7 +75,7 @@ def test_activation_owner_and_adapter_boundaries():
     assert ConsoleActivationInteractor.required_capability=='configuration:activate'
     tree=ast.parse((ROOT/'src/culsma_os/lifecycle_manager/interactors.py').read_text())
     imports=[node.module or '' for node in ast.walk(tree) if isinstance(node,ast.ImportFrom)]
-    assert not any('workspace_manager.repositories' in name or 'culsma_opentrons' in name for name in imports)
+    assert not any('device_manager.configuration.repository' in name or 'culsma_opentrons' in name for name in imports)
     source=(ROOT/'src/culsma_os/console/web/activation.js').read_text()
     assert "action:'configuration.apply'" in source and "field:'/activation-confirmation'" in source
     assert 'setInterval' not in source
@@ -83,12 +83,12 @@ def test_activation_owner_and_adapter_boundaries():
 
 def test_labware_interface_is_owned_by_os_and_transport_delegates():
     from culsma_os.auth.interactors import AuthorizedInteractor
-    from culsma_os.workspace_manager.interactors import LabwareConfigurationInteractor
+    from culsma_os.device_manager.configuration.labware import LabwareConfigurationInteractor
     from culsma_os.driver_framework.models import LabwareEditorPort
     assert LabwareConfigurationInteractor.execute is AuthorizedInteractor.execute
     assert LabwareConfigurationInteractor.required_capability == 'configuration:drafts'
     assert set(('catalogue','prepare')) <= set(LabwareEditorPort.__dict__)
-    source=(ROOT/'src/culsma_os/workspace_manager/interactors.py').read_text()
+    source=(ROOT/'src/culsma_os/device_manager/configuration/labware.py').read_text()
     assert 'culsma_driver_hamilton' not in source and 'culsma_opentrons' not in source
     source=(ROOT/'src/culsma_os/console/web/labware.js').read_text()
     assert 'Hamilton' not in source and '.lay' not in source.replace('.layout','')

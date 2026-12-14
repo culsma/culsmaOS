@@ -78,7 +78,7 @@ class RunSetupInteractor:
 
     def routes_for_setup(self, data):
         """Preserve explicit program routes, including an intentional empty override."""
-        from culsma_os.workspace_manager.address_bindings import WorkspaceAddressBindings
+        from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
         return deepcopy(WorkspaceAddressBindings.select_routes(data.get('workspace'),
             self.snapshot.motion_capabilities.get('before_steps', {})))
 

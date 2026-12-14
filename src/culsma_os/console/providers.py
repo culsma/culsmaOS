@@ -1,7 +1,7 @@
 """Composition only; device workers and configuration application stay resident-owned."""
 from pathlib import Path
 from culsma_os.bootstrap import OSApplicationFactory
-import hashlib
+from .repository import ConsoleStorage
 from culsma_os.console_interaction.interactors import ViewStateReadInteractor, ViewRequestInteractor, RendererSessionInteractor
 from culsma_os.console_interaction.repository import SqliteViewInteractionRepository
 from culsma_os.auth.interactors import TokenInteractor
@@ -9,8 +9,9 @@ from culsma_os.auth.repository import SessionCredentialRepository
 from culsma_os.program_manager.adapters.resident import ResidentClientAdapter
 from culsma_os.program_manager.interactors.console import ConsoleCommandInteractor
 from culsma_os.program_manager.interactors.console_session import ConsoleSessionInteractor
-from culsma_os.workspace_manager.interactors import StationConfigurationInteractor, ProgramBindingInteractor, ConfigurationDraftInteractor
-from culsma_os.workspace_manager.repositories.configuration import SqliteStationConfigurationRepository
+from culsma_os.device_manager.configuration.drafts import StationConfigurationInteractor, ConfigurationDraftInteractor
+from culsma_os.program_manager.placement.binding_review import ProgramBindingInteractor
+from culsma_os.device_manager.configuration.repository import SqliteStationConfigurationRepository
 from culsma_os.device_manager.interactors import DeviceProfileInteractor
 from culsma_os.driver_framework.interactors import DriverProfileInteractor
 from culsma_os.program_manager.interactors.console_program import ConsoleProgramInteractor
@@ -30,7 +31,7 @@ class ConsoleApplicationFactory:
         from culsma_os.driver_framework.interactors import DriverInstrumentMethodInteractor
         configuration_profiles = DeviceProfileInteractor(DriverProfileInteractor())
         drafts = ConfigurationDraftInteractor(repository, configuration_profiles)
-        path = (settings.drafts_path or Path('run-artifacts/console/drafts.sqlite3')).with_suffix('.instrument-profiles.sqlite3')
+        path = ConsoleStorage.profile_path(settings)
         return InstrumentProfileInteractor(tokens, drafts, DriverInstrumentMethodInteractor(), FileModuleProfileRepository(path))
 
     def build_station_selection(self, settings, tokens):
@@ -47,8 +48,8 @@ class ConsoleApplicationFactory:
             ConsoleCommandInteractor(ResidentClientAdapter(settings.socket_path,timeout=3)))
 
     def build_view_interaction(self, settings, tokens, observation, documents=None):
-        path = settings.view_store_path or settings.socket_path.with_name(settings.socket_path.name + '.views.sqlite3')
-        station_id = hashlib.sha256(str(settings.socket_path.resolve()).encode()).hexdigest()
+        path = ConsoleStorage.view_path(settings)
+        station_id = ConsoleStorage.station_id(settings)
         repository = SqliteViewInteractionRepository(path, station_id)
         return (ViewStateReadInteractor(tokens, repository),
                 ViewRequestInteractor(tokens, repository, observation, documents=documents),
@@ -56,8 +57,8 @@ class ConsoleApplicationFactory:
 
     def observe_operations(self, settings, application):
         from culsma_os.console_interaction.interactors import ConsoleActivityInteractor
-        path = settings.view_store_path or settings.socket_path.with_name(settings.socket_path.name + '.views.sqlite3')
-        station_id = hashlib.sha256(str(settings.socket_path.resolve()).encode()).hexdigest()
+        path = ConsoleStorage.view_path(settings)
+        station_id = ConsoleStorage.station_id(settings)
         observer = ConsoleActivityInteractor(SqliteViewInteractionRepository(path, station_id))
         for name in ('configuration','bindings','activation','programs','setup','setup_confirmation','setup_commands','labware','file_workspace','instrument_profiles','station_service','software_updates','workspace_state'):
             owner=getattr(application,name,None)
@@ -103,17 +104,18 @@ class ConsoleApplicationFactory:
             'programs':source.sources.root},(source.sources.store,),home=self.installation_root(settings)),source.sources.root)
 
     def build(self, settings):
+        settings = ConsoleStorage.bind(settings)
         tokens = TokenInteractor(SessionCredentialRepository())
         repository = SqliteStationConfigurationRepository(settings.drafts_path or Path('run-artifacts/console/drafts.sqlite3'))
         profiles = DeviceProfileInteractor(DriverProfileInteractor())
         source = ProgramSourceInteractor(FileProgramSourceRepository(settings.program_root,
             settings.program_store or Path('run-artifacts/console/programs'), settings.home_path),CompilationInteractor(),HostedRuntimeInteractor())
-        from culsma_os.workspace_manager.interactors import LabwareConfigurationInteractor
-        from culsma_os.workspace_manager.supply_replacement import SupplyInteractionInteractor
-        from culsma_os.workspace_manager.operator_requests import ConsoleWorkspaceStateInteractor
+        from culsma_os.device_manager.configuration.labware import LabwareConfigurationInteractor
+        from culsma_os.system.supply_replacement import SupplyInteractionInteractor
+        from culsma_os.system.operator_requests import ConsoleWorkspaceStateInteractor
         from culsma_os.developer_tools.interactors import DeveloperTestInteractor
         from culsma_os.lifecycle_manager.interactors import ConsoleWorkflowSimulationSettingInteractor
-        from culsma_os.workspace_manager.floor_plan import ConsoleFloorPlanInteractor
+        from culsma_os.device_manager.layout.floor_plan import ConsoleFloorPlanInteractor
         from culsma_os.device_manager.instruments.station_settings import ConsoleInstrumentSettings
         return self.observe_operations(settings, ConsoleHTTPServer(settings, ConsoleCommandInteractor(ResidentClientAdapter(settings.socket_path,timeout=3)),
             StationConfigurationInteractor(tokens,repository,profiles,OSApplicationFactory().execution_factory),ConsoleSessionInteractor(tokens),
@@ -136,6 +138,7 @@ class ConsoleApplicationFactory:
             floor_plan=ConsoleFloorPlanInteractor(tokens, ResidentClientAdapter(settings.socket_path,timeout=10))))
 
     def build_mcp(self, settings, profiles=None, *, tokens=None):
+        settings = ConsoleStorage.bind(settings)
         from culsma_os.lifecycle_manager.console_service import ConsoleStationServiceInteractor
         from culsma_os.lifecycle_manager.interactors import ConsoleWorkflowSimulationSettingInteractor
         from .adapters.mcp import MCPServerAdapter
@@ -146,12 +149,12 @@ class ConsoleApplicationFactory:
         source = ProgramSourceInteractor(FileProgramSourceRepository(settings.program_root,
             settings.program_store or Path('run-artifacts/console/programs'), settings.home_path), CompilationInteractor(), HostedRuntimeInteractor())
         view_reads, view_requests, _ = self.build_view_interaction(settings,tokens,ConsoleCommandInteractor(resident),self.build_document_query(source))
-        from culsma_os.workspace_manager.supply_replacement import SupplyInteractionInteractor
-        from culsma_os.workspace_manager.operator_requests import ConsoleWorkspaceStateInteractor
+        from culsma_os.system.supply_replacement import SupplyInteractionInteractor
+        from culsma_os.system.operator_requests import ConsoleWorkspaceStateInteractor
         repository = SqliteStationConfigurationRepository(settings.drafts_path or Path('run-artifacts/console/drafts.sqlite3'))
         from culsma_os.device_manager.interactors import RemoteDeviceProfileInteractor
         profiles = profiles or RemoteDeviceProfileInteractor(resident)
-        from culsma_os.workspace_manager.interactors import LabwareConfigurationInteractor
+        from culsma_os.device_manager.configuration.labware import LabwareConfigurationInteractor
         from culsma_os.developer_tools.interactors import DeveloperTestInteractor
         import os
         from culsma_os.software_updates.adapters import SoftwareUpdateInteractor

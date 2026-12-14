@@ -189,24 +189,34 @@ class FileStationSelectionRepository:
 
 class SqliteWorkflowSimulationSettingRepository:
     def __init__(self, connection, driver):
+        from culsma_os.storage import DatabaseConnection
         self.connection = connection
         self.driver = driver
-        with connection:
-            connection.execute("""CREATE TABLE IF NOT EXISTS os_workflow_simulation_settings (
-                driver TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
-                revision INTEGER NOT NULL)""")
-            connection.execute("INSERT OR IGNORE INTO os_workflow_simulation_settings VALUES (?,0,0)", (driver,))
+        self.environment = getattr(connection, 'environment', '')
+        with DatabaseConnection.transaction(connection):
+            self.initialize_schema(connection)
+            connection.execute("""INSERT OR IGNORE INTO os_workflow_simulation_settings
+                (environment,driver,enabled,revision) VALUES (?,?,0,0)""", (self.environment, driver))
+
+    @staticmethod
+    def initialize_schema(connection):
+        from culsma_os.storage import DatabaseConnection
+        with DatabaseConnection.transaction(connection):
+            DatabaseConnection.scoped_table(connection, 'os_workflow_simulation_settings',
+                """driver TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
+                   revision INTEGER NOT NULL, PRIMARY KEY(environment,driver)""")
 
     def read(self):
         enabled, revision = self.connection.execute(
-            "SELECT enabled, revision FROM os_workflow_simulation_settings WHERE driver=?", (self.driver,)).fetchone()
+            "SELECT enabled, revision FROM os_workflow_simulation_settings WHERE environment=? AND driver=?",
+            (self.environment, self.driver)).fetchone()
         return {"enabled": bool(enabled), "revision": revision}
 
     def update(self, enabled, revision):
         with self.connection:
             result = self.connection.execute("""UPDATE os_workflow_simulation_settings
-                SET enabled=?, revision=revision+1 WHERE driver=? AND revision=?""",
-                (enabled, self.driver, revision))
+                SET enabled=?, revision=revision+1 WHERE environment=? AND driver=? AND revision=?""",
+                (enabled, self.environment, self.driver, revision))
             if result.rowcount != 1:
                 raise ValueError("WORKFLOW_SIMULATION_SETTING_STALE")
             return self.read()

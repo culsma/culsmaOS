@@ -3,7 +3,7 @@ import pytest
 from culsma_os.auth.interactors import TokenInteractor
 from culsma_os.auth.repository import SessionCredentialRepository
 from culsma_os.console.adapters.mcp import MCPServerAdapter
-from culsma_os.workspace_manager.operator_requests import ConsoleWorkspaceStateInteractor
+from culsma_os.system.operator_requests import ConsoleWorkspaceStateInteractor
 from tests.support.integration.resident_host import ResidentHarness
 from tests.support.integration.resident_docking import ResidentDockingHarness
 from tests.support.workspace_manager.manual_update import ManualStockFactory
@@ -125,7 +125,7 @@ def test_restart_after_driver_completion_does_not_replay_old_manual_position(tmp
     plan, context, app = MotionFixture().build(tmp_path)
     try:
         app.client.start()
-        motion = app.client.lifecycle.operations.resource.workspace.positions
+        motion = app.system.state.positions
         revision, positions = motion.positions()
         motion.repository.update_manual(motion.snapshot.device_id, motion.snapshot.configuration_revision,
             positions, revision, positions, {'request_id':'initial-placement','revision':revision+1,
@@ -156,3 +156,33 @@ def test_restart_after_driver_completion_does_not_replay_old_manual_position(tmp
         assert session.motion.state['revision'] == 3
     finally:
         reopened.close()
+
+
+def test_simulated_positions_and_update_receipts_belong_to_one_station(tmp_path):
+    """Same driver, device ID, simulator and station root, different station identities."""
+    from dataclasses import replace
+
+    observations = []
+    for station in ('B', 'A', 'B', 'A'):
+        directory = tmp_path / station
+        directory.mkdir(exist_ok=True)
+        host = ResidentDockingHarness(directory)
+        host.context = replace(host.context, station_id=station, station_root=tmp_path / 'stations')
+        host.settings = replace(host.settings, context=host.context)
+        host.start()
+        try:
+            command = {'action': 'workspace-state', 'workspace_state_origin': 'operator'}
+            if station == 'A' and len(observations) == 1:
+                result = host.client.execute({**command, 'workspace_state_request': {
+                    'action': 'update', 'request_id': 'move-in-A', 'labware_positions': {'assay': 'D2'}}})
+                assert result['status'] == 'applied'
+            current = host.client.execute({**command, 'workspace_state_request': {'action': 'read'}})
+            device = host.client.execute({'action': 'device-status'})['devices'][0]
+            assert current['positions'] == device['positions']['current']
+            observations.append((station, current['positions']['assay'],
+                                 [row['request_id'] for row in current['position_updates']]))
+            assert not host.sessions.dispatches
+        finally:
+            host.stop()
+    assert observations == [('B', 'D1', []), ('A', 'D2', ['move-in-A']),
+                            ('B', 'D1', []), ('A', 'D2', ['move-in-A'])]

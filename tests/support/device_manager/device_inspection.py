@@ -13,7 +13,7 @@ import pytest
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.device_manager.models import DeviceConfigurationSnapshot
 from culsma_os.program_manager.models import HostBuildContext
-from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor
+from culsma_os.system.state.storage.connections import StationPathInteractor
 from culsma_os.storage import ReadOnlyDatabaseSnapshot
 from tests.support.integration.resident_host import ResidentHarness, GateSessionFactory
 from tests.support.integration.resident_docking import ResidentDockingHarness, ObservedMotionFactory

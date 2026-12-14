@@ -219,7 +219,7 @@ class ResidentWorkerInteractor:
     def run(self):
         try:
             self.application.client.start()
-            self.status.mark_ready(self.application.client.lifecycle.device.configured_snapshot)
+            self.status.mark_ready(self.application.system.devices.configured_snapshot)
             while not self.status.worker_should_stop():
                 self.tick()
                 self.status.stop_requested.wait(self.status.poll_interval)
@@ -264,7 +264,7 @@ class ResidentWorkerInteractor:
     def tick(self):
         if self.status.activation_pending:
             return
-        setup = self.application.client.tasks.setup
+        setup = self.application.system.programs.setup
         if setup is not None:
             setup.process_requests()
         self.process_controls()

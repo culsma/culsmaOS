@@ -8,7 +8,7 @@ from culsma_os.device_manager.instruments.pipetting import models as pipetting
 from culsma_os.driver_framework.models import BatchOperation, ExecutionBatchIntent, MaterialExpectation, PlanContext, PreparedDevicePlan
 from culsma_os.event_journal.models import ExecutionEvidence
 from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
-from culsma_os.workspace_manager.models import LabwareMoveIntent, ResolvedContainerRef, SpaceBinding
+from culsma_os.device_manager.layout.models import LabwareMoveIntent, ResolvedContainerRef, SpaceBinding
 
 
 class BatchStageCodec(RuntimeCheckpointCodecInteractor):
@@ -97,11 +97,11 @@ class AcknowledgedBatchStages:
                     description['fill_effect_id'] = operations[0].effect_id
                 plan = replace(plan, description=description)
                 scheduler.resource.require_consumables(plan)
-                attempt = scheduler.resource.workspace.record_intent(plan, str(uuid4()))
+                attempt = scheduler.resource.system_state.record_intent(plan, str(uuid4()))
                 receipt = gateway.execute_batch_stage(plan, permit, root, index, attempt.attempt_id)
-                fact = scheduler.resource.workspace.apply(evidence.normalize(attempt, receipt))
+                fact = scheduler.resource.system_state.apply(evidence.normalize(attempt, receipt))
             if fact.outcome != 'completed':
                 raise ValueError(f'BATCH_STAGE_INCOMPLETE: {index} {fact.outcome}')
             completed.append(fact.evidence_id)
-        return scheduler.resource.workspace.apply(ExecutionEvidence(root.attempt_id + ':receipt', root.run_id, root.effect_id,
+        return scheduler.resource.system_state.apply(ExecutionEvidence(root.attempt_id + ':receipt', root.run_id, root.effect_id,
             root.attempt_id, root.mode, 'completed', {'stage_receipts': completed}, {}))

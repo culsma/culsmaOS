@@ -1,4 +1,4 @@
-"""Stable workstation path API used by installed OS driver integrations."""
-from .connections import StationPathInteractor, WorkspaceStateStore
+"""Preserve the station path import used by installed drivers."""
+from culsma_os.system.state.storage import StationPathInteractor
 
-__all__ = ['StationPathInteractor', 'WorkspaceStateStore']
+__all__ = ["StationPathInteractor"]

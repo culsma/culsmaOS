@@ -2,7 +2,7 @@
 from uuid import uuid4
 from culsma_os.device_manager.instruments.magnet.receipts import MagneticReleaseReceipt
 from culsma_os.device_manager.instruments.execution_models import MagneticReleaseIntent
-from culsma_os.workspace_manager.models import ResolvedContainerRef
+from culsma_os.device_manager.layout.models import ResolvedContainerRef
 from culsma_os.driver_framework.models import PlanContext
 
 
@@ -82,10 +82,10 @@ class ProcessingConditionInteractor:
             try:
                 self.resource.require_consumables(plan)
                 self.resource.validate_permit(permit)
-                attempt = self.resource.workspace.record_intent(plan, attempt_id)
+                attempt = self.resource.system_state.record_intent(plan, attempt_id)
                 self.resource.authorize_dispatch(permit)
                 receipt = self.gateway.execute(plan, permit, attempt_id)
-                value = self.resource.workspace.apply(self.evidence.normalize(attempt, receipt))
+                value = self.resource.system_state.apply(self.evidence.normalize(attempt, receipt))
                 if not self.release_completed(activation):
                     raise ValueError("PROCESSING_CONDITION_RELEASE_UNCERTAIN")
                 self.resource.settle(attempt_id, value)

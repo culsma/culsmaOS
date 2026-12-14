@@ -17,6 +17,68 @@ from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
 
 
 @pytest.mark.integration
+def test_preflight_sums_both_effects_without_charging_the_system(tmp_path, monkeypatch):
+    from tests.support.workspace_manager.manual_update import ManualStockFactory
+
+    class TwoPerEffect:
+        def project_transfer(self, intent, bindings, expectations):
+            return (), {'tips': 2}
+
+    class Fixture(ManualStockFactory):
+        def build(self, context):
+            port, *rest = super().build(context)
+            port.transfer_assessor = self
+            return port, *rest
+
+        def assess_transfer(self, intent, bindings, expectations):
+            return ()
+
+        def consumable_projection(self, stock):
+            return TwoPerEffect()
+
+    app = Fixture().open(tmp_path)
+    try:
+        app.client.start()
+        system = app.system
+        state = system.state
+        request = ProgramFixture.request()
+        def load(count):
+            state.update(state.device, {'action':'update', 'request_id':f'box-{count}',
+                'resource_id':'tips', 'available_positions':[str(i+1) for i in range(count)]},
+                'test', system.lifecycle.reservations.repository, lambda: None)
+        load(3)
+        previous = state.get()
+        db = app.host.material.repository.connection
+        def forbidden(*args, **kwargs):
+            pytest.fail('A projection may not call device or persistence methods')
+        for operation in ('prepare', 'execute', 'restore_consumables', 'restore_supply_loads', 'check_ready'):
+            monkeypatch.setattr(app.host.gateway.port, operation, forbidden)
+        before = list(db.iterdump())
+        def revision():
+            return db.total_changes, db.execute('PRAGMA data_version').fetchone()[0]
+        version = revision()
+        preflight = app.client.execution.host.preflight
+        for _ in range(2):
+            report, errors = preflight.inspect(request.plan, request.state, 'preview')
+            assert report['status'] == 'rejected'
+            assert len(errors) == 1 and errors[0].node_id and 'tips' in errors[0].message
+            assert errors[0].message.startswith('OS_CONSUMABLES_INSUFFICIENT:')
+            assert report['consumables']['tips'] == {'initial': 3, 'required': 4, 'remaining': -1}
+            assert revision() == version
+        assert state.get() == previous
+        assert list(db.iterdump()) == before
+        load(4)
+        version = revision()
+        report, errors = preflight.inspect(request.plan, request.state, 'preview')
+        assert report['status'] == 'passed' and not errors
+        assert report['consumables']['tips']['remaining'] == 0
+        assert state.get()['consumables']['tips']['available_from_records'] == 4
+        assert revision() == version
+    finally:
+        app.close()
+
+
+@pytest.mark.integration
 def test_late_configuration_error_prevents_earlier_motion(tmp_path):
     fixture = SeparationContractFixture(profile=None)
     source = BASE + "d << [s:10uL];" + SEP + "return s;"
@@ -155,6 +217,7 @@ def test_explicit_transfer_capability_and_legacy_defer(tmp_path):
         preview = app.client.execution.host.preflight
         report, diagnostics = preview.inspect(request.plan, request.state, "legacy")
         assert not diagnostics and any("legacy" in item for item in report["deferred_checks"])
+        assert 'transfer consumables' in report['deferred_checks'] and report['consumables'] == {}
         preview.snapshot = replace(preview.snapshot, supports_transfer=False)
         report, diagnostics = preview.inspect(request.plan, request.state, "no-transfer")
         assert report["status"] == "rejected"

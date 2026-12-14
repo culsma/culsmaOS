@@ -34,15 +34,19 @@ class TestTransferMatrix:
         plan = fixture.compile(fixture.source(f'target << [source:{number:.12f}{unit}];', load=f'{BUFFER}:1500uL'), tmp_path)
         app = OSApplicationFactory().build(fixture.context(tmp_path, plan, pipette, policy))
         try:
-            result = app.execute(plan, init_state(plan))
+            initial = init_state(plan)
+            before = deepcopy(initial.artifacts)
+            result = app.execute(plan, initial)
             if policy == 'single' and volume > maximum:
                 assert not result.ok and result.user_result['os']['status'] == 'failed'
                 assert 'DRV_OT_VOLUME_RANGE' in ' '.join(d.message for d in result.diagnostics)
                 assert not app.host.gateway.port.session.backend.protocol.commands()
-                assert fixture.volumes(result) == (1500, 0)
+                assert result.user_result['os']['preflight']['status'] == 'rejected'
+                assert result.state.artifacts == initial.artifacts == before
                 record_property('coverage', json.dumps({'status': 'expected_device_rejection', 'volume_uL': volume}))
             else:
                 count = ceil(volume / maximum)
+                assert result.user_result['os']['preflight']['consumables']['tips']['required'] == count
                 stroke = volume / count
                 expected_strokes = (stroke,) * (count-1) + (volume-stroke*(count-1),)
                 evidence = fixture.assert_completed(app, plan, result, (1500-volume, volume), expected_strokes)

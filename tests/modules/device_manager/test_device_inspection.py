@@ -11,7 +11,7 @@ import pytest
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.device_manager.models import DeviceConfigurationSnapshot
 from culsma_os.program_manager.models import HostBuildContext
-from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor
+from culsma_os.system.state.storage.connections import StationPathInteractor
 from culsma_os.storage import ReadOnlyDatabaseSnapshot
 from tests.support.integration.resident_host import ResidentHarness, GateSessionFactory
 from tests.support.integration.resident_docking import ResidentDockingHarness, ObservedMotionFactory
@@ -107,8 +107,8 @@ def test_simulated_motion_does_not_invalidate_physical_position_on_read_or_resta
     from dataclasses import replace
     from types import SimpleNamespace
     from culsma_os.driver_framework.execution_mode import ExecutionMode, ExecutionSelection
-    from culsma_os.workspace_manager.state.labware_positions import LabwarePositions
-    from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
+    from culsma_os.system.state.labware_positions import LabwarePositions
+    from culsma_os.system.state.storage.positions import SqliteLabwarePositionRepository
 
     fixture = InspectionFixture(tmp_path)
     fixture.attempt(outcome='completed')
@@ -152,7 +152,7 @@ def test_unknown_consumption_and_missing_station_never_show_exact_availability(t
     fixture.station.unlink()
     result=fixture.query()
     assert result['resources']['station_accounting']=='unavailable'
-    assert result['devices'][0]['consumables']['tips']['available_from_records'] is None
+    assert result['devices'] == []
     assert not fixture.station.exists()
 
 
@@ -288,8 +288,8 @@ def test_real_simulator_completed_queue_reports_registered_position_and_shared_t
 def test_inspection_ownership_and_read_only_architecture():
     files={
         'device_manager/repository.py':{'os_devices'},
-        'workspace_manager/state/storage/positions.py':{'os_layouts','os_labware_positions','os_motion_registrations','os_station_motion_intents','os_workspace_imports','os_workspace_updates'},
-        'workspace_manager/state/storage/current_state.py':{'os_resource_locks','os_permits','os_run_reservations','os_run_resources','os_open_attempts','os_run_stores'},
+        'system/state/storage/positions.py':{'os_layouts','os_labware_positions','os_motion_registrations','os_station_motion_intents','os_workspace_imports','os_workspace_updates'},
+        'system/state/storage/current_state.py':{'os_resource_locks','os_permits','os_run_reservations','os_run_resources','os_open_attempts','os_run_stores'},
         'resource_manager/repository.py':{'os_station_usage','os_supply_loads','os_stock_initialized','os_current_stock','os_pending_loads'},
         'event_journal/repositories/inspection.py':{'os_attempts','os_evidence','os_logical_completions','os_attempt_stops','os_open_attempts'},
         'material_system/repositories/inspection.py':{'os_material_changes'},
@@ -304,10 +304,19 @@ def test_inspection_ownership_and_read_only_architecture():
                 assert tables<=owned,(path,tables-owned)
                 assert not re.search(r'\b(CREATE|INSERT|UPDATE|DELETE|REPLACE)\b',sql)
     factory=ast.parse((ROOT/'src/culsma_os/bootstrap.py').read_text())
-    builder=next(n for n in ast.walk(factory) if isinstance(n,ast.FunctionDef) and n.name=='build_device_inspector')
-    assert not any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr in {'build','load'} for n in ast.walk(builder))
-    assert 'ReadOnlyDatabaseSnapshot' in ast.unparse(builder)
-    assert 'DatabaseConnection(' not in ast.unparse(builder)
+    storage = ast.parse((ROOT / 'src/culsma_os/system/state/storage/connections.py').read_text())
+    owners = {'build_device_inspector', 'inspection_store', 'inspector_from_store', 'build_system_state'}
+    builders = {node.name: node for node in ast.walk(factory)
+                if isinstance(node, ast.FunctionDef) and node.name in owners}
+    assert builders.keys() == owners
+    assert 'SystemStateStore.for_context' in ast.unparse(builders['inspection_store'])
+    scope = next(n for n in ast.walk(storage) if isinstance(n, ast.FunctionDef) and n.name == 'for_context')
+    assert 'ReadOnlyDatabaseSnapshot' in ast.unparse(scope)
+    for builder in (*builders.values(), scope):
+        assert 'DatabaseConnection(' not in ast.unparse(builder)
+        assert not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                       and n.func.attr in {'build', 'load', 'open_station', 'open_motion', 'operator_repositories'}
+                       for n in ast.walk(builder)), builder.name
 
 
 @pytest.mark.parametrize('missing',['os_attempts','os_evidence','os_permits','os_resource_locks'])
@@ -389,8 +398,8 @@ def test_failed_query_closes_read_transaction_without_changing_records(tmp_path,
         change.setattr(fixture.inspector.state.inspection.positions,'inspect',unavailable)
         with pytest.raises(ValueError,match='test observation failure'):
             fixture.query()
-    for store in (fixture.inspector.state.inspection.store.local, fixture.inspector.state.inspection.store.station):
-        assert store.connection is None and not store.active
+    store = fixture.inspector.state.inspection.store.local
+    assert store.connection is None and not store.active
     assert fixture.query()['registration']=='recorded'
     assert fixture.dump()==before
 

@@ -5,10 +5,10 @@ import pytest
 
 from culsma_os.resource_manager.repository import SqliteInventoryUsageRepository
 from culsma_os.resource_manager.interactors import InventoryUsageInteractor
-from culsma_os.workspace_manager.state.consumables import ConsumableUsage
+from culsma_os.system.state.consumables import ConsumableUsage
 from culsma_os.scheduler.access.occupancy import ResourceConflict
 from culsma_os.scheduler.access.storage.reservations import SqliteRunReservationRepository
-from culsma_os.workspace_manager.state.storage.positions import SqliteLabwarePositionRepository
+from culsma_os.system.state.storage.positions import SqliteLabwarePositionRepository
 
 
 def test_existing_stock_positions_and_occupancy_survive_independent_reopen(tmp_path):

@@ -8,9 +8,9 @@ from culsma_os.auth.repository import SessionCredentialRepository
 from culsma_os.device_manager.instruments.profile_api import InstrumentProfileInteractor
 from culsma_os.device_manager.instruments.sqlite_repository import FileModuleProfileRepository
 from culsma_os.driver_framework.interactors import DriverInstrumentMethodInteractor
-from culsma_os.workspace_manager.interactors import StationConfigurationInteractor, ConfigurationDraftInteractor
-from culsma_os.workspace_manager.repositories.configuration import SqliteStationConfigurationRepository
-from culsma_os.workspace_manager.models import StationConfigurationRequest
+from culsma_os.device_manager.configuration.drafts import StationConfigurationInteractor, ConfigurationDraftInteractor
+from culsma_os.device_manager.configuration.repository import SqliteStationConfigurationRepository
+from culsma_os.device_manager.configuration.models import StationConfigurationRequest
 
 
 class ProfileAPIFixture:

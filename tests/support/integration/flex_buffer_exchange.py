@@ -43,5 +43,5 @@ class FlexBufferExchangeFixture:
         assert not session.magnetic.held and session.backend.available_tips()==90
         assert app.client.lifecycle.reservations.get(identity).status=='released'
         assert not app.client.lifecycle.operations.resource.occupied()
-        assert not app.client.lifecycle.operations.resource.workspace.positions.repository.pending('opentrons')
+        assert not app.system.state.positions.repository.pending('opentrons')
         return identity

@@ -1,11 +1,10 @@
 """Edit driver-declared parameters in a detached, revision-bound station draft."""
-import hashlib
 import json
 import re
-from uuid import uuid4
 
 from culsma_os.auth.interactors import AuthorizedInteractor
-from culsma_os.workspace_manager.models import ConfigurationError
+from culsma_os.device_manager.configuration.models import ConfigurationError
+from culsma_os.device_manager.configuration.revisions import ConfigurationDraftWriter
 
 
 def instrument_identity(device_id, module_id):
@@ -83,13 +82,8 @@ class ConsoleInstrumentSettings(AuthorizedInteractor):
             raise ConfigurationError('HOST_CONFIGURATION_STALE', 'conflict')
         if request['action'] == 'read':
             return result
-        configuration = result['configuration']
-        encoded = json.dumps(configuration, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
-        if len(encoded) > 1024 * 1024:
-            raise ConfigurationError('INSTRUMENT_SETTINGS_CONFIGURATION_TOO_LARGE')
-        draft = self.repository.save(str(uuid4()), 0, {
-            'title': result['title'], 'driver': result['driver'], 'configuration': configuration,
-            'fingerprint': hashlib.sha256(encoded).hexdigest(),
-        }).as_dict()
+        draft = ConfigurationDraftWriter(self.repository).save(
+            title=result['title'], driver=result['driver'], configuration=result['configuration'],
+            size_error='INSTRUMENT_SETTINGS_CONFIGURATION_TOO_LARGE').as_dict()
         return {'draft': {key: draft[key] for key in ('draft_id', 'revision')},
                 'configuration_fingerprint': fingerprint}

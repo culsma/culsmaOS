@@ -80,7 +80,8 @@ class TestSystemConfiguration:
                 assert 'DRV_OT_VOLUME_RANGE' in ' '.join(d.message for d in result.diagnostics)
                 assert not backend.protocol.commands()
                 assert backend.available_tips() == 96
-                assert [c['volume_uL'] for c in result.state.artifacts['material_state']['containers'].values()] == [200, 0]
+                assert result.user_result['os']['preflight']['status'] == 'rejected'
+                assert result.state.artifacts == init_state(plan).artifacts
             else:
                 fixture.assert_result(app, plan, result, (155, 45), len(expected))
                 assert [c.volume_uL for r in backend.receipts for c in r.operation.commands] == pytest.approx(expected)

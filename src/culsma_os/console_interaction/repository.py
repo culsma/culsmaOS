@@ -30,11 +30,18 @@ class SqliteViewInteractionRepository:
                 pass
 
     def initialize_schema(self, db):
+        self.create_tables(db, self.station_id)
+
+    @staticmethod
+    def create_tables(db, station_id=None):
+        """A bundled database owns its ID. Standalone clients supply an expected ID."""
         db.execute('CREATE TABLE IF NOT EXISTS console_view_station (station_id TEXT PRIMARY KEY)')
         saved = db.execute('SELECT station_id FROM console_view_station').fetchone()
-        if saved and saved[0] != self.station_id:
+        if station_id is None:
+            station_id = saved[0] if saved else uuid.uuid4().hex
+        elif saved and saved[0] != station_id:
             raise ValueError('CONSOLE_VIEW_STORE_STATION_MISMATCH')
-        db.execute('INSERT OR IGNORE INTO console_view_station VALUES (?)', (self.station_id,))
+        db.execute('INSERT OR IGNORE INTO console_view_station VALUES (?)', (station_id,))
         db.execute("""CREATE TABLE IF NOT EXISTS console_renderer_sessions (
             session_id TEXT PRIMARY KEY, owner TEXT UNIQUE NOT NULL, epoch TEXT NOT NULL,
             revision INTEGER NOT NULL, last_seen REAL NOT NULL, closed INTEGER NOT NULL,
@@ -44,9 +51,11 @@ class SqliteViewInteractionRepository:
             payload TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL,
             status TEXT NOT NULL, outcome TEXT)""")
 
+        db.execute("CREATE TABLE IF NOT EXISTS console_activity (sequence INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL)")
+        return station_id
+
     def record_activity(self, payload):
         with self.connection(initialize=True) as db:
-            db.execute("CREATE TABLE IF NOT EXISTS console_activity (sequence INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL)")
             db.execute("INSERT INTO console_activity(payload) VALUES (?)", (json.dumps(payload, allow_nan=False),))
             # A bounded presentation history, independent of the execution journal.
             db.execute("DELETE FROM console_activity WHERE sequence <= (SELECT COALESCE(MAX(sequence),0)-1000 FROM console_activity)")

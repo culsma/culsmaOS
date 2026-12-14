@@ -8,6 +8,14 @@ from .shaker.interactors import ShakerExecutionPreparationInteractor, VortexExec
 from .temperature.interactors import TemperatureExecutionPreparationInteractor
 
 
+class InstrumentProfileStorage:
+    """Join the host database transaction without exposing the profile repository."""
+    @staticmethod
+    def initialize_schema(connection):
+        from .sqlite_repository import SqliteModuleProfileRepository
+        SqliteModuleProfileRepository.initialize_schema(connection)
+
+
 class InstrumentPreparationFactory:
     """Share instrument construction across execution and offline preview."""
 

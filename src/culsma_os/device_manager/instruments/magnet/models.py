@@ -1,7 +1,7 @@
 """Device preparation inputs supplied after language and workspace resolution."""
 from dataclasses import dataclass
 from typing import Mapping, ClassVar
-from culsma_os.workspace_manager.models import ResolvedContainerRef, LayoutSnapshot
+from culsma_os.device_manager.layout.models import ResolvedContainerRef, LayoutSnapshot
 from ..models import MethodResolutionRequest, ResolvedModuleMethod
 from ..values import freeze_value
 

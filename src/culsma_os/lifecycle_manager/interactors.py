@@ -24,7 +24,7 @@ class LifecycleInteractor:
     def start_and_reconcile(self):
         if self.ready:
             return ()
-        self.operations.resource.workspace.restore(self.device_id, self.reservations)
+        self.operations.resource.system_state.restore(self.device_id, self.reservations)
         self.device.restore_consumables(self.device_id, self.evidence)
         decisions = self.recovery.reconcile_unfinished_runs()
         self.state.publish_pending_events()
@@ -203,7 +203,7 @@ class RunFinalizationInteractor:
         for attempt in self.evidence.attempts_for_run(run_id):
             receipt = self.evidence.find_evidence(attempt.effect_id)
             stop = self.evidence.find_stop(attempt.attempt_id)
-            self.resource.workspace.reconcile_consumption(attempt, receipt, stop)
+            self.resource.system_state.reconcile_consumption(attempt, receipt, stop)
             if stop is not None:
                 self.resource.settle_stop(attempt, stop)
             if receipt is not None:
@@ -511,13 +511,13 @@ class ResidentConfigurationInteractor:
     def calculate_fingerprint(self, context):
         import hashlib
         import json
-        import os
-        from culsma_os.workspace_manager.state.storage import StationPathInteractor
-        station_root = StationPathInteractor().database_path(context).parent
+        from culsma_os.system.state.storage import StationPathInteractor
+        paths = StationPathInteractor()
+        station_root = paths.station_root(context)
         value = {'driver': context.driver_name,
                  'config': context.config_path.read_text() if context.config_path else None,
                  'config_path': str(context.config_path.resolve()) if context.config_path else None,
-                 'station': context.station_id or os.environ.get('CULSMA_OS_STATION_ID', 'local'),
+                 'station': paths.station_id(context),
                  'station_root': str(station_root.resolve())}
         if context.execution_selection is not None:
             value['execution_selection'] = context.execution_selection.as_record()
@@ -542,14 +542,16 @@ class ResidentConfigurationInteractor:
 
 class ConfigurationPreparationInteractor:
     """Check a candidate against durable stock before stopping the current worker."""
-    def __init__(self, snapshot_reader, state):
-        self.snapshot_reader, self.state = snapshot_reader, state
+    def __init__(self, snapshot_reader, state_for_configuration):
+        self.snapshot_reader = snapshot_reader
+        self.state_for_configuration = state_for_configuration
 
     def validate(self, path, previous_path=None):
         if self.snapshot_reader is None:
             return
         candidate = self.snapshot_reader.execute(path)
-        counts = self.state.stock(candidate)
+        target = self.state_for_configuration(path)
+        counts = target.stock(candidate)
         consumption = {name: row['current_load_consumed'] for name, row in counts.items()
                        if row.get('current_load_consumed') is not None}
         invalid = [name for name, count in consumption.items()
@@ -558,15 +560,17 @@ class ConfigurationPreparationInteractor:
             raise ValueError('CONFIGURATION_CONSUMABLE_HISTORY_CONFLICT: ' + ', '.join(invalid))
         validate = getattr(self.snapshot_reader, 'validate_stock_transition', None)
         if validate is not None:
+            if previous_path is not None and self.state_for_configuration(previous_path).system_id != target.system_id:
+                previous_path = None
             validate(path, previous_path, consumption)
 
 
 class HostLeasePathInteractor:
     def paths(self, context, socket_path=None):
         from pathlib import Path
-        from culsma_os.workspace_manager.state.storage import StationPathInteractor
+        from culsma_os.system.state.storage import StationPathInteractor
         paths = [Path(str(context.database_path.resolve()) + '.host.lock'),
-                 StationPathInteractor().database_path(context).with_suffix('.host.lock')]
+                 StationPathInteractor().host_lock_path(context)]
         if socket_path is not None:
             paths.append(Path(str(socket_path.resolve()) + '.host.lock'))
         return tuple(paths)
@@ -585,7 +589,7 @@ class ConsoleActivationInteractor(AuthorizedInteractor):
     def perform(self, request):
         import re
         from .models import ConsoleActivationRequest
-        from culsma_os.workspace_manager.models import ConfigurationError
+        from culsma_os.device_manager.configuration.models import ConfigurationError
         if not isinstance(request,ConsoleActivationRequest):
             raise ConfigurationError('CONFIGURATION_ACTIVATION_REQUEST_INVALID')
         if request.action == 'status':

@@ -7,7 +7,7 @@ import 'package:culsma_console/app.dart';
 import 'package:culsma_console/features/console/interactor/renderer_interactor.dart';
 import 'package:culsma_console/features/layout/interactor/layout_controller.dart';
 import 'package:culsma_console/features/console/interactor/console_interactor.dart';
-import 'package:culsma_console/features/console/view/recorded_deck.dart';
+import 'package:culsma_console/features/layout/view/floor_plan_board.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -77,14 +77,12 @@ void main() {
         expect(layout.canApply, isFalse);
         expect(layout.message, contains('unsaved layout is retained'));
         await tester.pumpAndSettle();
-        var board = tester.widget<RecordedDeckBoard>(
-          find.byType(RecordedDeckBoard),
-        );
+        final board = tester.widget<FloorPlanBoard>(find.byType(FloorPlanBoard));
         expect(
-          board.deck.carriers.firstWhere(
-            (rack) => rack['id'] == 'PREVIEW_T37_38_4R200',
-          )['model'],
-          'RGT_CAR_5R60_A00',
+          board.deck.slots
+              .singleWhere((rack) => rack.id == 'PREVIEW_T37_38_4R200')
+              .description,
+          startsWith('RGT_CAR_5R60_A00 · '),
         );
         // Explicitly discard the retained human proposal, then follow the latest saved active revision.
         layout.discard();
@@ -96,7 +94,7 @@ void main() {
           layout.draft!['draft_id'],
           layout.active!['active']['origin']['draft_id'],
         );
-        expect(find.text('Racks and carriers'), findsOneWidget);
+        expect(find.text('Workstation layout'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       } finally {

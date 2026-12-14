@@ -21,10 +21,10 @@ from culsma_os.program_manager.interactors.workspace import (
 from culsma_os.program_manager.models import RunRequest, HostContractError, PendingEffectGroup, HostBuildContext
 from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
 from culsma_os.program_manager.repositories.workspace import FileWorkspaceCatalogRepository
-from culsma_os.workspace_manager.address_bindings import WorkspaceAddressBindings
-from culsma_os.workspace_manager.interactors import WorkspaceProfileInteractor
-from culsma_os.workspace_manager.models import WorkspaceAddress
-from culsma_os.workspace_manager.repositories.address_bindings import SqliteSpaceRepository
+from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
+from culsma_os.program_manager.placement.program_profile import WorkspaceProfileInteractor
+from culsma_os.device_manager.layout.models import WorkspaceAddress
+from culsma_os.program_manager.repositories.address_bindings import SqliteSpaceRepository
 from tests.support.common import FakeSessionFactory
 from tests.support.program_manager.program_workspaces import SOURCE, WorkspaceFixture, CountingRunRepository
 
@@ -193,4 +193,3 @@ class TestProgramWorkspaces:
                 assert not session.backend.protocol.commands()
                 assert not session.motion.receipts and session.backend.available_tips() == 96
         finally: app.close()
-

@@ -44,7 +44,7 @@ def run():
             runs=shared.client.execute({'action':'runs'})['runs']
             assert len(runs)==2 and all(row['status']=='completed' for row in runs),runs
             assert len(shared.backend.calls)==2
-            print('Native Files E2E passed: installation root, preview, folder navigation, installation snapshot, reviewed confirmation, repeated simulation with fresh declared tips; isolated device double.',flush=True)
+            print('Native Files E2E passed with a persistent virtual system, rejected empty load, explicit refill and two confirmed runs using an isolated device double.',flush=True)
 
 
 if __name__=='__main__':run()

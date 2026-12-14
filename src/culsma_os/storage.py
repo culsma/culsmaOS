@@ -1,7 +1,12 @@
 """Connection infrastructure only; repositories own their SQL and tables."""
 
+from contextlib import contextmanager
 from pathlib import Path
 import sqlite3
+
+
+class SystemConnection(sqlite3.Connection):
+    environment = ''
 
 
 class DatabaseConnection:
@@ -9,15 +14,42 @@ class DatabaseConnection:
     def __init__(self, path: Path):
         self.path = path
 
-    def open(self):
+    @staticmethod
+    @contextmanager
+    def transaction(connection):
+        """Only the outer owner commits. Nested repository operations join it."""
+        if connection.in_transaction:
+            yield
+            return
+        with connection:
+            connection.execute('BEGIN IMMEDIATE')
+            yield
+
+    @staticmethod
+    def scoped_table(db, name, definition):
+        """Add a partition to a legacy primary key once. Names and DDL are repository constants."""
+        columns = [row[1] for row in db.execute(f'PRAGMA table_info({name})')]
+        if 'environment' in columns:
+            return
+        if columns:
+            db.execute(f'ALTER TABLE {name} RENAME TO {name}_unscoped')
+        db.execute(f"CREATE TABLE {name}(environment TEXT NOT NULL DEFAULT '', {definition})")
+        if columns:
+            fields = ','.join(columns)
+            db.execute(f'INSERT INTO {name}({fields}) SELECT {fields} FROM {name}_unscoped')
+            db.execute(f'DROP TABLE {name}_unscoped')
+
+    def open(self, environment=''):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.path, timeout=10)
+        connection = sqlite3.connect(self.path, timeout=10, factory=SystemConnection)
+        connection.environment = environment
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA foreign_keys=ON")
         return connection
 
 
 class ReadOnlyDatabaseSnapshot:
+    environment = ''
     """Short-lived read transaction; missing stores and tables stay absent."""
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -40,6 +72,16 @@ class ReadOnlyDatabaseSnapshot:
             self.__exit__(None, None, None)
             raise
         return self
+
+    def scoped_rows(self, table, statement, parameters=()):
+        """Only offline pre-upgrade tables may lack the partition column."""
+        if table not in self.tables:
+            return ()
+        if not any(row[1] == 'environment' for row in self.rows(table, f'PRAGMA table_info({table})')):
+            if self.environment:
+                return ()
+            return self.rows(table, statement.format(scope='1'), parameters)
+        return self.rows(table, statement.format(scope='environment=?'), (self.environment, *parameters))
 
     def rows(self, table, statement, parameters=()):
         if not self.active:

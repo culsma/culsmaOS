@@ -165,7 +165,7 @@ class TestThermocyclerProcessing:
 
     @pytest.mark.parametrize('volume', [None, -1, True, float('nan'), float('inf')])
     def test_invalid_material_volume_rejects(self, volume):
-        from culsma_os.workspace_manager.models import ResolvedContainerRef
+        from culsma_os.device_manager.layout.models import ResolvedContainerRef
         target = ResolvedContainerRef('sample')
         state = {'containers': {'sample': {'volume_uL': volume}}}
         captured, = ProcessingMaterialVolumeInteractor().capture(state, (target,))
@@ -197,4 +197,3 @@ class TestThermocyclerProcessing:
     def test_unavailable_volume_is_not_a_zero_surrogate(self, quantity):
         assert ProcessingMaterialVolumeInteractor().known_volume({
             'volume_uL':0, 'component_quantities':{'content':quantity}}) is None
-

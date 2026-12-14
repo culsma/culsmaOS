@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 import pytest
 from culsma_os.device_manager.instruments.pipetting.batching.planning import PipettingBatchPlanning
-from culsma_os.workspace_manager.mapping import PhysicalLayoutMapping
+from culsma_os.program_manager.placement.position_allocation import PhysicalLayoutMapping
 
 
 def transfer(identity, source, target):

@@ -44,10 +44,12 @@ class InstrumentProfileDesignTests(unittest.TestCase):
         package = importlib.import_module('culsma_os.device_manager.instruments')
         root = Path(package.__file__).parent
         allowed = {'__future__', 'abc', 'dataclasses', 'typing', 'culsma.pipeline.plan_nodes', 'culsma.common.source', 'culsma_os.auth.interactors',
-                   'collections.abc', 'math', 'types', 'json', 'uuid', 'culsma_os.workspace_manager.models', 'culsma_os.device_manager.models', 'culsma_os.driver_framework.models', 'culsma_os.program_manager.models'}
+                   'collections.abc', 'math', 'types', 'json', 'uuid', 'culsma_os.device_manager.layout.models', 'culsma_os.device_manager.configuration.models', 'culsma_os.device_manager.models', 'culsma_os.driver_framework.models', 'culsma_os.program_manager.models'}
         storage_imports = {'pathlib', 'contextlib', 'sqlite3'}
         for path in root.rglob('*.py'):
-            path_allowed = allowed | (storage_imports if path.name == 'sqlite_repository.py' else set()) | ({'re'} if path.name == 'profile_api.py' else set()) | ({'hashlib', 're'} if path.name == 'station_settings.py' else set())
+            path_allowed = allowed | (storage_imports if path.name == 'sqlite_repository.py' else set()) | ({'re'} if path.name == 'profile_api.py' else set()) | ({'culsma_os.device_manager.configuration.revisions', 're'} if path.name == 'station_settings.py' else set())
+            if path.relative_to(root).as_posix() == 'magnet/receipts.py':
+                path_allowed |= {'copy'}  # Receipt fields must be detached from the mutable description.
             if path.relative_to(root).as_posix() in {'centrifuge/rounds.py', 'centrifuge/preparation/planning.py'}:
                 path_allowed |= {'itertools'}
             for node in ast.walk(ast.parse(path.read_text())):

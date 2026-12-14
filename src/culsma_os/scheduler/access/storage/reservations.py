@@ -18,12 +18,15 @@ class RunReservationRepository(Protocol):
 class SqliteRunReservationRepository:
     """Station persistence and a process-shared dispatch guard."""
 
-    def __init__(self, connection, guard_path):
+    def __init__(self, connection, guard_path, *, scope=None):
+        self.scope = scope
         import os
         from threading import RLock, local
         self.connection = connection
         self.lock = RLock()
         self.depth = local()
+        from pathlib import Path
+        Path(guard_path).parent.mkdir(parents=True, exist_ok=True)
         self.guard_fd = os.open(guard_path, os.O_RDWR | os.O_CREAT, 0o600)
         with connection:
             connection.execute("CREATE TABLE IF NOT EXISTS os_run_reservations(run_id TEXT PRIMARY KEY,record TEXT NOT NULL)")
@@ -32,10 +35,19 @@ class SqliteRunReservationRepository:
             connection.execute("""CREATE INDEX IF NOT EXISTS os_active_reservations
                 ON os_run_reservations(run_id) WHERE json_extract(record,'$.status')='active'""")
             connection.execute('BEGIN IMMEDIATE')
-            if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='os_run_stores'").fetchone():
-                connection.execute('CREATE TABLE os_run_stores(path TEXT PRIMARY KEY)')
-                connection.execute("""INSERT OR IGNORE INTO os_run_stores
-                    SELECT json_extract(record,'$.run_store') FROM os_run_reservations""")
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(os_run_stores)")}
+            if 'environment' not in columns:
+                # A path may be used in several environments. Keep old paths
+                # unattributed for legacy placement checks. Locks stay shared.
+                connection.execute("""CREATE TABLE scoped_run_stores(
+                    path TEXT NOT NULL, environment TEXT NOT NULL, PRIMARY KEY(path,environment))""")
+                if columns:
+                    connection.execute("INSERT INTO scoped_run_stores SELECT path,'' FROM os_run_stores")
+                    connection.execute("DROP TABLE os_run_stores")
+                else:
+                    connection.execute("""INSERT OR IGNORE INTO scoped_run_stores
+                        SELECT json_extract(record,'$.run_store'),'' FROM os_run_reservations""")
+                connection.execute('ALTER TABLE scoped_run_stores RENAME TO os_run_stores')
 
 
     @contextmanager
@@ -69,7 +81,8 @@ class SqliteRunReservationRepository:
 
     def store(self, reservation):
         from dataclasses import asdict
-        self.connection.execute('INSERT OR IGNORE INTO os_run_stores VALUES(?)', (reservation.run_store,))
+        self.connection.execute('INSERT OR IGNORE INTO os_run_stores VALUES(?,?)',
+                                (reservation.run_store, self.scope.environment if self.scope else ''))
         self.connection.execute("INSERT INTO os_run_reservations VALUES(?,?) ON CONFLICT(run_id) DO UPDATE SET record=excluded.record",
                                 (reservation.run_id, json.dumps(asdict(reservation), sort_keys=True)))
 
@@ -133,7 +146,11 @@ class SqliteRunReservationRepository:
 
 
     def run_stores(self):
-        return tuple(row[0] for row in self.connection.execute('SELECT path FROM os_run_stores ORDER BY path'))
+        if self.scope is None:
+            return tuple(row[0] for row in self.connection.execute('SELECT DISTINCT path FROM os_run_stores ORDER BY path'))
+        return tuple(row[0] for row in self.connection.execute(
+            "SELECT DISTINCT path FROM os_run_stores WHERE environment IN (?,?) ORDER BY path",
+            self.scope.history_environments))
 
     def close(self):
         import os

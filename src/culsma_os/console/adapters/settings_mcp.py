@@ -1,6 +1,7 @@
 """MCP settings adapter: typed request mapping to the existing UI use cases."""
 from typing import Any, Literal
-from culsma_os.workspace_manager.models import StationConfigurationRequest, ProgramBindingRequest, LabwareRequest
+from culsma_os.device_manager.configuration.models import StationConfigurationRequest, LabwareRequest
+from culsma_os.program_manager.placement.models import ProgramBindingRequest
 from culsma_os.lifecycle_manager.models import ConsoleActivationRequest, StationSelectionRequest, WorkflowSimulationSettingRequest
 from culsma_os.developer_tools.models import FaultTestRequest
 

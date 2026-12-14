@@ -17,7 +17,7 @@ outcomes remain explicit and block further execution of the affected run.
 
 ## Architecture
 
-[![culsmaOS architecture: independent Culsma language, six OS functional units, shared runtime management, capability interfaces and external instrument plugins. Measurement is reserved.](diagrams/readme-overview.svg)](diagrams/readme-overview.svg)
+[![culsmaOS architecture: independent Culsma language, System services and registered state, shared runtime management, capability interfaces and external instrument plugins. Measurement is reserved.](diagrams/readme-overview.svg)](diagrams/readme-overview.svg)
 
 Green arrows highlight the Transfer path. Shared runtime management serves all
 functional units. Measurement remains reserved.

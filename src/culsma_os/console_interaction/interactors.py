@@ -227,7 +227,8 @@ class ConsoleActivityInteractor:
 
     def describe(self, request):
         from culsma_os.file_system.models import FileWorkspaceRequest
-        from culsma_os.workspace_manager.models import StationConfigurationRequest, LabwareRequest, ProgramBindingRequest
+        from culsma_os.device_manager.configuration.models import StationConfigurationRequest, LabwareRequest
+        from culsma_os.program_manager.placement.models import ProgramBindingRequest
         from culsma_os.lifecycle_manager.models import ConsoleActivationRequest
         from culsma_os.program_manager.models import ConsoleProgramRequest, SetupInteractionRequest
         if isinstance(request, FileWorkspaceRequest) and request.action in {'create','save','receive'}:

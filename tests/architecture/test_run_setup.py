@@ -9,7 +9,7 @@ def test_setup_planning_and_persistence_stay_in_existing_owning_modules():
         'program_manager/interactors/setup_requirements.py': 'SetupRequirementsInteractor',
         'program_manager/interactors/setup_command.py': 'RunSetupCommandInteractor',
         'program_manager/repositories/setup.py': 'SqliteRunSetupRepository',
-        'workspace_manager/interactors.py': 'WorkspacePlanningInteractor',
+        'program_manager/placement/loading_plan.py': 'WorkspacePlanningInteractor',
     }
     source = ROOT/'src/culsma_os'
     for name, cls in paths.items():

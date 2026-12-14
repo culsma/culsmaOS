@@ -60,11 +60,8 @@ class ObservedMotionPort:
 
 
 def opentrons_motion_database(context):
-    from culsma_os.driver_framework.execution_mode import ExecutionSelectionInteractor, motion_state_database
-    from culsma_os.workspace_manager.state.storage.connections import StationPathInteractor
-
-    selection = ExecutionSelectionInteractor().selection(OpentronsSessionFactory(), context)
-    return motion_state_database(StationPathInteractor().database_path(context), selection.mode, selection.simulator)
+    from culsma_os.system.state.storage.connections import StationPathInteractor
+    return StationPathInteractor().database_path(context)
 
 
 class ObservedMotionFactory(OpentronsSessionFactory):
@@ -115,10 +112,11 @@ class ResidentDockingHarness(ResidentHarness):
 
     def rows(self, table):
         # Independent read-only audit connection; never use worker-owned SQLite objects.
-        database = opentrons_motion_database(self.context) if table in {
-            'os_labware_positions','os_motion_registrations','os_station_motion_intents'} else self.context.database_path
+        database = opentrons_motion_database(self.context)
+        columns = {'os_labware_positions': 'device_id,configuration_revision,revision,positions',
+                   'os_station_motion_intents': 'effect_id,device_id,record'}.get(table, '*')
         with sqlite3.connect(database) as connection:
-            return connection.execute('SELECT * FROM '+table).fetchall()
+            return connection.execute(f'SELECT {columns} FROM {table}').fetchall()
 
     def attempts(self, run_id=None):
         records = [json.loads(row[2]) for row in self.rows('os_attempts')]

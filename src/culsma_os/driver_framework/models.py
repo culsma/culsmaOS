@@ -11,7 +11,7 @@ from typing import ContextManager
 from culsma.driver.base import Driver
 from culsma.pipeline.plan_nodes import PlanProgram
 from culsma.runtime.state import RuntimeState
-from culsma_os.workspace_manager.models import ResolvedContainerRef, LabwareMoveIntent, SpaceBinding
+from culsma_os.device_manager.layout.models import ResolvedContainerRef, LabwareMoveIntent, SpaceBinding
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,17 @@ class PlanContext:
 
     def __post_init__(self):
         object.__setattr__(self, 'mode', ExecutionMode(self.mode))
+
+
+class TransferConsumableProjectionPort(Protocol):
+    """Private to one preflight. Returns checks and *additional* pickups by resource."""
+    def project_transfer(self, intent: TransferIntent, bindings: tuple[SpaceBinding, ...],
+                         expectations: tuple[MaterialExpectation, ...]) -> tuple[list[dict], dict[str, int]]: ...
+
+
+class ConsumableProjectionFactoryPort(Protocol):
+    """Optional read-only driver extension. Never access a live device during projection."""
+    def consumable_projection(self, stock: dict) -> TransferConsumableProjectionPort: ...
 
 
 class TransferAssessmentPort(Protocol):

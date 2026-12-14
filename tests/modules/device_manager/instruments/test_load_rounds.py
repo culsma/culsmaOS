@@ -166,7 +166,7 @@ def test_flex_two_plates_exchange_one_dock_without_user_moves(tmp_path, monkeypa
 def test_tube_holder_rounds_keep_environment_and_contents_together():
     from culsma_os.device_manager.instruments.execution_models import (
         EnvironmentCondition, ProcessingMaterialVolume, ThermalHoldIntent)
-    from culsma_os.workspace_manager.models import ResolvedContainerRef
+    from culsma_os.device_manager.layout.models import ResolvedContainerRef
     refs = tuple(ResolvedContainerRef(n) for n in 'abcd')
     layout = SimpleNamespace(bindings=[SimpleNamespace(reference=r, labware='rack', well=w)
                                        for r, w in zip(refs, '1324')])

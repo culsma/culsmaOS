@@ -1,1 +1,1 @@
-"""Current workstation facts, manual changes and confirmed or pending action effects."""
+"""Compatibility namespace for station paths used by installed drivers."""

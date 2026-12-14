@@ -13,7 +13,8 @@ class TestArchitecture:
             "program_manager",
             "scheduler",
             "material_system",
-            "workspace_manager",
+            "system",
+            "workspace_manager",  # Import-only compatibility for published drivers.
             "transfer_engine",
             "processing_engine",
             "resource_manager",
@@ -39,8 +40,10 @@ class TestArchitecture:
             'diagnostics': {'catalog.py', 'reporting.py', 'definitions'},
             'lifecycle_manager': {'console_service.py', 'service_ports.py', 'station_service.py'},
             'recovery_manager': {'cancellation.py'},
-            'workspace_manager': {'floor_plan.py', 'mapping.py', 'state', 'movement_planning.py',
-                                  'address_bindings.py', 'preview.py', 'operator_requests.py', 'supply_replacement.py'},
+            'workspace_manager': {'state'},
+            'system': {'state', 'operator_requests.py', 'supply_replacement.py'},
+            'device_manager': {'layout', 'configuration'},
+            'program_manager': {'placement'},
             'driver_framework': {'execution_mode.py'},
             'run_progress': {'execution.py', 'source.py', 'presentation.py'},
             'remote_access': {'ports.py', 'desktop.py'},
@@ -51,7 +54,7 @@ class TestArchitecture:
             'device_manager/instruments/pipetting/material.py',
             'device_manager/instruments/centrifuge/balance.py',  # Pure material-load calculation.
             'device_manager/instruments/centrifuge/rounds.py',  # Balanced plate pairing policy.
-            'workspace_manager/floor_plan.py',
+            'device_manager/layout/floor_plan.py',
             'driver_framework/execution_mode.py',
             'software_updates/bootstrap.py',
             'software_updates/packages.py',
@@ -91,7 +94,7 @@ class TestArchitecture:
                     ), path
                 if relative.parts[0] == "event_journal":
                     assert not (node.module or "").startswith(
-                        ("culsma_os.program_manager", "culsma_os.device_manager", "culsma_os.workspace_manager")
+                        ("culsma_os.program_manager", "culsma_os.device_manager", "culsma_os.workspace_manager", "culsma_os.system")
                     ), path
         assert (
             "ResourceOccupancy"
@@ -234,3 +237,17 @@ class TestArchitecture:
         for path in (SRC / "material_system").rglob("*.py"):
             assert "DRV_OT" not in path.read_text(), path
 
+
+def test_only_published_driver_imports_remain_in_workspace_manager():
+    legacy = SRC / "workspace_manager"
+    assert {p.relative_to(legacy).as_posix() for p in legacy.rglob("*.py")} == {
+        "__init__.py", "models.py", "state/__init__.py", "state/storage/__init__.py"}
+    for path in SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if legacy in path.parents:
+                assert not isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)), path
+            if isinstance(node, ast.ImportFrom):
+                assert "workspace_manager" not in (node.module or "").split("."), path
+                assert all(alias.name != "workspace_manager" for alias in node.names), path
+            if isinstance(node, ast.Import):
+                assert all("workspace_manager" not in alias.name.split(".") for alias in node.names), path

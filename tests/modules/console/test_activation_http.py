@@ -3,7 +3,7 @@ from culsma_os.console.adapters.http import ConsoleHTTPServer
 from culsma_os.console.models import ConsoleSettings
 from culsma_os.program_manager.interactors.console import ConsoleCommandInteractor
 from culsma_os.lifecycle_manager.interactors import ConsoleActivationInteractor
-from culsma_os.workspace_manager.interactors import ConfigurationDraftInteractor
+from culsma_os.device_manager.configuration.drafts import ConfigurationDraftInteractor
 from tests.support.console.http import ConsoleHTTPHarness, ResidentReadFixture
 from tests.support.workspace_manager.bindings import ProgramBindingFixture
 

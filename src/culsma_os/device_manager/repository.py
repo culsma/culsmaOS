@@ -1,3 +1,4 @@
+from culsma_os.storage import DatabaseConnection
 import json
 from dataclasses import asdict
 from typing import Protocol
@@ -15,21 +16,21 @@ class SqliteDeviceRepository:
 
     def __init__(self, connection, legacy=None):
         self.connection, self.legacy = connection, legacy
-        with connection:
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS os_devices(device_id TEXT PRIMARY KEY,snapshot TEXT)"
-            )
+        self.environment = getattr(connection, 'environment', '')
+        with DatabaseConnection.transaction(connection):
+            DatabaseConnection.scoped_table(connection, 'os_devices',
+                'device_id TEXT,snapshot TEXT,PRIMARY KEY(environment,device_id)')
 
     def put(self, snapshot):
-        with self.connection:
+        with DatabaseConnection.transaction(self.connection):
             self.connection.execute(
-                "INSERT INTO os_devices VALUES(?,?) ON CONFLICT(device_id) DO UPDATE SET snapshot=excluded.snapshot",
-                (snapshot.device_id, json.dumps(asdict(snapshot))),
+                "INSERT INTO os_devices VALUES(?,?,?) ON CONFLICT(environment,device_id) DO UPDATE SET snapshot=excluded.snapshot",
+                (self.environment, snapshot.device_id, json.dumps(asdict(snapshot))),
             )
 
     def get(self, device_id):
         row = self.connection.execute(
-            "SELECT snapshot FROM os_devices WHERE device_id=?", (device_id,)
+            "SELECT snapshot FROM os_devices WHERE environment=? AND device_id=?", (self.environment, device_id)
         ).fetchone()
         if row is None and self.legacy is not None and self.legacy.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='os_devices'").fetchone():
@@ -68,14 +69,14 @@ class SqliteDeviceInspectionRepository:
         self.snapshot, self.legacy = snapshot, legacy
 
     def registered(self, device_id):
-        return any(source.rows('os_devices', 'SELECT 1 FROM os_devices WHERE device_id=?', (device_id,))
+        return any(source.scoped_rows('os_devices', 'SELECT 1 FROM os_devices WHERE {scope} AND device_id=?', (device_id,))
                    for source in (self.snapshot, self.legacy) if source is not None)
 
     def snapshots(self):
         sources = (self.legacy, self.snapshot) if self.legacy is not None else (self.snapshot,)
         devices = {}
         for source in sources:
-            for row in source.rows('os_devices', 'SELECT snapshot FROM os_devices ORDER BY device_id'):
+            for row in source.scoped_rows('os_devices', 'SELECT snapshot FROM os_devices WHERE {scope} ORDER BY device_id'):
                 device = SqliteDeviceRepository.decode_snapshot(row[0])
                 devices[device.device_id] = device
         return tuple(devices[key] for key in sorted(devices))

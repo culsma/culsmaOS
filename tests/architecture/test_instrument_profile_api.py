@@ -23,7 +23,7 @@ def test_profile_adapters_never_own_storage_auth_or_vendor_rules():
     text = (ROOT/'src/culsma_os/console/adapters/instrument_profiles.py').read_text()
     assert not any(word in text for word in ('Repository', 'CallerContext', 'TokenInteractor', 'sqlite3', 'culsma_hamilton'))
     text = (ROOT/'src/culsma_os/device_manager/instruments/profile_api.py').read_text()
-    assert not any(word in text for word in ('culsma_hamilton', 'culsma_driver_', 'workspace_manager.repositories', 'dispatch(', 'start_run('))
+    assert not any(word in text for word in ('culsma_hamilton', 'culsma_driver_', 'device_manager.configuration.repository', 'dispatch(', 'start_run('))
 
 
 def test_portable_profile_contracts_do_not_import_vendor_or_runtime_adapters():
