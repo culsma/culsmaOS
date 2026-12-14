@@ -32,8 +32,7 @@ def source_overlays(repository, names, prefixes):
         resolved = (repository / path).resolve()
         if not resolved.is_relative_to(repository.resolve()):
             raise ValueError('Explicit driver/OS source must remain inside its repository')
-        source_root = 'agent/src/' if name.startswith('agent/src/') else 'src/'
-        files[name[len(source_root):]] = resolved.read_bytes()
+        files[name.removeprefix('src/')] = resolved.read_bytes()
     return files
 
 
@@ -61,8 +60,7 @@ def prepare(output, os_repository, driver_repository, driver_sources=(), *,
     files = committed_files(os_repository, os_commit, 'src/')
     files.update(committed_files(driver_repository, driver_commit, 'src/'))
     files.update(source_overlays(os_repository, os_sources, ('src/culsma_os/',)))
-    files.update(source_overlays(driver_repository, driver_sources,
-        ('src/culsma_driver_hamilton/', 'src/culsma_driver_hamilton.integrations.culsma_os/')))
+    files.update(source_overlays(driver_repository, driver_sources, ('src/culsma_driver_hamilton/',)))
     manifest = {'os_backend': os_commit, 'hamilton_backend': driver_commit,
                 'source_selection': 'complete_committed_trees_with_explicit_overlays',
                 'native_ui': 'retained_installed', 'driver_source_overrides': list(driver_sources),
@@ -111,13 +109,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--os-repository', type=Path, default=root)
-    parser.add_argument('--driver-repository', type=Path, default=root.parent / 'culsma-driver-hamilton')
+    parser.add_argument('--driver-repository', type=Path,
+                        help='Hamilton public checkout, defaults to culsma-hamilton-venus-driver beside the OS repository')
     parser.add_argument('--os-revision', default='HEAD')
     parser.add_argument('--driver-revision', default='HEAD')
     parser.add_argument('--os-source', action='append', default=[])
     parser.add_argument('--driver-source', action='append', default=[])
     args = parser.parse_args()
-    manifest = prepare(args.output, args.os_repository, args.driver_repository,
+    driver = args.driver_repository or args.os_repository.resolve().parent / 'culsma-hamilton-venus-driver'
+    manifest = prepare(args.output, args.os_repository, driver,
                        args.driver_source, os_sources=args.os_source,
                        os_revision=args.os_revision, driver_revision=args.driver_revision)
     print(json.dumps({'files': len(manifest['files']), 'native_ui': manifest['native_ui'],

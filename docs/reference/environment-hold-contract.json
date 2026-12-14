@@ -22,10 +22,10 @@
     "AGIT01": "Reject explicit unsupported motion in intent normalization and an undeclared default at device binding before dispatch."
   },
   "conformance": {
-    "ENV01,ENV03": "culsma-driver-hamilton/tests/simulation/test_cytomat_exchange_protocol.py::test_normal_os_program_uses_native_cytomat_route",
+    "ENV01,ENV03": "tests/modules/program_manager/test_processing_environments.py::test_normalize_all_declared_conditions_and_preserve_explicit_zero; tests/modules/device_manager/instruments/temperature/test_processing_thermal.py::TestThermalProcessing::test_values_and_repeated_holds",
     "ENV02": "tests/modules/device_manager/instruments/temperature/test_processing_thermal.py::TestThermalProcessing::test_rejects_before_module_actions",
-    "ENV04": "culsma-driver-hamilton/tests/simulation/test_corning24_protocol.py::test_model_capacity_cannot_be_inflated_to_satisfy_an_incompatible_program",
-    "ENV05": "tests/modules/program_manager/test_processing_environments.py; tests/modules/device_manager/instruments/shaker/test_environment_capabilities.py; culsma-driver-hamilton/tests/simulation/test_hhs_environment.py",
+    "ENV04": "tests/modules/device_manager/instruments/temperature/test_processing_thermal.py::TestThermalProcessing::test_rejects_before_module_actions[no-module]",
+    "ENV05": "tests/modules/program_manager/test_processing_environments.py; tests/modules/device_manager/instruments/shaker/test_environment_capabilities.py",
     "AGIT01": "tests/modules/device_manager/instruments/shaker/test_environment_capabilities.py::test_unspecified_motion_requires_selected_device_default; tests/modules/device_manager/instruments/shaker/test_processing_agitation.py::TestAgitationProcessing::test_combined_heat_and_shake_through_os"
   }
 }

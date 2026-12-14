@@ -1,10 +1,28 @@
 """Explicit backend overlays preserve the installed UI and reject unrelated paths."""
 import hashlib
 import json
+import sys
 import zipfile
 from pathlib import Path
 import pytest
 from tools.windows import prepare_maintenance_patch as patch
+
+
+def test_default_driver_is_public_checkout_beside_selected_os(tmp_path, monkeypatch):
+    root = tmp_path / 'culsmaOS'
+    public = tmp_path / 'culsma-hamilton-venus-driver'
+    public.mkdir()
+    root.mkdir()
+    seen = []
+
+    def capture(output, os_repository, driver_repository, *args, **kwargs):
+        seen.append((os_repository, driver_repository))
+        return dict(files={}, native_ui='retained_installed', os_backend='os', hamilton_backend='driver')
+
+    monkeypatch.setattr(patch, 'prepare', capture)
+    monkeypatch.setattr(sys, 'argv', ['patch', '--os-repository', str(root), '--output', str(tmp_path / 'package')])
+    patch.main()
+    assert seen == [(root, public.resolve())]
 
 
 def test_explicit_driver_overlay_manifest_matches_packaged_bytes(tmp_path, monkeypatch):
@@ -26,7 +44,9 @@ def test_explicit_driver_overlay_manifest_matches_packaged_bytes(tmp_path, monke
     assert manifest['driver_source_overrides'] == [source]
 
 
-@pytest.mark.parametrize('name', ['../secrets.py', '/etc/passwd', 'src/other.py', 'src/culsma_driver_hamilton/../../secret.py'])
+@pytest.mark.parametrize('name', ['../secrets.py', '/etc/passwd', 'src/other.py',
+    'agent/src/legacy.py', 'src/culsma_driver_hamilton.integrations.culsma_os/legacy.py',
+    'src/culsma_driver_hamilton/../../secret.py'])
 def test_driver_overlay_rejects_paths_outside_driver_source(tmp_path, monkeypatch, name):
     monkeypatch.setattr(patch, 'working_source_changes', lambda *args: set())
     monkeypatch.setattr(patch, 'resolve_revision', lambda repo, revision: 'a' * 40)
