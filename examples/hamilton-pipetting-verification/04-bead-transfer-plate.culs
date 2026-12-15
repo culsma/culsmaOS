@@ -1,0 +1,10 @@
+// Independent reagent check only, after the water test. No blood or mixing.
+// The operator prepares a homogeneous reagent stock and records its actual fill.
+let stock = tube(label="STEMCELL EasySep RBC Depletion Reagent 18170", capacity=2mL, load=[
+  content(kind=ContentKind.PARTICULATE, type=ContentType.BEADS,
+    code="STEMCELL_18170_STOCK", attrs={bead_property:"magnetic"}):5uL
+]);
+let test_plate = plate(label="Independent bead transfer collection", format=PlateFormat.WELL_96, capacity=2200uL);
+let target = test_plate[A6];
+target[0] << [stock:5uL];
+return test_plate;

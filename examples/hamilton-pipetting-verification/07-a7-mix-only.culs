@@ -1,0 +1,15 @@
+// Independent continuation of run 71b52c8a-d84e-4346-b5c0-a11f23d4e913.
+// Native receipts confirm the two additions; mixing did not start because tip pickup failed.
+// These quantities describe nominal existing contents, not a measured physical volume.
+// Do not add PBS or beads again. The operator must report any manual change to A7.
+let sample = well(label="Existing A7 PBS and beads - mix only", capacity=2200uL,
+  carrier_id="test_plate", carrier_position="A7", load=[
+  content(kind=ContentKind.FORMULATION, type=ContentType.BUFFER,
+    code="PBS_2PCT_FBS"):200uL,
+  content(kind=ContentKind.PARTICULATE, type=ContentType.BEADS,
+    code="STEMCELL_18170_STOCK", attrs={bead_property:"magnetic"}):5uL
+]);
+repeat cycle in schedule(start=1,end=5,step=1) {
+  sample << [sample:150uL];
+}
+return sample;

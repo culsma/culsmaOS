@@ -1,0 +1,9 @@
+// Water surrogate for the reagent-tube probe; receive into the configured plate.
+// The 5 uL load declares demand, not the operator's measured starting fill.
+let stock = tube(label="Water in reagent tube", capacity=2mL, load=[
+  content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):5uL
+]);
+let test_plate = plate(label="Small water transfer collection", format=PlateFormat.WELL_96, capacity=2200uL);
+let target = test_plate[A5];
+target[0] << [stock:5uL];
+return test_plate;

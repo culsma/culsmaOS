@@ -1,0 +1,20 @@
+// Independent bead uptake and continuous mixing check; no blood protocol.
+// Transfer 200 uL PBS containing 2% FBS from its stock tube into an empty well.
+// Stock loads are net demand, not measured starting fills of the source tubes.
+// Physical addresses and available tips are selected through workstation configuration.
+let beads = tube(label="STEMCELL EasySep RBC Depletion Reagent 18170", capacity=2mL, load=[
+  content(kind=ContentKind.PARTICULATE, type=ContentType.BEADS,
+    code="STEMCELL_18170_STOCK", attrs={bead_property:"magnetic"}):5uL
+]);
+let pbs = tube(label="PBS containing 2% FBS stock", capacity=2mL, load=[
+  content(kind=ContentKind.FORMULATION, type=ContentType.BUFFER,
+    code="PBS_2PCT_FBS"):200uL
+]);
+let sample = well(label="Empty receiving well for PBS and beads", capacity=2200uL,
+  carrier_id="test_plate", carrier_position="A6");
+sample << [pbs:200uL];
+sample << [beads:5uL];
+repeat cycle in schedule(start=1,end=5,step=1) {
+  sample << [sample:150uL];
+}
+return sample;

@@ -1,0 +1,65 @@
+// Independent PBS + bead instrument check. No whole blood.
+// Load net demand in source tubes with adequate additional liquid for aspiration.
+// Start with three clean, empty wells G1:G3 and one empty collection tube.
+// Separation fractions are nominal material bookkeeping only.
+let reagent_18170 = tube(label="STEMCELL EasySep RBC Depletion Reagent 18170", capacity=2mL, load=[
+  content(kind=particulate, type=beads, code="STEMCELL_18170_STOCK",
+    attrs={bead_property:"magnetic"}):10uL
+]);
+let dilution_buffer = tube(label="PBS containing 2% FBS stock", capacity=2mL, load=[
+  content(kind=formulation, type=buffer, code="PBS_2PCT_FBS"):200uL
+]);
+
+let process_plate = plate(label="PBS and beads magnetic transfer check",
+  format=PlateFormat.WELL_96, capacity=2mL);
+let process_wells = process_plate[G1:G3];
+let round1 = process_wells[0];
+let round2 = process_wells[1];
+let round3 = process_wells[2];
+let collected = tube(label="Empty collection tube - target 130 uL", capacity=2mL);
+
+// Round 1: G1 contains 200 + 5 = 205 uL.
+round1 << [dilution_buffer:200uL];
+round1 << [reagent_18170:5uL];
+repeat mix_round1 in schedule(start=1,end=5,step=1) {
+  round1 << [round1:150uL];
+}
+with env(field=magnetic_rack) {
+  hold(process_wells);
+  sep(sample=round1, program=magnetic_program(duration=5min),
+    component_fates={
+      PBS_2PCT_FBS:{bound:0%,flowthrough:100%},
+      STEMCELL_18170_STOCK:{bound:100%,flowthrough:0%}
+    });
+  round2 << [round1.contents[1]:150uL];
+}
+// Nominal residual in G1: 55 uL.
+
+// Round 2: add 5 uL reagent to G2; total 155 uL.
+round2 << [reagent_18170:5uL];
+repeat mix_round2 in schedule(start=1,end=5,step=1) {
+  round2 << [round2:100uL];
+}
+with env(field=magnetic_rack) {
+  hold(process_wells);
+  sep(sample=round2, program=magnetic_program(duration=5min),
+    component_fates={
+      PBS_2PCT_FBS:{bound:0%,flowthrough:100%},
+      STEMCELL_18170_STOCK:{bound:100%,flowthrough:0%}
+    });
+  round3 << [round2.contents[1]:130uL];
+}
+// Nominal residual in G2: 25 uL.
+
+// Round 3: no new beads, no buffer and no mixing; G3 contains 130 uL.
+with env(field=magnetic_rack) {
+  hold(process_wells);
+  sep(sample=round3, program=magnetic_program(duration=5min),
+    component_fates={
+      PBS_2PCT_FBS:{bound:0%,flowthrough:100%}
+    });
+  collected << [round3.contents[1]:130uL];
+}
+
+// One separate collection tube: 130 uL. Nominal residual in G3: 0 uL.
+return collected;
