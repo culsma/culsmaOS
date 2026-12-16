@@ -183,6 +183,7 @@ def test_activation_start_failure_preserves_working_configuration(tmp_path):
 
 @pytest.mark.protocol
 def test_applied_pcr_configuration_runs_complete_protocol(tmp_path):
+    from tests.support.integration.pcr_benchmark import SIMULATION
     with ConsoleProtocolHarness(tmp_path,'pcr-benchmark') as resident:
         settings=ConsoleSettings(resident.endpoint,0,tmp_path/'drafts.sqlite3',ROOT/'examples/pcr-benchmark',tmp_path/'snapshots')
         with ConsoleHTTPHarness(ConsoleApplicationFactory().build(settings)) as console:
@@ -192,9 +193,9 @@ def test_applied_pcr_configuration_runs_complete_protocol(tmp_path):
                      'expected_fingerprint':active(console,headers)['active']['fingerprint'],'request_id':'apply-pcr'}
             assert console.request('POST','/api/v1/configuration/activation',headers,command)[0]==200
             resident.wait(lambda:active(console,headers)['receipt']['status']=='applied',30)
-            code,_,view=console.request('POST','/api/v1/programs',headers,{'action':'inspect','program_id':'protocol.culs'})
+            code,_,view=console.request('POST','/api/v1/programs',headers,{'action':'inspect','program_id':SIMULATION.name})
             assert code==200 and view['data']['valid'],view
-            request={'action':'submit','program_id':'protocol.culs','snapshot_id':view['data']['snapshot_id'],
+            request={'action':'submit','program_id':SIMULATION.name,'snapshot_id':view['data']['snapshot_id'],
                      'request_id':'console-pcr','configuration_fingerprint':active(console,headers)['active']['fingerprint']}
             code,_,accepted=console.request('POST','/api/v1/programs',headers,request)
             assert code==200,accepted

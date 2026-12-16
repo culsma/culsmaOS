@@ -1,4 +1,4 @@
-"""Unchanged full PCR and bead workflows share one fixed official OT-2 station."""
+"""The offline benchmarks share one fixed official OT-2 simulator configuration."""
 
 from tests.support.paths import ROOT
 from dataclasses import replace
@@ -11,7 +11,7 @@ from culsma.driver.stub import StubDriver
 from culsma.runtime.executor import run
 from culsma_os.lifecycle_manager.models import ResidentHostSettings
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from tests.support.integration.pcr_benchmark import PCRFixture
+from tests.support.integration.pcr_benchmark import PCRFixture, SIMULATION
 from tests.support.integration.resident_protocols import ResidentProtocolHarness, ResidentProtocolFactory, DeviceFault
 
 
@@ -37,7 +37,7 @@ class MixedProtocolFactory(ResidentProtocolFactory):
 class MixedProtocolHarness(ResidentProtocolHarness):
     def __init__(self, directory, sessions=None):
         super().__init__(directory, 'ot2', sessions or MixedProtocolFactory())
-        self.first_source.write_bytes((ROOT/'examples/pcr-benchmark/protocol.culs').read_bytes())
+        self.first_source.write_bytes(SIMULATION.read_bytes())
         self.second_source.write_bytes((ROOT/'examples/magnetic-buffer-exchange/protocol.culs').read_bytes())
         catalog = json.loads((EXAMPLE/'workspaces.json').read_text())
         for profile, source in zip(catalog['profiles'], (self.first_source, self.second_source)):

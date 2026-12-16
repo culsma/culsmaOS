@@ -153,3 +153,24 @@ A complete test report must separate these entry points:
 These acceptance runners use isolated stations and simulators or explicit test
 backends. They do not establish physical-device acceptance. Keep full-suite,
 optional-suite and native-runner results distinct in the report.
+
+### Reproducing the optional integration tests
+
+The simulator pins jsonschema 4.17.3. The MCP client needs the newer validator
+that accepts `registry`. Add the isolated SDK directory **before Python starts**
+for tests that import MCP directly. Keep simulator tests in their own process.
+
+```sh
+PYTHONPATH="$CULSMA_OS_MCP_SDK_PATH${PYTHONPATH:+:$PYTHONPATH}" \
+  python -m pytest -q tests/modules/remote_access tests/integration/test_workspace_manual_update.py
+```
+
+The macOS browser references use overlay scrollbars. When a mouse is connected,
+macOS can reserve 15 pixels for a persistent scrollbar. To reproduce the reference
+viewport without changing system preferences, point `CULSMA_OS_CHROME` to an
+executable launcher with these contents and set the Chrome path for your host.
+
+```sh
+#!/bin/sh
+exec "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" -AppleShowScrollBars WhenScrolling "$@"
+```

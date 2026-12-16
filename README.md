@@ -207,7 +207,7 @@ cancel commands.
 | Example | What it exercises |
 | --- | --- |
 | [Liquid transfer](examples/transfer/transfer.culs) | Two tubes, typed material and unit conversion |
-| [PCR program](examples/pcr-benchmark/protocol.culs) · [Flow](examples/pcr-benchmark/flow.svg) | Liquid preparation and a complete 30-cycle thermal protocol |
+| [PCR simulator fixture](examples/pcr-benchmark/protocol.simulation.culs) · [Original](examples/pcr-benchmark/protocol.culs) · [Flow](examples/pcr-benchmark/flow.svg) | The simulator fixture declares the product as a well to match the demo deck. The original declares a tube. |
 | [Magnetic bead program](examples/magnetic-buffer-exchange/protocol.culs) · [Flow](examples/magnetic-buffer-exchange/flow.svg) | Initial capture and two static washes; OT-2 and Flex profiles |
 | [Shared resident station](docs/development.md#resident-acceptance) | Commands for separate PCR and bead programs using the same station resources |
 
@@ -216,7 +216,7 @@ Each example below uses its own station and output directory:
 
 ```sh
 # PCR on the OT-2 simulator
-culsma-os run examples/pcr-benchmark/protocol.culs \
+culsma-os run examples/pcr-benchmark/protocol.simulation.culs \
   --station-id pcr-demo \
   --host-db run-artifacts/pcr/os.sqlite3 \
   --driver-config examples/pcr-benchmark/deck.json \

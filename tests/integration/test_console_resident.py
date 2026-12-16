@@ -95,10 +95,10 @@ class TestConsoleResident:
     @pytest.mark.protocol
     def test_complete_pcr_evidence_survives_console_reconnect(self, tmp_path):
         from tests.support.console.http import ConsoleProtocolHarness
-        from tests.support.paths import ROOT
+        from tests.support.integration.pcr_benchmark import SIMULATION
         with ConsoleProtocolHarness(tmp_path,'pcr-benchmark') as resident:
             run_id = resident.client.execute({'action':'submit',
-                'source':str(ROOT/'examples/pcr-benchmark/protocol.culs')})['run_id']
+                'source':str(SIMULATION)})['run_id']
             resident.wait(lambda: resident.client.execute({'action':'runs'})['runs'][0]['status'] == 'completed', timeout=180)
             views = []
             with sqlite3.connect(resident.database) as connection:

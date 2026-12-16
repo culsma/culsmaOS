@@ -8,7 +8,7 @@ from culsma.runtime.state import init_state
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import HostBuildContext
 from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
-from tests.support.integration.pcr_benchmark import EXAMPLE, PCRFixture
+from tests.support.integration.pcr_benchmark import EXAMPLE, PCRFixture, SIMULATION
 
 
 pytestmark = pytest.mark.protocol
@@ -17,10 +17,25 @@ pytestmark = pytest.mark.protocol
 class TestPCRBenchmark:
     def test_source_provenance(self):
         original = (EXAMPLE/'protocol.original.culs').read_text()
-        adapted = (EXAMPLE/'protocol.culs').read_text()
+        preserved = (EXAMPLE/'protocol.culs').read_text()
         expected = json.loads((EXAMPLE/'expected.json').read_text())
         assert hashlib.sha256(original.encode()).hexdigest() == expected['original_sha256']
-        assert original == adapted
+        assert original == preserved
+        old = 'let product = tube(label = "PCR reaction", capacity = 200uL);'
+        new = 'let product = well(label = "PCR reaction", capacity = 200uL, carrier_id = "reaction_plate", carrier_position = "A1");'
+        assert original.count(old) == 1
+        assert SIMULATION.read_text() == original.replace(old, new)
+
+    def test_original_tube_is_rejected_on_the_plate_before_dispatch(self, tmp_path):
+        plan, _, app = PCRFixture().build(tmp_path, original=True)
+        try:
+            result = app.execute(plan, init_state(plan))
+            assert not result.ok
+            assert 'WORKSPACE_CONTAINER_KIND_UNSUPPORTED' in {d.message for d in result.diagnostics}
+            assert not app.host.gateway.port.session.backend.protocol.commands()
+            assert not app.client.lifecycle.operations.evidence.attempts_for_run(result.user_result['os']['run_id'])
+        finally:
+            app.close()
 
     def test_complete_protocol(self, tmp_path, record_property):
         f = PCRFixture(); plan, context, app = f.build(tmp_path)

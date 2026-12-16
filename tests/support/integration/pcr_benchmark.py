@@ -14,11 +14,12 @@ from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
 
 
 EXAMPLE = ROOT / 'examples/pcr-benchmark'
+SIMULATION = EXAMPLE / 'protocol.simulation.culs'
 
 
 class PCRFixture:
     def build(self, directory, original=False, change=None, configure=None):
-        source = (EXAMPLE / ('protocol.original.culs' if original else 'protocol.culs')).read_text()
+        source = (EXAMPLE / 'protocol.original.culs' if original else SIMULATION).read_text()
         if change: source = change(source)
         plan = TransferMatrixFixture().compile(source, directory)
         raw = json.loads((EXAMPLE / 'deck.json').read_text())

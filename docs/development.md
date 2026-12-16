@@ -74,7 +74,7 @@ culsma-os host-status --socket /tmp/culsma-mixed.sock
 Once ready:
 
 ```sh
-culsma-os submit examples/pcr-benchmark/protocol.culs --socket /tmp/culsma-mixed.sock
+culsma-os submit examples/pcr-benchmark/protocol.simulation.culs --socket /tmp/culsma-mixed.sock
 culsma-os submit examples/magnetic-buffer-exchange/protocol.culs --socket /tmp/culsma-mixed.sock
 ```
 

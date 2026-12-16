@@ -3,7 +3,7 @@
   "profiles": [
     {
       "id": "pcr",
-      "program": "../pcr-benchmark/protocol.culs",
+      "program": "../pcr-benchmark/protocol.simulation.culs",
       "bindings": {
         "entry.s0::alloc": {
           "labware": "tubes",

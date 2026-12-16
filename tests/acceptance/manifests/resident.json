@@ -1,7 +1,7 @@
 {
   "schema": "culsma_resident_acceptance_suite_v1",
   "status": "frozen_for_final_acceptance",
-  "scope": "One fixed official OT-2 station for unchanged PCR and bead programs; complementary Flex continuity and fault/recovery coverage",
+  "scope": "One fixed official OT-2 station for the offline PCR and bead benchmarks, plus Flex continuity and fault recovery coverage",
   "groups": [
     {
       "selector": "tests/modules/program_manager/test_program_workspaces.py::TestProgramWorkspaces",
@@ -72,6 +72,7 @@
     "examples/magnetic-buffer-exchange/protocol.culs",
     "examples/pcr-benchmark/expected.json",
     "examples/pcr-benchmark/protocol.culs",
+    "examples/pcr-benchmark/protocol.simulation.culs",
     "examples/resident-station/deck.json",
     "examples/resident-station/expected.json",
     "examples/resident-station/workspaces.json",

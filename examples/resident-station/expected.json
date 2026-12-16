@@ -1,10 +1,10 @@
 {
   "purpose": "Shared-station scheduling of independent complete PCR and magnetic-bead buffer-exchange jobs; no sample handoff or measured biology",
   "programs": [
-    "../pcr-benchmark/protocol.culs",
+    "../pcr-benchmark/protocol.simulation.culs",
     "../magnetic-buffer-exchange/protocol.culs"
   ],
-  "source_modifications": null,
+  "source_modifications": "The PCR simulator fixture declares its product as a plate well. No runtime rewriting.",
   "robot": "OT-2",
   "pipette": "p20_single_gen2",
   "modules": [

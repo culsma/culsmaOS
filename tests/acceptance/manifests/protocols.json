@@ -15,7 +15,7 @@
   "profiles": [
     {
       "id": "pcr-ot2",
-      "program": "examples/pcr-benchmark/protocol.culs",
+      "program": "examples/pcr-benchmark/protocol.simulation.culs",
       "configuration": "examples/pcr-benchmark/deck.json",
       "expected": "examples/pcr-benchmark/expected.json",
       "cases": [

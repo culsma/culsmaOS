@@ -14,7 +14,7 @@ class TestProtocolAcceptanceRunner:
         assert len(suite.manifest['profiles'])==3
         assert sum(case['expected_cases'] for p in suite.manifest['profiles'] for case in p['cases'])==35
         assert {p['program'] for p in suite.manifest['profiles']}=={
-            'examples/pcr-benchmark/protocol.culs','examples/magnetic-buffer-exchange/protocol.culs'}
+            'examples/pcr-benchmark/protocol.simulation.culs','examples/magnetic-buffer-exchange/protocol.culs'}
 
     def test_report_matches_every_outcome_cell(self,tmp_path):
         suite=AcceptanceRunnerFixture().suite(tmp_path);path=tmp_path/'pytest.xml'

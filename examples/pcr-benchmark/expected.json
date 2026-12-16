@@ -1,7 +1,8 @@
 {
   "benchmark": "Culsma/benchmarks/modules/example-01/protocol.culs",
   "original_sha256": "2a706514b79b1aac94de98f3752fc2b6c1733fb4c1e73656864511f007795344",
-  "source_difference": null,
+  "simulation_program": "protocol.simulation.culs",
+  "source_difference": "Only the product declaration uses the plate well assigned by the simulator. Both copies of the original program retain the tube declaration.",
   "recipe_uL": {
     "TEMPLATE": 1,
     "FORWARD": 2.5,
