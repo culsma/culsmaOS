@@ -100,6 +100,44 @@ def test_stop_preserves_reserved_addresses_separately_from_observed_pickups(tmp_
     station.close()
 
 
+@pytest.mark.parametrize('owners, returned, active, picked, expected', [
+    (['a','b','c'], [], ['a'], [], ['61']),
+    (['a','b','c'], [], ['a'], ['61'], []),
+    (['a','b','c'], ['a'], ['b'], ['61'], ['62']),
+    (['a','b','c'], ['a'], ['b'], ['61','62'], []),
+    (['a','b','c'], ['a'], ['b'], [], ['61','62']),
+    (['a','b','b'], ['a'], ['b'], ['61'], ['62','63']),
+    (['a','b','c'], ['a'], ['b','c'], ['61'], ['62','63']),
+    (['c','c','c'], ['a'], ['b'], [], []),
+    # Unverifiable boundaries, incomplete plans and conflicting pickups retain the maximum.
+    (['a','b','c'], ['a'], ['c'], ['61'], ['62','63']),
+    (['a','b','c'], ['a'], ['b'], ['63'], ['61','62']),
+    (['a','b'], ['a'], ['b'], ['61'], ['62','63']),
+    (['a','c','b'], ['a'], ['b'], ['61'], ['62','63']),
+    (None, ['a'], ['b'], ['61'], ['62','63']),
+])
+def test_stopped_method_limits_reservations_to_started_steps(owners, returned, active, picked, expected):
+    description = {
+        'member_step_ids': ['a','b','c'],
+        'execution_batch': {'members': [{'step_id': step} for step in 'abc']},
+        'resource_requirements': {'rack': 3}, 'resource_positions': {'rack': ['61','62','63']}}
+    if owners is not None:
+        description['resource_step_ids'] = {'rack': owners}
+    attempt = AttemptRecord('job', 'run', 'effect', 'simulation', {'description': description})
+    candidate = {'state': 'stopped', 'attempt_id': 'job', 'evidence_ref': 'trace',
+                 'returned_step_ids': returned, 'interrupted_step_ids': active}
+    receipt = ExecutionEvidence('receipt', 'run', 'effect', 'job', 'simulation', 'unknown',
+        {'restart_candidate': candidate, 'consumable_positions': {'rack': picked}}, {'rack': len(picked)})
+    proof = {'restart_candidate': candidate} if returned else {}
+    if not returned:
+        assert attempt.stop_boundary(receipt) == candidate
+        assert attempt.restart_candidate(receipt) is None
+    counts, positions = ConsumableUsage.stop_reservation(attempt, proof, receipt)
+    assert counts.get('rack', 0) == len(expected)
+    assert positions.get('rack', []) == expected
+    assert description['resource_positions']['rack'] == ['61','62','63']
+
+
 def test_upgrade_preserves_pending_receipts_and_unresolved_attempts_across_reopen(tmp_path):
     import json
     from dataclasses import asdict

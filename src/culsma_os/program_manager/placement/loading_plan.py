@@ -48,7 +48,7 @@ class WorkspacePlanningInteractor:
         bindings, items = layout.allocate(demands, locations, preferences,
             column_first=len(catalogue.get('pipetting_channels', ())) > 1)
         return {'bindings': bindings, 'items': items, 'candidates': deepcopy(locations),
-                'loadout': self.loading_checklist(items) + (CounterbalanceLoading.describe_auxiliary_loadout(auxiliary) if auxiliary else []),
+                'loadout': self.loading_checklist(items, auxiliary),
                 **({'counterbalance': auxiliary} if auxiliary else {}),
                 **({'layout': deepcopy(catalogue['layout'])} if catalogue.get('layout') is not None else {}),
                 'supplies': deepcopy(catalogue.get('supplies', [])),
@@ -56,7 +56,7 @@ class WorkspacePlanningInteractor:
                    if catalogue.get('installed_fixtures') else {}),
                 'scope': 'Declared layout and initial material only; not sensed inventory, calibration or collision proof'}
 
-    def loading_checklist(self, items):
+    def loading_checklist(self, items, auxiliary=None, *, review=None):
         labware = {}
         for item in items:
             name = item['address']['labware']
@@ -65,4 +65,25 @@ class WorkspacePlanningInteractor:
                 'instruction': 'Place or confirm this labware, then load the listed initial contents'})
             row['containers'].append({'name': item.get('name'), 'well': item['address']['well'],
                 'volume_uL': item.get('initial_volume_uL', 0), 'contents': deepcopy(item.get('initial_contents', {}))})
-        return list(labware.values())
+        rows = list(labware.values())
+        if review:
+            for row in rows:
+                row['instruction'] = review
+                for vessel in row['containers']:
+                    vessel['expected_total'] = True
+        if auxiliary:
+            from culsma_os.device_manager.instruments.centrifuge.preparation.loading import CounterbalanceLoading
+            rows.extend(CounterbalanceLoading.describe_auxiliary_loadout(auxiliary))
+        return rows
+
+    def validate_restart_locations(self, loadout, catalogue):
+        """Check the selected addresses only. Never replace a vessel with a free alternative."""
+        self.validate_catalogue(catalogue)
+        locations = {(row['labware'], row['well']): row for row in catalogue['locations']}
+        for row in loadout:
+            for vessel in row['containers']:
+                location = locations.get((row['labware'], vessel['well']))
+                if (not location or location.get('available', True) is not True
+                        or location.get('model') != row.get('model')
+                        or location.get('placement', {}) != row.get('placement', {})):
+                    raise ValueError('SETUP_PLAN_STALE')

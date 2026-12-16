@@ -24,6 +24,11 @@ class AttemptRecord:
 
     def restart_candidate(self, evidence):
         """Only a stopped dispatch can propose a contiguous, nonempty prefix for review."""
+        boundary = self.stop_boundary(evidence)
+        return boundary if boundary and boundary['returned_step_ids'] else None
+
+    def stop_boundary(self, evidence):
+        """Verify which steps could have started, including a stop in the first block."""
         if not self.matches_evidence(evidence) or evidence.outcome != 'unknown':
             return None
         candidate = evidence.payload.get('restart_candidate')
@@ -34,7 +39,7 @@ class AttemptRecord:
                 or 'execution_batch' not in description):
             return None
         done, active = candidate.get('returned_step_ids'), candidate.get('interrupted_step_ids')
-        if not (isinstance(done, list) and done and isinstance(active, list) and active):
+        if not (isinstance(done, list) and isinstance(active, list) and active):
             return None
         steps = [m['step_id'] for m in description['execution_batch']['members']]
         if steps[:len(done)+len(active)] != done + active or steps != description.get('member_step_ids'):

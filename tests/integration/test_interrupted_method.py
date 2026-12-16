@@ -6,6 +6,8 @@ from tests.support.integration.hamilton_setup import SetupFixture
 
 
 class StoppedBackend(HamiltonOperationTestBackend):
+    stop_index = 1
+
     def cancel_attempt(self, attempt_id, mode, description):
         assert self.calls[-1][1] == attempt_id
         return {'attempt_id': attempt_id, 'mode': mode, 'state': 'stopped', 'evidence_ref': 'stopped-job'}
@@ -15,13 +17,13 @@ class StoppedBackend(HamiltonOperationTestBackend):
             return super().execute(plan, attempt_id)
         from culsma_driver_hamilton.device_models import HamiltonOperationOutcome
         self.calls.append((plan, attempt_id))
-        first, second = plan.report['member_step_ids']
+        steps = plan.report['member_step_ids']
         return HamiltonOperationOutcome('unknown', {'restart_candidate': {
-            'state': 'stopped', 'evidence_ref': 'test-stop', 'returned_step_ids': [first],
-            'interrupted_step_ids': [second]}}, 1)
+            'state': 'stopped', 'evidence_ref': 'test-stop', 'returned_step_ids': steps[:self.stop_index],
+            'interrupted_step_ids': [steps[self.stop_index]]}}, self.stop_index)
 
 
-def interrupted(fixture, spare=True):
+def interrupted(fixture, spare=True, stop_index=1):
     compiled, context = fixture
     config = json.loads(context.config_path.read_text())
     config.update(mode='physical')
@@ -29,6 +31,7 @@ def interrupted(fixture, spare=True):
         config['execution']['tips']['available_positions'].append('3')
     context.config_path.write_text(json.dumps(config))
     backend = StoppedBackend()
+    backend.stop_index = stop_index
     app = SetupFixture.app(context, backend)
     client = app.client
     run, plan = SetupFixture.submit(app, compiled)
@@ -36,6 +39,19 @@ def interrupted(fixture, spare=True):
     client.confirm_setup(run, plan['fingerprint'], True)
     assert client.run_until_settled(run).status == 'needs_reconciliation'
     return app, run, plan, backend
+
+
+def test_first_step_stop_holds_only_first_pickup_without_advancing_checkpoint(fixture):
+    app, run, _, backend = interrupted(fixture, stop_index=0)
+    try:
+        client = app.client
+        assert client.cancel_run(run).status == 'cancelled'
+        stop = client.lifecycle.run_execution.evidence.find_stop(backend.calls[0][1])
+        assert sum(stop['reserved_consumption'].values()) == 1
+        assert 'restart_candidate' not in stop
+        assert client.lifecycle.operations.material.get(run)[2] == 0
+    finally:
+        app.close()
 
 
 def test_stopped_method_requires_new_loading_and_only_emits_remaining_hsl(fixture, monkeypatch):
@@ -146,6 +162,87 @@ def test_reopen_interrupted_run(fixture, point, monkeypatch):
         restarted.close()
 
 
+@pytest.mark.parametrize('volumes, stock, expected', [
+    ((50, 50, 50), ['tips/61', 'tips/62', 'tips/63', 'tips/64'], ['tips/63', 'tips/64']),
+    ((50, 50, 50), ['tips/61', 'tips/62', 'tips/70', 'tips/91'], ['tips/70', 'tips/91']),
+    ((5, 150, 5), ['tips/13', 'tips/14', 'large/61', 'large/62'], ['large/62', 'tips/14']),
+    # Spare stock and non-numeric order must not displace unrelated, still valid assignments.
+    ((5, 100, 5, 5), ['tips/13', 'tips/77', 'tips/14', 'tips/2', 'large/61', 'large/62', 'large/63'],
+     ['large/62', 'tips/77', 'tips/14']),
+])
+def test_restart_replans_all_remaining_pickups_after_reopen(fixture, tmp_path, volumes, stock, expected):
+    from culsma_os.program_manager.interactors.compilation import CompilationInteractor
+    from culsma_driver_hamilton.device_models import HamiltonOperationOutcome
+
+    class StopDuringSecondPickup(StoppedBackend):
+        def execute(self, plan, attempt_id):
+            if self.calls:
+                return super().execute(plan, attempt_id)
+            self.calls.append((plan, attempt_id))
+            first, second = plan.report['member_step_ids'][:2]
+            pickup = plan.report['tip_selections'][0]
+            return HamiltonOperationOutcome('unknown', {
+                'pipetting': {'actions': [{'action': 'tip_pickup', 'main_error': 0,
+                    'step_id': first, 'stroke_id': pickup['action_id']}]},
+                'restart_candidate': {'state': 'stopped', 'evidence_ref': attempt_id,
+                    'returned_step_ids': [first], 'interrupted_step_ids': [second]}}, 1)
+
+    _, context = fixture
+    config = json.loads(context.config_path.read_text())
+    config['mode'] = 'physical'  # Offline backend with persistent station stock.
+    config['layout']['labware']['tips']['model'] = 'TIP_50ulF_L.rck'
+    config['layout']['labware']['large'] = dict(model='ST_L.rck', carrier='tips_carrier', site='2')
+    execution = config['execution']
+    execution['channel'].update(min_volume_uL=1, max_volume_uL=1000)
+    execution['tip_methods'] = {
+        'TIP_50ulF_L.rck': dict(min_volume_uL=1, max_volume_uL=50,
+                               liquid_class='Tip_50ulFilter_Water_DispenseJet_Empty'),
+        'ST_L.rck': dict(min_volume_uL=10, max_volume_uL=300,
+                         liquid_class='StandardVolume_Water_DispenseJet_Empty'),
+    }
+    execution['tips']['available_positions'] = stock
+    context.config_path.write_text(json.dumps(config))
+    source = tmp_path / 'three.culs'
+    declarations = (tmp_path / 'transfer.culs').read_text().split('destination <<')[0]
+    source.write_text(declarations + ''.join(f'destination << [source:{v}uL];\n' for v in volumes))
+    compiled = CompilationInteractor().compile([source])
+    backend = StopDuringSecondPickup()
+    app = SetupFixture.app(context, backend)
+    try:
+        run, plan = SetupFixture.submit(app, compiled)
+        client = app.client
+        client.begin_setup(run, plan['fingerprint'])
+        client.confirm_setup(run, plan['fingerprint'], True)
+        assert client.run_until_settled(run).status == 'needs_reconciliation'
+        assert client.resume_run(run).status == 'awaiting_setup'
+        assert client.setup_plan(run)['preflight']['checked_effects'] == len(volumes) - 1
+    finally:
+        app.close()
+
+    reopened = SetupFixture.app(context, backend)
+    try:
+        client = reopened.client
+        client.start()
+        client.take_over_run(run)
+        plan = client.setup_plan(run)
+        client.begin_setup(run, plan['fingerprint'])
+        client.confirm_setup(run, plan['fingerprint'], True)
+        assert client.run_until_settled(run).status == 'completed'
+        original, resumed = [p.report for p, _ in backend.calls]
+        assert resumed['member_step_ids'] == original['member_step_ids'][1:]
+        before, after = [
+            [f"{s['rack']}/{s['position']}" for s in report['tip_selections'] if s['pickup']]
+            for report in (original, resumed)]
+        assert before[2] in after
+        assert after == expected
+        assert len(set(before[:2] + after)) == 2 + len(after)
+        assert set(before[:2] + after) <= set(stock)
+        if before[1].split('/')[0] != before[2].split('/')[0]:
+            assert before[2:] == after[1:]
+    finally:
+        reopened.close()
+
+
 def test_second_interruption_and_pause_keep_one_run_and_shorten_each_new_method(fixture, tmp_path):
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
     from culsma_driver_hamilton.device_models import HamiltonOperationOutcome
@@ -162,7 +259,8 @@ def test_second_interruption_and_pause_keep_one_run_and_shorten_each_new_method(
 
     _, context = fixture
     config = json.loads(context.config_path.read_text())
-    config['execution']['tips']['available_positions'] = [str(n) for n in range(1, 10)]
+    # Three steps plus two interrupted pickups, with no spare for an untouched suffix.
+    config['execution']['tips']['available_positions'] = [str(n) for n in range(1, 6)]
     context.config_path.write_text(json.dumps(config))
     source = tmp_path / 'three.culs'
     original = (tmp_path / 'transfer.culs').read_text() + '\ndestination << [alias:50uL];\n'
@@ -192,9 +290,99 @@ def test_second_interruption_and_pause_keep_one_run_and_shorten_each_new_method(
         assert result.status == 'completed', result.error
         methods = [p.report['member_step_ids'] for p, _ in backend.calls]
         assert methods == [methods[0], methods[0][1:], methods[0][2:]]
+        assert [p.start_tip_index for p, _ in backend.calls] == [0, 2, 4]
         assert len({identity for _, identity in backend.calls}) == 3
         assert client.lifecycle.operations.material.get(run)[2] == 3
         assert source.read_text() == original
+    finally:
+        app.close()
+
+
+def test_restart_checks_bound_locations_without_reallocating_on_catalogue_changes(fixture, monkeypatch):
+    app, run, original, backend = interrupted(fixture)
+    try:
+        client = app.client
+        setup = client.tasks.setup
+        confirmed = client.setup_plan(run)
+        describe = setup.device.readiness.describe_workspace
+        bound = original['items'][0]['address']
+        unavailable = True
+
+        def changed_catalogue():
+            catalogue = describe()
+            catalogue['locations'].reverse()
+            for row in catalogue['locations']:
+                if all(row[k] == v for k, v in bound.items()):
+                    row['available'] = not unavailable
+            return catalogue
+
+        monkeypatch.setattr(setup.device.readiness, 'describe_workspace', changed_catalogue)
+        with pytest.raises(ValueError, match='SETUP_PLAN_STALE'):
+            client.resume_run(run)
+        assert client.setup_plan(run) == confirmed
+        assert len(backend.calls) == 1
+        unavailable = False
+        assert client.resume_run(run).status == 'awaiting_setup'
+        restart = client.setup_plan(run)
+        assert restart['bindings'] == original['bindings']
+        client.begin_setup(run, restart['fingerprint'])
+        unavailable = True
+        with pytest.raises(ValueError, match='SETUP_PLAN_STALE'):
+            client.confirm_setup(run, restart['fingerprint'], True)
+        assert len(backend.calls) == 1
+        assert client.setup_plan(run)['confirmation'] is None
+        unavailable = False
+        client.confirm_setup(run, restart['fingerprint'], True)
+        assert client.run_until_settled(run).status == 'completed'
+    finally:
+        app.close()
+
+
+def test_restart_keeps_fixed_and_automatic_addresses_and_auxiliary_loadout(fixture, tmp_path, monkeypatch):
+    from culsma_os.program_manager.interactors.compilation import CompilationInteractor
+    _, context = fixture
+    config = json.loads(context.config_path.read_text())
+    config.update(mode='physical', bindings={})
+    labware = config['layout']['labware']
+    labware['counterplate'] = {**labware['destination_plate'], 'site': '2'}
+    labware['spare_plate'] = {**labware['destination_plate'], 'site': '3'}
+    config['well_positions'] = {key: {'A1': '1', 'B1': '2'} for key in
+                                ('destination_plate', 'spare_plate', 'counterplate')}
+    config['execution']['capacities_uL'].update(counterplate=2000, spare_plate=2000)
+    config['execution']['tips']['available_positions'] = ['1', '2', '3']
+    context.config_path.write_text(json.dumps(config))
+    source = tmp_path / 'locations.culs'
+    source.write_text('let source=tube(capacity=2000uL,load=[content(kind=formulation,type=buffer,code="BUFFER"):200uL]);'
+                      'let p=plate(format="96well",capacity=2000uL); let w=p[A1:B1];'
+                      'w[0] << [source:50uL]; w[1] << [source:50uL];')
+    backend = StoppedBackend()
+    app = SetupFixture.app(context, backend)
+    try:
+        client = app.client
+        run, initial = SetupFixture.submit(app, CompilationInteractor().compile([source]))
+        well = next(item for item in initial['items'] if item['kind'] == 'well')
+        plan = client.revise_setup(run, {
+            'fixed': {well['allocation_id']: {'labware': 'spare_plate', 'well': 'A1'}},
+            'counterbalance': {'plate': 'counterplate', 'initial_wells_uL': {},
+                               'water_source': {'labware': 'source_vessel', 'well': '1', 'volume_uL': 500}}})
+        assert {item['address']['labware'] for item in plan['items']} == {'spare_plate', 'source_other'}
+        client.begin_setup(run, plan['fingerprint'])
+        client.confirm_setup(run, plan['fingerprint'], True)
+        assert client.run_until_settled(run).status == 'needs_reconciliation'
+        def unexpected_allocation(*args, **kwargs):
+            pytest.fail('A restart must not allocate new containers')
+        monkeypatch.setattr(client.tasks.setup.planner, 'plan', unexpected_allocation)
+        assert client.resume_run(run).status == 'awaiting_setup'
+        restart = client.setup_plan(run)
+        for key in ('bindings', 'counterbalance', 'preferences'):
+            assert restart[key] == plan[key]
+        assert [row['labware'] for row in restart['loadout']] == [row['labware'] for row in plan['loadout']]
+        assert restart['loadout'][-2:] == plan['loadout'][-2:]
+        client.begin_setup(run, restart['fingerprint'])
+        client.confirm_setup(run, restart['fingerprint'], True)
+        assert client.run_until_settled(run).status == 'completed'
+        first, second = [p.report for p, _ in backend.calls]
+        assert first['bindings'] == second['bindings']
     finally:
         app.close()
 
@@ -212,7 +400,8 @@ def test_cancel_before_confirmation_does_not_register_prefix(fixture):
         app.close()
 
 
-def test_retained_plate_restarts_without_repeating_the_load(fixture, tmp_path):
+@pytest.mark.parametrize('remaining', [2, 3], ids=['during-pickup-step', 'before-pickup-step'])
+def test_retained_plate_restarts_without_repeating_the_load(fixture, tmp_path, remaining):
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
     _, context = fixture
     config = json.loads(context.config_path.read_text())
@@ -244,8 +433,8 @@ with env(field=magnetic_rack) {
             self.calls.append((plan, attempt_id))
             ids = plan.report['member_step_ids']
             return HamiltonOperationOutcome('unknown', {'restart_candidate': {
-                'state': 'stopped', 'evidence_ref': 'test-stop', 'returned_step_ids': ids[:-2],
-                'interrupted_step_ids': ids[-2:-1]}}, 1)
+                'state': 'stopped', 'evidence_ref': 'test-stop', 'returned_step_ids': ids[:-remaining],
+                'interrupted_step_ids': [ids[-remaining]]}}, 1)
 
     backend = PlateBackend()
     config['execution']['tips']['available_positions'].append('3')
@@ -260,15 +449,17 @@ with env(field=magnetic_rack) {
         assert result.status == 'needs_reconciliation', result.error
         assert client.resume_run(run).status == 'awaiting_setup'
         new = client.setup_plan(run)
-        assert 'destination_plate remains on magnet' in new['scope']
+        assert new['bindings'] == plan['bindings']
+        assert ('destination_plate remains on magnet' in new['scope']) == (remaining == 2)
         client.begin_setup(run, new['fingerprint'])
         client.confirm_setup(run, new['fingerprint'], True)
         result = client.run_until_settled(run)
         assert result.status == 'completed', result.error
         first, second = [p for p, _ in backend.calls]
-        assert second.report['member_step_ids'] == first.report['member_step_ids'][-2:]
+        assert second.report['member_step_ids'] == first.report['member_step_ids'][-remaining:]
+        assert second.start_tip_index == (2 if remaining == 2 else 1)
         hsl = next(a.content.decode() for a in second.artifacts if a.name == second.report['entrypoint'])
-        assert '"destination_plate","culsma_magnet_plate_endpoint"' not in hsl
+        assert ('"destination_plate","culsma_magnet_plate_endpoint"' in hsl) == (remaining == 3)
         assert '"culsma_magnet_plate_endpoint","destination_plate"' in hsl
     finally:
         app.close()

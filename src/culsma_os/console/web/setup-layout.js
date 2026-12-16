@@ -92,7 +92,8 @@ export class RunSetupLayout {
       const scrolls=[...region.querySelectorAll('.setup-deck-scroll,.loading-well-scroll')].map(n=>n.scrollLeft);
       region.replaceChildren();
       const heading = a.element('div','','loading-layout-heading');
-      heading.append(a.element('h3','Loading layout'),a.element('span','Required initial placement','label'));
+      heading.append(a.element('h3','Loading layout'),a.element('span',
+        plan.restart ? 'Original layout for reference' : 'Required initial placement','label'));
       region.append(heading,a.element('p',
         'Select an item to inspect its location, contents and wells. Groups show declared carriers or slots; spacing is schematic, not a live image or a scale drawing.','note'));
       const inspect = id => {
@@ -158,7 +159,8 @@ export class RunSetupLayout {
         for (const well of row) {
           const cell = a.element('span',used.has(well) ? well : '·','loading-well');
           cell.dataset.well = well;cell.dataset.required = String(used.has(well));
-          cell.title = used.has(well) ? `${well}: ${used.get(well).volume_uL ?? 'Unknown'} µL initially required` : `${well}: not used by this plan`;
+          const basis = plan.restart ? 'expected total at restart' : 'initially required';
+          cell.title = used.has(well) ? `${well}: ${used.get(well).volume_uL ?? 'Unknown'} µL ${basis}` : `${well}: not used by this plan`;
           grid.append(cell);
         }
       });
@@ -172,7 +174,7 @@ export class RunSetupLayout {
     } else {
       const contents = value => Object.entries(value || {}).map(([name,quantity]) =>
         typeof quantity === 'object' && quantity !== null ? `${name}: ${quantity.value ?? 'Unknown'} ${quantity.unit || ''}` : `${name}: ${quantity}`).join(' · ') || 'Empty';
-      panel.append(a.table(['Container / well','Initial volume (µL)','Contents'],(item.containers || []).map(row => [
+      panel.append(a.table(['Container / well',plan.restart ? 'Expected total (µL)' : 'Initial volume (µL)','Contents'],(item.containers || []).map(row => [
         wells ? row.well : row.name || row.well,row.volume_uL,contents(row.contents)])));
     }
     return panel;

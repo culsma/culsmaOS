@@ -28,6 +28,16 @@ const wells=Layout.wells(plan,items[2]);
 assert.equal(wells.length,8);assert.equal(wells[0].length,12);
 assert.equal(wells[0][0],'A1');assert.equal(wells[7][11],'H12');
 assert.equal(Layout.wells(plan,items[0]),null);
+for(const restart of [undefined,{}]){
+  const cells=[];
+  const layout=new Layout({
+    element(){const cell={dataset:{},style:{},setAttribute(){},append(){}};cells.push(cell);return cell;},
+    table(headers){assert.equal(headers[1],restart?'Expected total (µL)':'Initial volume (µL)');}
+  });
+  layout.inspector({...plan,restart},items[2]);
+  assert.equal(cells.find(c=>c.dataset.well==='A1').title,
+    restart?'A1: 0 µL expected total at restart':'A1: 0 µL initially required');
+}
 assert.equal(JSON.stringify(plan),before);
 // Missing or inconsistent geometry never fabricates a 96-well plate.
 assert.equal(Layout.geometry({items:[]},items[2]),null);

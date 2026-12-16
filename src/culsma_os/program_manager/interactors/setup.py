@@ -28,11 +28,15 @@ class RunSetupInteractor:
     def get(self, run_id):
         return self.repository.get(run_id)
 
+    def read_catalogue(self):
+        catalogue = self.device.readiness.describe_workspace()
+        self.snapshot.verify_workspace_capabilities(catalogue)
+        return catalogue
+
     def refresh_catalogue(self, run_id):
         self.device.select_simulation_run(run_id)
         self.device.restore_consumables(self.snapshot.device_id, self.evidence)
-        self.catalogue = self.device.readiness.describe_workspace()
-        self.snapshot.verify_workspace_capabilities(self.catalogue)
+        self.catalogue = self.read_catalogue()
         return self.catalogue
 
     def save_plan(self, run_id, document, previous):
@@ -132,7 +136,6 @@ class RunSetupInteractor:
             if container is not None:
                 item['initial_volume_uL'] = container.get('volume_uL', 0)
                 item['initial_contents'] = deepcopy(container.get('component_quantities', container.get('components', {})))
-        document['loadout'] = self.planner.loading_checklist(document['items'])
         document['scope'] = ('Verify completed steps and restore the expected state before the interrupted step. '
                              'Values are totals, not additional loads. No physical measurement was made.')
         for condition in restart['conditions']:
@@ -142,10 +145,9 @@ class RunSetupInteractor:
                 raise ValueError('SETUP_PLAN_STALE')
             document['scope'] += (f" Confirm {positions.pop()} remains on {condition['module_id']}. "
                                   "The layout shows the original location.")
-        for row in document['loadout']:
-            row['instruction'] = document['scope']
-            for vessel in row['containers']:
-                vessel['expected_total'] = True
+        document['loadout'] = self.planner.loading_checklist(
+            document['items'], document.get('counterbalance'), review=document['scope'])
+        self.planner.validate_restart_locations(document['loadout'], catalogue)
         self.save_plan(run_id, document, previous)
         return self.state.await_restart_setup(run_id)
 
@@ -206,6 +208,7 @@ class RunSetupInteractor:
             if value['phase'] != 'loading':
                 raise ValueError('SETUP_LOADING_NOT_STARTED')
             if value.get('restart'):
+                self.planner.validate_restart_locations(value['loadout'], self.read_catalogue())
                 self.restart_preflight(run_id, value['restart'])
             value.update(phase='confirmed', confirmation={'source': source, 'physical_observation': False,
                 **({'attempt_id': value['restart']['attempt_id']} if value.get('restart') else {}),

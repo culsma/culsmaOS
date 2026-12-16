@@ -17,19 +17,58 @@ class ConsumableUsage:
             self.inventory.record(evidence, device_id)
 
     @staticmethod
-    def stop_reservation(attempt, proof, receipt):
-        # Unknown consumption reserves the planned maximum; it is not a claim
-        # that tips were actually picked up. Never reuse a possibly used tip.
-        requirements = attempt.context.get('description', {}).get('resource_requirements', {})
-        if 'child_evidence_ids' in proof and (attempt.context['description'].get('processing_rounds')
-                                             or 'dispatch_stages' in attempt.context['description']):
+    def started_resources(attempt, receipt, requirements, planned):
+        """Bound possible consumption to returned and interrupted steps of a stopped method."""
+        description = attempt.context.get('description', {})
+        owners = description.get('resource_step_ids')
+        if not isinstance(owners, dict):
+            return requirements, planned
+        candidate = attempt.stop_boundary(receipt)
+        if not candidate:
+            return requirements, planned
+        steps = description['member_step_ids']
+        order = {step: i for i, step in enumerate(steps)}
+        if len(order) != len(steps):
+            return requirements, planned
+        boundary = len(candidate['returned_step_ids']) + len(candidate['interrupted_step_ids'])
+        counts, positions = dict(requirements), dict(planned)
+        for resource, count in requirements.items():
+            # Missing or contradictory ownership keeps this resource's original maximum.
+            ids = owners.get(resource)
+            if (not isinstance(ids, list) or len(ids) != count
+                    or any(not isinstance(step, str) or step not in order for step in ids)
+                    or ids != sorted(ids, key=order.get)):
+                continue
+            started = sum(order[step] < boundary for step in ids)
+            used = receipt.consumed_resources.get(resource, 0)
+            observed = receipt.payload.get('consumable_positions', {}).get(resource, [])
+            if used > started or (observed and resource not in planned):
+                continue
+            if resource in planned:
+                addresses = planned[resource]
+                if (not isinstance(addresses, list) or len(addresses) != count
+                        or len(set(addresses)) != count or len(observed) != used or len(set(observed)) != used
+                        or not set(observed).issubset(addresses[:started])):
+                    continue
+                positions[resource] = addresses[:started]
+            counts[resource] = started
+        return counts, positions
+
+    @classmethod
+    def stop_reservation(cls, attempt, proof, receipt):
+        description = attempt.context.get('description', {})
+        requirements = description.get('resource_requirements', {})
+        planned = description.get('resource_positions', {})
+        if 'child_evidence_ids' in proof and (description.get('processing_rounds')
+                                             or 'dispatch_stages' in description):
             requirements = {}  # Only the dispatched children physically consumed supplies.
+        elif receipt is not None and receipt.outcome == 'unknown':
+            requirements, planned = cls.started_resources(attempt, receipt, requirements, planned)
         consumed = receipt.consumed_resources if receipt is not None else {}
         remaining = ({key: max(0, count - consumed.get(key, 0)) for key, count in requirements.items()}
                      if receipt is None or receipt.outcome == 'unknown' else {})
         if any(type(count) is not int or count < 0 for count in remaining.values()):
             raise ValueError('ATTEMPT_STOP_CONSUMPTION_INVALID')
-        planned = attempt.context.get('description', {}).get('resource_positions', {})
         confirmed = receipt.payload.get('consumable_positions', {}) if receipt is not None else {}
         positions = {}
         for resource, count in remaining.items():
