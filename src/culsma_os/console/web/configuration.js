@@ -197,10 +197,13 @@ export class ConsoleConfiguration {
     if (a.configProfiles.some(profile => profile.layout_import_supported)) node.append(this.layoutImport.render(() => selected));
     if (!a.configWorking) return node;
     node.append(a.configField('Configuration name',a.configTitle,value => {a.configTitle = value;},null,{field:'/title'}));
-    const legacy = a.element('details','','config-advanced');legacy.append(a.element('summary','Legacy program bindings'));
-    legacy.append(a.element('p','These bindings remain in the saved device configuration for compatibility. Review them against a program in Submit program.','note'));
-    for (const map of this.definition()?.maps || []) if (map.section === 'program-bindings') legacy.append(this.map(map));
-    node.append(legacy);
+    const bindings = (this.definition()?.maps || []).filter(map => map.section === 'program-bindings');
+    if (bindings.length) {
+      const section = a.element('details','','config-advanced');
+      section.append(a.element('summary','Program bindings'));
+      for (const map of bindings) section.append(this.map(map));
+      node.append(section);
+    }
     const transfer = a.element('details','','config-advanced');transfer.append(a.element('summary','Transfer defaults'));
     transfer.append(a.element('p','Optional session defaults. Per-step flow-rate control is not configured here.','note'),this.fields(this.section(this.definition(),'transfer').fields));node.append(transfer);
     const advanced = a.element('details','','config-advanced');advanced.append(a.element('summary','Advanced configuration JSON'));
@@ -304,7 +307,7 @@ export class ConsoleSystemInformation {
       nodes.push(definitions);
     } else if(section==='runtime') {
       const runtime=a.card('Declared runtime environment'),configuration=model.record?.configuration;
-      runtime.append(a.details([['Execution mode',configuration?.execution_selection?.mode || configuration?.mode],['Execution strategy',configuration?.execution_strategy],
+      runtime.append(a.details([['Execution mode',configuration?.execution_selection?.mode || configuration?.mode],
         ['Simulation backend',configuration?.execution_selection?.simulator || configuration?.agent?.simulation_backend]]),
         a.element('p','These values require a matching saved active configuration. Per-run evidence identifies the backend actually used.','note'));
       const feedback=a.card('Execution feedback');feedback.append(a.element('p','Drivers may return an operation receipt or one receipt for an entire batch. Inspect each run’s evidence coverage; intermediate hardware progress is not inferred.','note'));

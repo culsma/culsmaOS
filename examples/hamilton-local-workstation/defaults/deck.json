@@ -25455,7 +25455,6 @@
       "DWP96_E2": 2200
     }
   },
-  "bindings": {},
   "well_positions": {
     "DWP96_E4": {
       "A1": "A1",
@@ -25654,7 +25653,6 @@
       "H12": "H12"
     }
   },
-  "execution_strategy": "stepwise",
   "execution_selection": {
     "mode": "simulation",
     "simulator": "local_model"

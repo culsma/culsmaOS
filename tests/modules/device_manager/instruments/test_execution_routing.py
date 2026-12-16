@@ -10,7 +10,7 @@ from culsma_os.device_manager.instruments.temperature.interactors import Tempera
 from culsma_os.device_manager.instruments.shaker.interactors import ShakerExecutionPreparationInteractor
 from culsma_os.device_manager.instruments.incubator.interactors import IncubatorExecutionPreparationInteractor
 from culsma_os.device_manager.instruments.centrifuge.interactors import CentrifugeExecutionPreparationInteractor, CentrifugeMethodBindingInteractor
-from culsma_os.device_manager.layout.models import ResolvedContainerRef, SpaceBinding, LayoutSnapshot
+from culsma_os.system.layout.models import ResolvedContainerRef, SpaceBinding, LayoutSnapshot
 
 
 def inputs():

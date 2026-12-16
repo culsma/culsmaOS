@@ -38,7 +38,7 @@ class StationServiceRepository:
                     return {'request_id':request_id,**previous[2],'state':'cancelled'}
         return {'request_id':request_id,**value,'state':state}
 
-class StationServiceInteractor:
+class StationService:
     def __init__(self, repository, port: StationServicePort | None, configuration, physical_permission=None, run_evidence=None, *, native_debug_enabled=False):
         self.repository,self.port,self.configuration=repository,port,configuration
         self.physical_permission = physical_permission

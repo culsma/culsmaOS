@@ -3,7 +3,7 @@ import json
 import pytest
 from culsma_os.auth.interactors import TokenInteractor, AuthorizedInteractor
 from culsma_os.auth.repository import SessionCredentialRepository
-from culsma_os.lifecycle_manager.interactors import StationSelectionInteractor
+from culsma_os.lifecycle_manager.settings.station_selection import StationSelection
 from culsma_os.lifecycle_manager.models import StationSelectionRequest, StationSelectionError
 from culsma_os.lifecycle_manager.repository import FileStationSelectionRepository
 
@@ -16,7 +16,7 @@ def system(tmp_path):
               {'id':'second','label':'Second simulator','driver':'second-driver','required_paths':[str(ready)]},
               {'id':'missing','label':'Not installed','driver':'missing','required_paths':[str(tmp_path/'absent')]}]
     repository=FileStationSelectionRepository(tmp_path/'state/station.json',profiles,'first')
-    owner=StationSelectionInteractor(tokens,repository,'first')
+    owner=StationSelection(tokens,repository,'first')
     return tokens,credential,repository,owner
 
 
@@ -34,7 +34,7 @@ def test_selection_survives_reconnect_without_touching_current_station_data(tmp_
     assert json.loads(repository.path.read_text())=={'profile':'second'}
     if __import__('os').name != 'nt':
         assert repository.path.stat().st_mode & 0o777==0o600
-    reconnected=StationSelectionInteractor(tokens,FileStationSelectionRepository(repository.path,repository.catalogue,'first'),'second')
+    reconnected=StationSelection(tokens,FileStationSelectionRepository(repository.path,repository.catalogue,'first'),'second')
     status=reconnected.execute(raw,StationSelectionRequest('status'))
     assert status['selected_profile']==status['connected_profile']=='second'
     assert not status['restart_required']
@@ -56,7 +56,7 @@ def test_unknown_uninstalled_and_stale_choices_do_not_modify_the_file(tmp_path):
 
 def test_atomic_compare_and_swap_between_independent_owners(tmp_path):
     tokens,raw,repository,owner=system(tmp_path)
-    other=StationSelectionInteractor(tokens,FileStationSelectionRepository(repository.path,repository.catalogue,'first'),'first')
+    other=StationSelection(tokens,FileStationSelectionRepository(repository.path,repository.catalogue,'first'),'first')
     def select(interactor):
         try:return interactor.execute(raw,StationSelectionRequest('select','second','first'))['selected_profile']
         except StationSelectionError as error:return error.code
@@ -81,5 +81,5 @@ def test_linked_and_malformed_selection_are_rejected(tmp_path):
 
 
 def test_lifecycle_selection_uses_the_fixed_authorized_entry():
-    assert StationSelectionInteractor.execute is AuthorizedInteractor.execute
-    assert StationSelectionInteractor.required_capability=='configuration:activate'
+    assert StationSelection.execute is AuthorizedInteractor.execute
+    assert StationSelection.required_capability=='configuration:activate'

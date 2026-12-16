@@ -16,8 +16,15 @@ class TestDistribution:
         assert project['dependencies'] == ['culsma>=1.0.11,<1.1', 'packaging>=24,<27']
         # The immutable 0.2.0 preview manifest remains provenance, not today's package pin.
         simulator_pin, = [line for line in (ROOT/'requirements/release-downloads.txt').read_text().splitlines()
-                          if line.startswith('culsma-opentrons-simulator @ ')]
+                          if line.startswith(('culsma-opentrons-simulator @ ', 'culsma-opentrons-simulator=='))]
         assert project['optional-dependencies']['simulator'] == [simulator_pin]
+        lock = json.loads((ROOT/'tools/desktop/dependencies-lock.json').read_text())
+        driver, = (r for r in lock['environments']['simulator'] if r['name'] == 'culsma-opentrons-simulator')
+        requirement = f"{driver['name']}=={driver['version']}"
+        assert simulator_pin == requirement or simulator_pin.endswith(
+            f"culsma_opentrons_simulator-{driver['version']}-py3-none-any.whl#sha256={driver['sha256']}")
+        assert f"{requirement} --hash=sha256:{driver['sha256']}" in (
+            ROOT/'tools/desktop/simulator-requirements.txt').read_text().splitlines()
         assert core['artifact_version'] == '1.0.10'
         assert core['source_version'] == core['artifact_version']
         assert core['source_tag'] == 'v1.0.10'
@@ -58,6 +65,8 @@ class TestDistributionAudit:
             archive.writestr('culsma_os-0.1.0.dist-info/METADATA',metadata)
             archive.writestr('culsma_os-0.1.0.dist-info/entry_points.txt',entries)
             archive.writestr('culsma_os/__init__.py','"""Runtime."""\n')
+            if problem == 'stale-wheel':
+                archive.writestr('culsma_os/device_manager/layout/placement.py', '')
             if problem == 'console-assets':
                 archive.writestr('culsma_os/console/__init__.py', '')
         import importlib.util
@@ -70,6 +79,8 @@ class TestDistributionAudit:
                 payload=(ROOT/name).read_bytes() if (ROOT/name).is_file() else b''
                 if name=='src/culsma_os/__init__.py':payload=b'changed' if problem=='code' else b'"""Runtime."""\n'
                 entry=tarfile.TarInfo('culsma_os-0.1.0/'+name);entry.size=len(payload);archive.addfile(entry,io.BytesIO(payload))
+            if problem == 'missing-module':
+                archive.addfile(tarfile.TarInfo('culsma_os-0.1.0/src/culsma_os/system/layout/placement.py'))
             if problem=='state':
                 entry=tarfile.TarInfo('culsma_os-0.1.0/run-artifacts/private.json');entry.size=2;archive.addfile(entry,io.BytesIO(b'{}'))
             internal_paths = {
@@ -109,6 +120,7 @@ class TestDistributionAudit:
             audit.inspect(directory)
 
     @pytest.mark.parametrize('problem,diagnostic', [
+        ('stale-wheel','CODE_MISMATCH'), ('missing-module','CODE_MISMATCH'),
         ('executor-collision','EXECUTOR_OWNERSHIP_INVALID'),('console','CONSOLE_OWNERSHIP_INVALID'),('vendor-handoff','EXECUTOR_OWNERSHIP_INVALID'),
         ('input','SOURCE_INPUT_MISSING'),('state','LOCAL_STATE_INCLUDED'),
         ('code','CODE_MISMATCH'),('dependency','DEPENDENCY_CONTRACT_INVALID'),

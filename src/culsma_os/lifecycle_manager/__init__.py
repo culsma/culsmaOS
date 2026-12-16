@@ -1,1 +1,1 @@
-"""Module-owned execution components."""
+"""Run lifecycle, resident host, settings and station services."""

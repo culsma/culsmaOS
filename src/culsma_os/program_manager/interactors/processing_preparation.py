@@ -49,7 +49,7 @@ class ProcessingPreparationInteractor:
                 from culsma_os.scheduler.rounds.docked import DockedProcessingRounds
                 owner = self.devices.preparer_for(intent.capability, modules[pooled.module_ids[0]])
                 return DockedProcessingRounds.prepare(request, pooled, intent, None, layout, device, owner.placement)
-            raise ValueError('PROCESSING_ROUNDS_REQUIRE_BATCH_EXECUTION')
+            raise ValueError('PROCESSING_ROUNDS_REQUIRE_METHOD_COMPILER')
         preparer, selection = self.devices.select(intent, layout, device)
         bound, module = preparer.bind_selected(intent, selection, None)
         workspace = self.space.program_workspace(request.run_id) if self.evidence is not None else None
@@ -68,7 +68,7 @@ class ProcessingPreparationInteractor:
                 from culsma_os.scheduler.rounds.docked import DockedProcessingRounds
                 return DockedProcessingRounds.prepare(request, planned, bound, module, layout, device, preparer.placement)
             if 'holders_per_round' not in selection[3]:
-                raise ValueError('PROCESSING_ROUNDS_REQUIRE_BATCH_EXECUTION')
+                raise ValueError('PROCESSING_ROUNDS_REQUIRE_METHOD_COMPILER')
             parent = request.pending.effect_id
             members = tuple(preparer.prepare_bound_execution(f'{parent}/round/{index}', item, module,
                             request.run_id, layout, device) for index, item in enumerate(planned.intents, 1))
@@ -87,14 +87,14 @@ class ProcessingPreparationInteractor:
         if pooled is not None:
             modules = device.processing_modules(intent)
             capabilities = [modules[m] for m in pooled.selected_modules()]
-            self.require_round_execution(capabilities, device)
+            self.require_round_execution(capabilities)
             return pooled, ()
         preparer, selection = self.devices.select(intent, layout, device, physical_positions)
         bound, _ = preparer.bind_selected(intent, selection, physical_positions)
         plan, checks = preparer.plan_rounds(bound, layout, state, selection[3])
         if isinstance(plan, DeviceRounds):
             plan = replace(plan, module_id=selection[2])
-            self.require_round_execution([selection[3]], device)
+            self.require_round_execution([selection[3]])
         return plan, checks
 
     def assess_counterbalance_preparation(self, pending, space, device, scope_id, allocations, positions, ledger):
@@ -111,17 +111,18 @@ class ProcessingPreparationInteractor:
         plan = CounterbalancePlanner().plan_spin_preparation(pending.effect_id, bound, layout, state, selection[3], ledger)
         return plan
 
-    def require_round_execution(self, capabilities, device):
+    def require_round_execution(self, capabilities):
         if self.gateway is not None:
-            batch_capable = self.gateway.preferred_execution_mode == 'batch'
+            can_compile = self.gateway.method_compiler is not None
         else:
-            feedback = device.feedback_capabilities
-            batch_capable = feedback is not None and 'batch' in feedback.completion_units
-        if batch_capable and any(c.get('round_exchange') == 'os_dock' for c in capabilities):
-            raise ValueError('PROCESSING_DOCK_ROUNDS_REQUIRE_STEPWISE_EXECUTION')
-        if not batch_capable and any('holders_per_round' not in c and c.get('round_exchange') != 'os_dock'
+            # Offline previews have no live gateway. Receipt scope alone
+            # says nothing about a driver's ability to compose a method.
+            can_compile = all(c.get('round_exchange') == 'native_method' for c in capabilities)
+        if can_compile and any(c.get('round_exchange') == 'os_dock' for c in capabilities):
+            raise ValueError('PROCESSING_DOCK_ROUNDS_REQUIRE_OS_HANDOFF')
+        if not can_compile and any('holders_per_round' not in c and c.get('round_exchange') != 'os_dock'
                                      for c in capabilities):
-            raise ValueError('PROCESSING_ROUNDS_REQUIRE_BATCH_EXECUTION')
+            raise ValueError('PROCESSING_ROUNDS_REQUIRE_METHOD_COMPILER')
 
     def bind_intent(self, intent, layout, device, physical_positions=None):
         return self.devices.bind_intent(intent, layout, device, physical_positions)

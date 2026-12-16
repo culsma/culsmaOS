@@ -211,6 +211,5 @@
       "execution": "local_model_only",
       "aspirate_height_mm": 2.5
     }
-  },
-  "execution_strategy": "batch"
+  }
 }

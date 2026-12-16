@@ -331,7 +331,6 @@ class NativeSystemInformationView extends StatelessWidget {
             'Execution mode':
                 configuration['execution_selection']?['mode'] ??
                 configuration['mode'],
-            'Execution strategy': configuration['execution_strategy'],
             'Simulation backend': configuration['execution_selection'] != null
                 ? configuration['execution_selection']['simulator']
                 : configuration['agent']?['simulation_backend'],

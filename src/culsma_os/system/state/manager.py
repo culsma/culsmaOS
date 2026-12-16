@@ -144,10 +144,14 @@ class SystemStateManager:
             self.reconcile_consumption(attempt, receipt, stop)
             return stop
 
-    def restore(self, device_id, reservations=None):
+    def restore_consumption(self, device_id, *, run_id=None):
         pending = tuple(entry for entry in self.journal.pending_for_device(device_id)
-                        if self.owns(entry.attempt))
+                        if (run_id is None or entry.attempt.run_id == run_id) and self.owns(entry.attempt))
         self.restore_stock(device_id, pending)
+        return pending
+
+    def restore(self, device_id, reservations=None):
+        pending = self.restore_consumption(device_id)
         if self.positions is not None:
             self.positions.initialize(self.journal, reservations, pending)
         if self.consumables is not None:

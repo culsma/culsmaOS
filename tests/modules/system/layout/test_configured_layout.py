@@ -3,7 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
-from culsma_os.device_manager.layout.configured_layout import ConfiguredLayoutInteractor
+from culsma_os.system.layout.configured_layout import ConfiguredLayoutInteractor
 
 
 class ConfigurationFixture:

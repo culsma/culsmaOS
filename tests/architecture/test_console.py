@@ -70,11 +70,15 @@ def test_binding_owner_uses_fixed_auth_and_no_foreign_repository():
 
 def test_activation_owner_and_adapter_boundaries():
     from culsma_os.auth.interactors import AuthorizedInteractor
-    from culsma_os.lifecycle_manager.interactors import ConsoleActivationInteractor
-    assert ConsoleActivationInteractor.execute is AuthorizedInteractor.execute
-    assert ConsoleActivationInteractor.required_capability=='configuration:activate'
-    tree=ast.parse((ROOT/'src/culsma_os/lifecycle_manager/interactors.py').read_text())
-    imports=[node.module or '' for node in ast.walk(tree) if isinstance(node,ast.ImportFrom)]
+    from culsma_os.lifecycle_manager.settings.configuration_activation import ConsoleConfigurationActivation
+    assert ConsoleConfigurationActivation.execute is AuthorizedInteractor.execute
+    assert ConsoleConfigurationActivation.required_capability=='configuration:activate'
+    imports = [
+        node.module or ''
+        for path in (ROOT / 'src/culsma_os/lifecycle_manager').rglob('*.py')
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.ImportFrom)
+    ]
     assert not any('device_manager.configuration.repository' in name or 'culsma_opentrons' in name for name in imports)
     source=(ROOT/'src/culsma_os/console/web/activation.js').read_text()
     assert "action:'configuration.apply'" in source and "field:'/activation-confirmation'" in source

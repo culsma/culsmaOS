@@ -59,10 +59,57 @@ class RunProgressPresentation:
                          'interrupted': 'Interrupted', 'returned': 'Registering result'}.get(state, 'Running')))
         return {'title': title, 'status_label': status_label, 'message': message, 'busy': busy}
 
+    @staticmethod
+    def original_sequence_progress(saved, attempts):
+        """Map a resumed method onto its original sequence, leaving device observations untouched."""
+        if not saved.get('attempt_id') or not attempts:
+            return saved
+        current = next((a for a in attempts if a.get('attempt_id') == saved['attempt_id']), None)
+        if not current:
+            return saved
+
+        def members(attempt):
+            return attempt.get('context', {}).get('description', {}).get('execution_batch', {}).get('members', [])
+
+        remaining = members(current)
+        if not remaining or saved.get('step_count', len(remaining)) != len(remaining):
+            return saved
+        confirmed = {a['effect_id'] for a in attempts if (a.get('evidence') or {}).get('outcome') == 'completed'
+                     and a['evidence'].get('payload', {}).get('completion_coverage') == 'operator_confirmed_prefix'}
+        if not confirmed:
+            return saved
+        # A second interruption can have multiple ancestors. Use the longest
+        # matching sequence once, never add offsets from overlapping attempts.
+        suffix = [m['effect_id'] for m in remaining]
+        offset = 0
+        for prior in attempts:
+            original = [m['effect_id'] for m in members(prior)]
+            prefix = len(original) - len(suffix)
+            if (prefix > offset and original[prefix:] == suffix
+                    and all(identity in confirmed for identity in original[:prefix])):
+                offset = prefix
+        completed = saved.get('completed_count', 0)
+        if not offset or type(completed) is not int or not 0 <= completed <= len(remaining):
+            return saved
+
+        receipt = current.get('evidence') or {}
+        if receipt.get('outcome') == 'completed' and receipt.get('attempt_id') == saved['attempt_id']:
+            completed = len(remaining)
+
+        def shifted(step):
+            ordinal = step.get('ordinal')
+            return {**step, 'ordinal': ordinal + offset} if type(ordinal) is int else step
+
+        last = saved.get('last_completed_step')
+        return {**saved, 'step_count': offset + len(remaining), 'completed_count': offset + completed,
+                'confirmed_prefix_count': offset, 'current_steps': [shifted(s) for s in saved.get('current_steps', [])],
+                'last_completed_step': shifted(last) if last else None}
+
     def build_progress_view(self, run):
         saved = (run.get('execution_evidence') or {}).get('progress')
         if not saved or saved.get('run_id') != run.get('run_id'):
             return None
+        saved = self.original_sequence_progress(saved, run['execution_evidence'].get('attempts', []))
         status = run.get('status')
         active = saved.get('current_steps') or []
         count = saved.get('step_count')
@@ -75,7 +122,10 @@ class RunProgressPresentation:
         execution_status = self.describe_execution_status(status, saved, title)
         statements = list(dict.fromkeys(s['statement'] for s in saved.get('program_steps', [])
                                        if s.get('statement')))
-        return {**self.summarize_completed_steps(saved),
+        summary = self.summarize_completed_steps(saved)
+        if saved.get('confirmed_prefix_count'):
+            summary.update(scope='Original device sequence', confirmed_prefix_count=saved['confirmed_prefix_count'])
+        return {**summary,
                 'statement': '\n'.join(statements) or None,
                 'statement_line': next((s['line'] for s in saved.get('program_steps', []) if s.get('statement')), None),
                 **execution_status, 'current_step': current or None,

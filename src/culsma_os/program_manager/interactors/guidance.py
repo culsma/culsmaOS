@@ -37,6 +37,24 @@ class RunGuidanceInteractor:
                        if stop.get('state')=='confirmed_stopped' else {})},
                 'stop_observation':fault.get('stop_observation', {'state':'unknown'})}
 
+    @staticmethod
+    def has_completed_receipts(attempts):
+        """Offer a recheck only when the recorded device calls have completed."""
+        if not attempts:
+            return False
+        # A staged batch records its aggregate receipt after its child calls.
+        parents = {item.get('context', {}).get('description', {}).get('batch_parent')
+                   for item in attempts}
+        for item in attempts:
+            if (item.get('evidence_status') == 'missing' and item.get('effect_id')
+                    and item['effect_id'] in parents
+                    and 'dispatch_stages' in item.get('context', {}).get('description', {})):
+                continue
+            if (item.get('evidence_status') != 'recorded'
+                    or (item.get('evidence') or {}).get('outcome') != 'completed'):
+                return False
+        return True
+
     def describe(self, run):
         status=run.get('status')
         evidence=run.get('execution_evidence')
@@ -51,6 +69,15 @@ class RunGuidanceInteractor:
         summary={'schema':'culsma_run_guidance_v1','kind':'information','actions':[],
                  'device_activity':'none_recorded' if before_execution else 'recorded' if attempts else 'unverified'}
         faults = self.faults(run, attempts)
+        if status == 'awaiting_setup' and (state.get('setup') or {}).get('restart'):
+            return {**summary, 'kind': 'attention', 'title': 'Confirm the restart conditions',
+                    'message': state['setup'].get('scope', 'Review the new loading plan.'),
+                    'next_steps': ['Confirm the current state before continuing.']}
+        if status == 'needs_reconciliation' and error == 'BATCH_RESTART_REVIEW_REQUIRED':
+            return {**summary, 'kind': 'attention', 'title': 'Review the interrupted run',
+                    'message': 'The device stopped. Resume opens a fresh loading plan for the remaining steps.',
+                    'next_steps': ['Check the completed steps and any partial changes before confirming the new plan.'],
+                    'actions': ['resume', 'open_workstation']}
         if status == 'cancelled' and faults:
             guidance = self.fault_guidance(summary, faults, False, True)
             guidance['context']['recovery'] = 'The previous run is closed. Correct the loading and prepare a new run; completed or uncertain liquid transfers must not be replayed without review.'
@@ -69,6 +96,11 @@ class RunGuidanceInteractor:
                                    'Device actions completed. Successful aspiration was not verified by physical monitoring.'), 'next_steps':[]}
             return {**summary,'title':'Experiment complete','message':'The experiment finished. Review the recorded results below.',
                     'next_steps':[]}
+        if status == 'needs_reconciliation' and not unresolved and self.has_completed_receipts(attempts):
+            return {**summary, 'kind':'attention', 'title':'Check the saved checkpoint',
+                    'message':'The worker can recheck recorded receipts and continue this run if the checkpoint is confirmed.',
+                    'next_steps':['Check the workstation before resuming. Uncertain actions will not be repeated.'],
+                    'actions':['resume','open_workstation']}
         if status in {'needs_reconciliation','reconciliation_required','quarantined'} or unresolved:
             return {**summary,'kind':'attention','title':'Check the station before continuing',
                     'message':'The outcome of an operation is uncertain. Check the device and execution records before deciding what to do next.',

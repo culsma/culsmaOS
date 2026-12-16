@@ -56,9 +56,11 @@ export class ConsoleRunSetup {
     const a = this.app;
     const plan = this.plans.get(run.run_id) || run.result?.os?.setup;
     if (!plan) return a.element('span');
-    const card = a.card('Load the experiment');
+    const restart = plan.restart;
+    const card = a.card(restart ? 'Review the interrupted run' : 'Load the experiment');
     card.dataset.region = 'run-setup';card.dataset.setupFingerprint = plan.fingerprint || '';
     card.append(a.badge(plan.phase || 'unavailable'),a.element('p',
+      restart ? `Check the completed steps through ${restart.returned_step_ids.at(-1)}. Execution will restart at ${restart.interrupted_step_ids.join(', ')}. ${plan.scope}` :
       'Place the labware and contents at the highlighted positions. Check the final plan below before confirming; the system cannot detect physical loading.','note'));
     if (!plan.fingerprint) {card.append(a.element('p',plan.error || 'Waiting for a valid loading plan.','notice'));return card;}
     const editable = run.status === 'awaiting_setup';
@@ -77,7 +79,7 @@ export class ConsoleRunSetup {
       section.append(a.element('h3',`${item.model || item.labware} · ${item.labware}`),
         a.element('p',`Carrier ${place.carrier || '—'} · track ${place.track || '—'} · site ${place.site || '—'}`),
         a.element('p',place.orientation || 'Use the declared labware orientation.','note'));
-      section.append(a.table(['Container','Position','Initial volume (µL)','Contents'],(item.containers || []).map(c => [
+      section.append(a.table(['Container','Position',restart ? 'Expected total (µL)' : 'Initial volume (µL)','Contents'],(item.containers || []).map(c => [
         c.name,c.well,c.volume_uL,this.contents(c.contents)
       ])));
       checklist.append(section);
@@ -87,7 +89,7 @@ export class ConsoleRunSetup {
       s.id,s.model,`Carrier ${s.carrier || '—'} · track ${s.track || '—'} · site ${s.site || '—'}`,
       (s.positions || []).join(', '),s.available,s.requirement_status === 'checked_during_driver_preparation' ? 'Checked before execution':s.requirement_status
     ])));
-    if (editable) this.renderPlacement(card,run,plan);
+    if (editable && !restart) this.renderPlacement(card,run,plan);
     const pending = this.pending(run.run_id);
     if (pending) {
       const retry = a.configButton(`Retry same ${pending.action} request`,() => this.command(run,plan,pending.action), '',
@@ -98,17 +100,18 @@ export class ConsoleRunSetup {
         {action:'setup.begin',entity:run.run_id});
       begin.disabled = this.working;card.append(begin);
     } else if (editable && plan.phase === 'loading') {
-      card.append(a.element('p','Station reserved. Load every item above before confirming.','notice'));
+      card.append(a.element('p',restart ? 'Check for partial changes from the interruption before confirming.' : 'Station reserved. Load every item above before confirming.','notice'));
       const label = a.element('label');const check = a.element('input');check.type = 'checkbox';
       check.checked = this.confirmations.get(run.run_id) === plan.fingerprint;
-      check.setAttribute('aria-label','I loaded every item according to this plan');
+      const acknowledgement = restart ? 'I verified the completed steps and restored the expected state for restart' : 'I loaded every item according to this plan';
+      check.setAttribute('aria-label',acknowledgement);
       a.interaction.identify(check,{field:'/setup/loaded',entity:run.run_id});
       check.addEventListener('change',() => {
         if (check.checked) this.confirmations.set(run.run_id,plan.fingerprint);else this.confirmations.delete(run.run_id);
         confirm.disabled = !check.checked || this.working;
       });
-      label.append(check,a.element('span','I loaded every item according to this plan'));card.append(label);
-      const confirm = a.configButton('Confirm loading and run',() => this.command(run,plan,'confirm'),'',
+      label.append(check,a.element('span',acknowledgement));card.append(label);
+      const confirm = a.configButton(restart ? 'Confirm and run remaining steps' : 'Confirm loading and run',() => this.command(run,plan,'confirm'),'',
         {action:'setup.confirm',entity:run.run_id});
       confirm.disabled = !check.checked || this.working;card.append(confirm);
     }

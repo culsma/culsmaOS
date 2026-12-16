@@ -2,7 +2,7 @@
 from math import isfinite
 from culsma.runtime.material.refs import MaterialRefResolver
 from culsma.runtime.values import RuntimeValueResolver
-from culsma_os.device_manager.layout.models import ResolvedContainerRef
+from culsma_os.system.layout.models import ResolvedContainerRef
 
 
 class ProcessingArgumentsInteractor:

@@ -6,7 +6,7 @@ from tests.support.console.programs import session_headers
 
 def test_floor_plan_catalogue_uses_configured_instances():
     from types import SimpleNamespace
-    from culsma_os.device_manager.layout.floor_plan import StationFloorPlanInteractor
+    from culsma_os.system.layout.floor_plan import StationFloorPlanInteractor
 
     snapshot = SimpleNamespace(
         device_id='station',

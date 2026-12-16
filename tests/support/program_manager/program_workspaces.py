@@ -24,7 +24,7 @@ from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
 from culsma_os.program_manager.repositories.workspace import FileWorkspaceCatalogRepository
 from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
 from culsma_os.program_manager.placement.program_profile import WorkspaceProfileInteractor
-from culsma_os.device_manager.layout.models import WorkspaceAddress
+from culsma_os.system.layout.models import WorkspaceAddress
 from culsma_os.program_manager.repositories.address_bindings import SqliteSpaceRepository
 from tests.support.common import FakeSessionFactory
 

@@ -1,6 +1,6 @@
 """Read the labware catalogue and prepare layout edits through the driver."""
 import json
-from culsma_os.driver_framework.models import LabwareEditorPort
+from culsma_os.system.layout.ports import LabwareEditorPort
 
 
 class ResidentLabwareInteractor:

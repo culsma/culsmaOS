@@ -26,7 +26,7 @@ def test_direct_simulation_start_completes_without_operator_commands_and_is_idem
             status, _, repeated = shared.http.request('POST','/api/v1/programs',shared.headers,payload)
             assert status == 200 and repeated['data']['run']['run_id'] == run_id
         assert len(shared.client.execute({'action':'runs'})['runs']) == 1
-        assert len(shared.backend.calls) == 2
+        assert len(shared.backend.calls) == 1 and len(shared.backend.calls[0][0].report['member_step_ids']) == 2
         with sqlite3.connect(shared.context.database_path) as db:
             assert db.execute('SELECT startup FROM os_run_queue WHERE run_id=?',(run_id,)).fetchone()[0]=='automatic'
         # Changing startup behavior under a retained request identity is rejected.
@@ -46,7 +46,7 @@ def test_failed_automatic_preparation_settles_and_next_program_can_run(tmp_path)
         source.write_text(original)
         _, next_id = start(shared,'corrected')
         shared.wait(lambda:shared.status(next_id)['status']=='completed')
-        assert len(shared.backend.calls) == 2
+        assert len(shared.backend.calls) == 1 and len(shared.backend.calls[0][0].report['member_step_ids']) == 2
 
 
 def test_automatic_start_retains_unknown_execution_without_repeating_it(tmp_path):

@@ -4,7 +4,7 @@ from culsma_os.program_manager.placement.models import WorkspaceAccessPort
 from culsma_os.driver_framework.models import DriverGatewayPort
 from culsma_os.device_manager.instruments.pipetting.models import TransferSelectionPort, TransferIntent, TransferAliquot, TransferRequest, TransferGroupIntent, TransferExecutionDecision
 from culsma_os.driver_framework.models import PreparedTransferGroup
-from culsma_os.device_manager.layout.models import ResolvedContainerRef
+from culsma_os.system.layout.models import ResolvedContainerRef
 from culsma.domains.constraints.contracts import CONSTRAINT_REQUIREMENTS, ConstraintRequirement
 from culsma.runtime.material.refs import MaterialRefResolver
 from culsma.runtime.material.units import VOLUME_TO_UL

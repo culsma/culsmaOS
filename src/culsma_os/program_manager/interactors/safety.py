@@ -34,6 +34,20 @@ class RunSafetyInteractor:
             return None
         for attempt in attempts:
             evidence = self.evidence.find_evidence(attempt.effect_id)
+            candidate = attempt.restart_candidate(evidence)
+            if candidate and attempt.mode == mode:
+                stop = self.evidence.find_stop(attempt.attempt_id)
+                if not stop or stop.get('restart_candidate') != candidate:
+                    return None
+                steps = attempt.context['description']['execution_batch']['members']
+                for member in steps[:len(candidate['returned_step_ids'])]:
+                    child = self.evidence.find_evidence(member['effect_id'])
+                    if (not child or child.outcome != 'completed'
+                            or child.payload.get('shared_evidence_id') != evidence.evidence_id
+                            or child.payload.get('completion_coverage') != 'operator_confirmed_prefix'):
+                        return None
+                evidence_ids.extend((evidence.evidence_id, stop['stop_id']))
+                continue
             if evidence is None or evidence.mode != mode or evidence.outcome not in {"completed", "rejected"}:
                 return None
             if evidence.outcome == "completed" and attempt.effect_id not in release_ids and attempt.effect_id not in confirmed_rounds:

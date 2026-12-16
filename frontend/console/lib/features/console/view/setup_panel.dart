@@ -28,6 +28,7 @@ class NativeSetupPanel extends StatelessWidget {
       );
     final editable = run['status'] == 'awaiting_setup',
         valid = plan['fingerprint'] is String;
+    final restart = plan['restart'] as Map?;
     final history = plan['activity'] as List? ?? [];
     final latestError =
         history.isNotEmpty && history.first['status'] == 'failed'
@@ -51,7 +52,12 @@ class NativeSetupPanel extends StatelessWidget {
             Text(
               '${editable ? 'Plan' : 'Preparation status'}: ${plan['phase'] ?? 'unavailable'}',
             ),
-            if (editable)
+            if (restart != null)
+              Text(
+                'Verify the completed steps through ${restart['returned_step_ids'].last}. '
+                'Restart at ${restart['interrupted_step_ids'].join(', ')}. ${plan['scope']}',
+              )
+            else if (editable)
               const Text(
                 'Not submitted for execution. Confirm loading to submit and run.',
               ),
@@ -81,7 +87,8 @@ class NativeSetupPanel extends StatelessWidget {
               plan: plan,
               review: NativeRunReviewInteractor(),
             ),
-            if (editable && valid) preferences(context, id, plan),
+            if (editable && valid && restart == null)
+              preferences(context, id, plan),
             if (c.pending[id] != null) ...[
               const SizedBox(height: 16),
               const Text(
@@ -119,7 +126,11 @@ class NativeSetupPanel extends StatelessWidget {
                 onChanged: c.busy || c.edits[id]?['dirty'] == true
                     ? null
                     : (v) => c.acknowledge(id, v ?? false),
-                title: const Text('I loaded every item according to this plan'),
+                title: Text(
+                  restart == null
+                      ? 'I loaded every item according to this plan'
+                      : 'I verified the completed steps and restored the expected state for restart',
+                ),
               ),
               FilledButton(
                 onPressed:
@@ -129,7 +140,11 @@ class NativeSetupPanel extends StatelessWidget {
                         !c.acknowledged(id)
                     ? null
                     : () => c.command(id, 'confirm'),
-                child: const Text('Confirm loading and run'),
+                child: Text(
+                  restart == null
+                      ? 'Confirm loading and run'
+                      : 'Confirm and run remaining steps',
+                ),
               ),
             ],
             if (plan['confirmation'] != null)

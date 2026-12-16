@@ -14,6 +14,12 @@ import tomllib
 from zipfile import ZipFile
 
 
+try:
+    from tools.driver_wheels import hamilton_pin, verify_hamilton
+except ModuleNotFoundError:  # Running the build script directly from tools/.
+    from driver_wheels import hamilton_pin, verify_hamilton
+
+
 class MacProductBuilder:
     def validate_os_dependencies(self, inventory, requirements):
         from packaging.requirements import Requirement
@@ -170,6 +176,7 @@ class MacProductBuilder:
             'signing':'ad-hoc, not Developer ID notarized','hardware':'local simulation',
             'source_commit':source_commit or subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()}
         if hamilton_wheel is not None:
+            verify_hamilton(hamilton_wheel, hamilton_pin())
             addon = resources/'hamilton'
             with ZipFile(hamilton_wheel) as wheel:
                 wheel.extractall(addon/'packages')

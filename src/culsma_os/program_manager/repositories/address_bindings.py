@@ -1,7 +1,7 @@
 import json
 from dataclasses import asdict
 from typing import Protocol
-from culsma_os.device_manager.layout.models import ResolvedContainerRef, LayoutSnapshot, SpaceBinding
+from culsma_os.system.layout.models import ResolvedContainerRef, LayoutSnapshot, SpaceBinding
 
 class SpaceRepository(Protocol):
 
@@ -46,6 +46,7 @@ class SqliteSpaceRepository:
                     b.get("carrier_position"),
                     tuple(b["carrier_geometry"]) if b.get("carrier_geometry") is not None else None,
                     b.get("carrier_instance_id"),
+                    b.get("container_kind"),
                 )
                 for b in data["bindings"]
             )

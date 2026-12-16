@@ -3,7 +3,6 @@ from tests.support.common import FakeDevicePort
 
 
 class BatchDevicePort(FakeDevicePort):
-    execution_mode = 'batch'
 
     def __init__(self):
         super().__init__()

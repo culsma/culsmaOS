@@ -1,7 +1,7 @@
 """Prepare a device plan from a resolved operation and authoritative layout."""
 from culsma_os.device_manager.models import DeviceConfigurationSnapshot
 from culsma_os.driver_framework.models import PlanContext
-from culsma_os.device_manager.layout.models import ProcessingPlacementPort
+from culsma_os.system.layout.ports import ProcessingPlacementPort
 
 
 class InstrumentExecutionPreparationInteractor:

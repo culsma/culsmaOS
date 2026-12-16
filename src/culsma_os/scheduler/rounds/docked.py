@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from culsma_os.driver_framework.models import PlanContext
-from culsma_os.device_manager.layout.models import CarrierRef, LabwareMoveIntent, LayoutSnapshot
+from culsma_os.system.layout.models import CarrierRef, LabwareMoveIntent, LayoutSnapshot
 from .execution import PreparedProcessingRounds
 
 

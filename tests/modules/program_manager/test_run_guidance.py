@@ -34,6 +34,21 @@ def test_normal_states_use_plain_titles(status,title):
     assert RunGuidanceInteractor().describe(run(status=status))['title']==title
 
 
+def test_staged_batch_offers_recheck_only_for_completed_child_receipts():
+    owner = RunGuidanceInteractor()
+    root = {'effect_id':'batch', 'evidence_status':'missing',
+            'context':{'description':{'dispatch_stages':'saved'}}}
+    stage = {'effect_id':'stage', 'evidence_status':'recorded', 'evidence':{'outcome':'completed'},
+             'context':{'description':{'batch_parent':'batch'}}}
+    def actions(*attempts):
+        return owner.describe(run(list(attempts), status='needs_reconciliation'))['actions']
+    assert 'resume' in actions(root, stage)
+    assert 'resume' not in actions(root)
+    assert 'resume' not in actions(root, {**stage, 'evidence_status':'mismatched'})
+    assert 'resume' not in actions(root, {**stage, 'evidence':{'outcome':'unknown'}})
+    assert 'resume' not in actions(root, {**stage, 'context':{}})
+
+
 def test_generic_preparation_and_execution_failures_remain_distinct():
     owner=RunGuidanceInteractor()
     assert owner.describe(run(error='BATCH_PREPARATION_REJECTED: layout rejected'))['kind']=='preparation'

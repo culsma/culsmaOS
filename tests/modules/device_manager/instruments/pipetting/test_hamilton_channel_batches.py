@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 import pytest
 from culsma_os.device_manager.instruments.pipetting.batching.planning import PipettingBatchPlanning
-from culsma_os.program_manager.placement.position_allocation import PhysicalLayoutMapping
+from culsma_os.system.layout.position_allocation import PhysicalLayoutMapping
 
 
 def transfer(identity, source, target):
@@ -32,7 +32,7 @@ def test_logical_positions_can_remap_but_fixed_loads_remain_fixed():
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize('strategy',['stepwise','batch'])
+@pytest.mark.parametrize('strategy',[None,'stepwise','batch'])
 @pytest.mark.parametrize('scenario',['transfer','magnetic','pool','mix','head96','head96_staging'])
 def test_normal_culs_group_reaches_hamilton_local_model(tmp_path,strategy,scenario):
     magnetic=scenario=='magnetic'
@@ -48,7 +48,9 @@ def test_normal_culs_group_reaches_hamilton_local_model(tmp_path,strategy,scenar
     execution['channel'].update(installed_indices=list(range(1,9)),available_indices=list(range(1,9)))
     execution['tips']['available_positions']=[str(i) for i in range(1,97)]
     config={'schema':'culsma_hamilton_device_v1','device_id':'eight-channels','mode':'simulation',
-        'execution_strategy':strategy,'layout':original['layout'],'execution':execution,'bindings':{'entry.s0::alloc':{'labware':'source_vessel','well':'1'}},'well_positions':{'destination_plate':{f'{row}{col}':str((col-1)*8+i+1) for col in range(1,13) for i,row in enumerate('ABCDEFGH')}},'agent':{}}
+        'layout':original['layout'],'execution':execution,'bindings':{'entry.s0::alloc':{'labware':'source_vessel','well':'1'}},'well_positions':{'destination_plate':{f'{row}{col}':str((col-1)*8+i+1) for col in range(1,13) for i,row in enumerate('ABCDEFGH')}},'agent':{}}
+    if strategy:
+        config['execution_strategy'] = strategy
     source=tmp_path/'columns.culs'
     source.write_text('''let stock = tube(capacity=2000uL,load=[content(kind=ContentKind.FORMULATION,type=ContentType.BUFFER,code="PBS"):1000uL]);
 let assay = plate(format="96well",carrier_id="Assay",capacity=2000uL);
@@ -122,13 +124,11 @@ with env(field=magnetic_rack) {
             aspirates = [e for e in events if e['kind']=='aspirate']
             assert len(aspirates) == 32
             assert len(state['state']['used_tips']) == 32
-            # Explicit, separate scalar statements are independent only in a batch run.
-            if strategy == 'batch':
-                assert [e['function'] for e in aspirates].count('Head96Aspirate') == 16
-                assert len({e['line'] for e in aspirates if e['function']=='Head96Aspirate'}) == 1
-                if scenario == 'head96_staging':
-                    assert len([e for e in events if e['kind']=='tip_eject' and e['location'].startswith('staged_tips/')]) == 16
-                    assert sum(a['consumed_tips'] for a in state['attempts'].values()) == 32
+            assert [e['function'] for e in aspirates].count('Head96Aspirate') == 16
+            assert len({e['line'] for e in aspirates if e['function']=='Head96Aspirate'}) == 1
+            if scenario == 'head96_staging':
+                assert len([e for e in events if e['kind']=='tip_eject' and e['location'].startswith('staged_tips/')]) == 16
+                assert sum(a['consumed_tips'] for a in state['attempts'].values()) == 32
             return
         if magnetic:
             assert float(state['state']['virtual_time_seconds'])==300
@@ -136,7 +136,7 @@ with env(field=magnetic_rack) {
         elif scenario=='transfer':
             assert len({e['line'] for e in events if e['kind']=='dispense'})==1
         assert {e['channel'] for e in events if e['kind']=='aspirate'}==set(range(1,9))
-        tips=48 if scenario=='mix' and strategy=='stepwise' else (16 if scenario!='transfer' else 8)
+        tips=16 if scenario!='transfer' else 8
         assert len(state['state']['used_tips'])==tips
         if scenario=='pool':
             assert len([e for e in events if e['kind']=='aspirate'])==16

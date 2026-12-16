@@ -4,7 +4,7 @@ from copy import deepcopy
 from types import SimpleNamespace
 import json
 import pytest
-from culsma_os.lifecycle_manager.interactors import ConfigurationPreparationInteractor
+from culsma_os.lifecycle_manager.resident.configuration import ConfigurationStockCheck
 from culsma_os.system.state.current import CurrentSystemState
 from culsma_driver_hamilton.integrations.culsma_os.interactors.configuration_snapshot import HamiltonConfigurationSnapshotInteractor
 from tests.support.integration.hamilton import fixture
@@ -31,7 +31,7 @@ def test_original_short_pool_conflict_is_detected_before_activation(fixture):
     candidate = deepcopy(original)
     candidate['execution']['tips']['available_positions'] = [str(i) for i in range(61,67)]
     path = context.config_path.with_name('candidate.json'); path.write_text(json.dumps(candidate))
-    checker = ConfigurationPreparationInteractor(HamiltonConfigurationSnapshotInteractor(),
+    checker = ConfigurationStockCheck(HamiltonConfigurationSnapshotInteractor(),
         lambda path: history_devices(original['device_id'],rack,56))
     with pytest.raises(ValueError,match='CONFIGURATION_CONSUMABLE_HISTORY_CONFLICT'):
         checker.validate(path,context.config_path)
@@ -58,7 +58,8 @@ def test_original_short_pool_conflict_is_detected_before_activation(fixture):
 def test_configuration_request_rejects_history_before_worker_stop(fixture):
     import hashlib
     import sqlite3
-    from culsma_os.lifecycle_manager.interactors import ResidentConfigurationInteractor, ResidentStatusInteractor
+    from culsma_os.lifecycle_manager.resident.configuration import ResidentConfiguration
+    from culsma_os.lifecycle_manager.resident.status import ResidentStatus
     from culsma_os.lifecycle_manager.repository import SqliteResidentConfigurationRepository
     _, context = fixture
     raw = json.loads(context.config_path.read_text())
@@ -68,14 +69,14 @@ def test_configuration_request_rejects_history_before_worker_stop(fixture):
     candidate = deepcopy(raw)
     candidate['execution']['tips']['available_positions'] = [str(i) for i in range(61,67)]
     connection = sqlite3.connect(':memory:')
-    configuration = ResidentConfigurationInteractor(SqliteResidentConfigurationRepository(connection),connection)
+    configuration = ResidentConfiguration(SqliteResidentConfigurationRepository(connection),connection)
     configuration.bind(context)
     fingerprint = configuration.fingerprint
-    status = ResidentStatusInteractor(); status.mark_ready()
+    status = ResidentStatus(); status.mark_ready()
     request = SimpleNamespace(request_id='short-pool',driver=context.driver_name,configuration=candidate,
         configuration_fingerprint=fingerprint,configuration_origin={'draft_id':'draft','revision':1,'title':'test',
         'fingerprint':hashlib.sha256(json.dumps(candidate,sort_keys=True,separators=(',',':')).encode()).hexdigest()})
-    checker = ConfigurationPreparationInteractor(HamiltonConfigurationSnapshotInteractor(),
+    checker = ConfigurationStockCheck(HamiltonConfigurationSnapshotInteractor(),
         lambda path: history_devices(raw['device_id'],rack,56))
     with pytest.raises(ValueError,match='CONSUMABLE_HISTORY_CONFLICT'):
         configuration.request(request,context,status,checker)
@@ -89,12 +90,13 @@ def test_configuration_request_rejects_history_before_worker_stop(fixture):
 def test_candidate_only_becomes_durable_after_ready_and_restart_keeps_old(fixture):
     import hashlib
     import sqlite3
-    from culsma_os.lifecycle_manager.interactors import ResidentConfigurationInteractor, ResidentStatusInteractor
+    from culsma_os.lifecycle_manager.resident.configuration import ResidentConfiguration
+    from culsma_os.lifecycle_manager.resident.status import ResidentStatus
     from culsma_os.lifecycle_manager.repository import SqliteResidentConfigurationRepository
     _, context = fixture
     path = context.database_path.with_name('activation.sqlite3')
     connection = sqlite3.connect(path)
-    configuration = ResidentConfigurationInteractor(SqliteResidentConfigurationRepository(connection),connection)
+    configuration = ResidentConfiguration(SqliteResidentConfigurationRepository(connection),connection)
     configuration.bind(context)
     original = configuration.fingerprint
     raw = json.loads(context.config_path.read_text())
@@ -102,7 +104,7 @@ def test_candidate_only_becomes_durable_after_ready_and_restart_keeps_old(fixtur
     request = SimpleNamespace(request_id='candidate',driver=context.driver_name,configuration=raw,
         configuration_fingerprint=original,configuration_origin={'draft_id':'draft','revision':1,'title':'test',
         'fingerprint':hashlib.sha256(json.dumps(raw,sort_keys=True,separators=(',',':')).encode()).hexdigest()})
-    status = ResidentStatusInteractor(); status.mark_ready()
+    status = ResidentStatus(); status.mark_ready()
     configuration.request(request,context,status)
     candidate = configuration.apply('candidate',context)
     configuration.verify(candidate)
@@ -114,7 +116,7 @@ def test_candidate_only_becomes_durable_after_ready_and_restart_keeps_old(fixtur
     assert configuration.repository.active() is None
     configuration.close()
     connection = sqlite3.connect(path)
-    restarted = ResidentConfigurationInteractor(SqliteResidentConfigurationRepository(connection),connection)
+    restarted = ResidentConfiguration(SqliteResidentConfigurationRepository(connection),connection)
     assert restarted.restore(context) == context
     restarted.bind(context)
     assert restarted.fingerprint == original
@@ -122,7 +124,7 @@ def test_candidate_only_becomes_durable_after_ready_and_restart_keeps_old(fixtur
     # Retry uses a new request, and only the ready observation commits the candidate.
     request.request_id = 'candidate-again'
     reader = HamiltonConfigurationSnapshotInteractor()
-    status = ResidentStatusInteractor()
+    status = ResidentStatus()
     original_device = reader.execute(context.config_path)
     status.mark_ready(original_device)
     assert status.current_device() is original_device

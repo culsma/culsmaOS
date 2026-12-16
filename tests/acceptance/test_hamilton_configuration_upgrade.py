@@ -72,7 +72,9 @@ def test_old_active_snapshot_is_upgraded_and_restored(tmp_path, monkeypatch):
     }.items():
         monkeypatch.setenv(name,str(value))
     new = json.loads((bundle/'defaults/deck.json').read_text())
+    assert 'bindings' not in new and 'execution_strategy' not in new
     old = json.loads(json.dumps(new))
+    old['bindings'] = {'entry.s0::alloc': {'labware':'removed_vessel', 'well':'1'}}
     old.pop('processing')
     old['execution']['capacities_uL'].pop('DWP96_E2')
     old['well_positions'].pop('DWP96_E2')

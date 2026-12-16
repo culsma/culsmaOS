@@ -75,7 +75,9 @@ try {
  if(actions.filter(a=>a==='apply').length!==1)throw new Error('Lost response repeated save');
  await open(placed);await select('empty');await persist(empty);
  const original=item('Inspect deck item HT_L_0003 · carrier CAR_5TIP_0001 · site 2');
- await open(original);await select('tips','ST_L.rck');await golden('occupied');
+ await open(original);await select('tips','ST_L.rck');
+ if((await dialog.innerText()).includes('clears any linked program bindings'))throw new Error('Editing labware cannot clear program assignments');
+ await golden('occupied');
  if(await dialog.getByRole('button',{name:/Check|Apply|Confirm/}).count())throw new Error('Multi-step save controls remain');
  // Keep the dialog until an authoritative terminal receipt, even when the new layout arrives first.
  let held=false;

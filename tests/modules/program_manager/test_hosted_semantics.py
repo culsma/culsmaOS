@@ -200,11 +200,11 @@ class TestExecutionMode(HostedRuntimeFixture):
     def test_no_action_group_recovery_uses_the_station_mode(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
-        from culsma_os.recovery_manager.interactors import RecoveryInteractor
+        from culsma_os.lifecycle_manager.run.recovery import RunRecovery
         pending = SimpleNamespace(effect_id='group', members=(object(), object()))
         evidence = Mock(); evidence.find_attempt.return_value = None
         logical = Mock(); logical.is_no_action.return_value = True
         execution = SimpleNamespace(host=HostedRuntimeInteractor(execution_mode='physical'))
-        recovery = RecoveryInteractor(Mock(), execution, evidence, Mock(), Mock(), Mock(), logical=logical)
+        recovery = RunRecovery(Mock(), execution, evidence, Mock(), Mock(), Mock(), logical=logical)
         recovery.reconcile_group('run', pending)
         logical.complete_group.assert_called_once_with('run', pending, 'physical')

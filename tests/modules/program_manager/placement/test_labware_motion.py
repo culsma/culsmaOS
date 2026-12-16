@@ -67,7 +67,8 @@ def test_route_rejections_have_no_actions(tmp_path, problem):
     plan, _, app = MotionFixture().build(tmp_path, change, source=SOURCE.replace("capacity=2000uL", "capacity=200uL") if problem == "untyped-carrier" else SOURCE)
     try:
         result = app.execute(plan, init_state(plan))
-        assert not result.ok and "MOTION_" in str(result.diagnostics)
+        expected = "WORKSPACE_CONTAINER_KIND_UNSUPPORTED" if problem == "untyped-carrier" else "MOTION_"
+        assert not result.ok and expected in str(result.diagnostics)
         assert result.user_result["os"]["preflight"]["status"] == "rejected"
         assert not app.host.gateway.port.session.backend.protocol.commands()
         assert not app.client.lifecycle.evidence.attempts_for_run(result.user_result["os"]["run_id"])
@@ -160,7 +161,7 @@ def test_motion_architecture():
     for filename in ("program_manager/placement/movement_planning.py", "scheduler/interactors.py"):
         imports = [n.module or "" for n in ast.walk(ast.parse((root/filename).read_text())) if isinstance(n, ast.ImportFrom)]
         assert not any(n.startswith(("culsma_opentrons", "opentrons")) for n in imports)
-    assert "class CarrierRef" in (root/"device_manager/layout/models.py").read_text()
+    assert "class CarrierRef" in (root/"system/layout/models.py").read_text()
     source = (root/"scheduler/interactors.py").read_text()
     motion = next(node for node in ast.parse(source).body
                   if isinstance(node, ast.ClassDef) and node.name == "MotionSchedulerInteractor")
@@ -316,3 +317,22 @@ def test_route_selection_preserves_empty_overrides_and_projects_only_remaining_m
     assert [(i.step_id, i.source, i.destination, i.position_revision) for i in intents] == [
         ('step/motion/1', 'D2', 'D1', 7)]
     assert before == {'plate': 'D2'} and after == {'plate': 'D1'}
+
+
+@pytest.mark.parametrize('routes,expected', [(None, 'D2'), ({}, None),
+    ({'step':[{'labware':'plate','destination':'D3'}]}, 'D3')])
+def test_preview_preserves_program_route_selection(routes, expected):
+    import sqlite3
+    from types import SimpleNamespace
+    from culsma_os.program_manager.placement.preview import WorkspacePreview
+
+    defaults = {'step':[{'labware':'plate','destination':'D2'}]}
+    snapshot = SimpleNamespace(labware_geometries={}, motion_capabilities={'before_steps':defaults})
+    loading = {'bindings':{}}
+    if routes is not None:
+        loading['workspace'] = {'bindings':{}, 'routes':routes}
+    with sqlite3.connect(':memory:') as connection:
+        _, planner = WorkspacePreview.build(connection, snapshot, {'locations':[]}, loading, {})
+        moves = planner.routes_for_step('preview', 'step')
+        assert [move['destination'] for move in moves] == ([expected] if expected else [])
+        assert snapshot.motion_capabilities['before_steps'] == defaults

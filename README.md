@@ -97,6 +97,18 @@ Use `python3.12` in place of `python3.11` if needed. Run the examples below from
 this checkout with the virtual environment activated. No physical robot is
 required.
 
+### Local layout candidate
+
+For this checkout, supply the matching, unpublished driver wheels alongside the
+OS wheel. For example, with the three wheels in `$WHEELS`, install the desired
+profile in a dedicated environment with
+`python -m pip install --find-links "$WHEELS" 'culsma-os[simulator]==0.2.4rc7'`
+or select the `hamilton` extra. The candidate uses simulator 0.1.1rc3 and
+Hamilton 0.1.4rc1. Pass the Hamilton wheel to the Windows builder with
+`-HamiltonWheel` or to the Mac builder with `--hamilton-wheel`. Both builders
+check its filename and SHA-256 digest. The public 0.2.3 instructions above
+apply to the tagged checkout.
+
 ## Quick start
 
 The bundled [transfer example](examples/transfer/transfer.culs) starts with 200 µL

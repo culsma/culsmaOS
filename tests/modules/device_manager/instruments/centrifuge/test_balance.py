@@ -5,7 +5,7 @@ import pytest
 from culsma_os.device_manager.instruments.centrifuge.balance import (
     estimate_water_counterload, projected_water_volume,
 )
-from culsma_os.device_manager.layout.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
+from culsma_os.system.layout.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
 
 
 def water(volume):

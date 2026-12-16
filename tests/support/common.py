@@ -49,6 +49,21 @@ class FakeDevicePort:
         self.executions = []
         self.remaining = 96
         self.closed = False
+        self.set_layout({("tubes", "A1"): 2000, ("tubes", "A2"): 2000})
+
+    def set_layout(self, capacities, plates=()):
+        from culsma_os.system.layout.models import LayoutPosition, WorkspaceAddress
+        self.liquid_positions = tuple(
+            LayoutPosition(WorkspaceAddress(name, well), capacity,
+                           labware_kind='plate' if name in plates else 'tube',
+                           kinds=('well',) if name in plates else ('tube',))
+            for (name, well), capacity in capacities.items())
+
+    def describe_layout(self):
+        if hasattr(self, 'describe_workspace'):
+            from culsma_os.system.layout.catalogue import SystemLayout
+            return SystemLayout.from_catalogue(self.describe_workspace()).describe()
+        return self.liquid_positions
 
     def check_ready(self):
         pass

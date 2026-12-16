@@ -140,12 +140,12 @@ class MacPreviewProduct:
     def select_profile(self, profile):
         from culsma_os.auth.interactors import TokenInteractor
         from culsma_os.auth.repository import SessionCredentialRepository
-        from culsma_os.lifecycle_manager.interactors import StationSelectionInteractor
+        from culsma_os.lifecycle_manager.settings.station_selection import StationSelection
         from culsma_os.lifecycle_manager.repository import FileStationSelectionRepository
         from culsma_os.lifecycle_manager.models import StationSelectionRequest
         tokens=TokenInteractor(SessionCredentialRepository())
         repository=FileStationSelectionRepository(self.base_state/'station.json',self.station_profiles(),'opentrons-simulator')
-        owner=StationSelectionInteractor(tokens,repository,self.profile)
+        owner=StationSelection(tokens,repository,self.profile)
         credential='Bearer '+tokens.issue_console_session()
         current=owner.execute(credential,StationSelectionRequest('status'))
         return owner.execute(credential,StationSelectionRequest('select',profile,current['selected_profile']))

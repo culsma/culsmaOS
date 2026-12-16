@@ -2,7 +2,8 @@ from hashlib import sha256
 import json
 from culsma.runtime.material.args import arg_string
 from culsma.domains.labware import PlateGeometry
-from culsma_os.device_manager.layout.models import ResolvedContainerRef, LayoutSnapshot, SpaceBinding, WorkspaceAddress
+from culsma_os.system.layout.catalogue import SystemLayout
+from culsma_os.system.layout.models import ResolvedContainerRef, LayoutSnapshot, SpaceBinding, WorkspaceAddress
 from culsma_os.program_manager.placement.models import ProgramWorkspacePort
 from ..repositories.address_bindings import SpaceRepository
 
@@ -11,9 +12,18 @@ class WorkspaceAddressBindings:
     def __init__(self, repository: SpaceRepository, configured_positions, well_capacities, labware_geometries=None, workspaces: ProgramWorkspacePort | None = None):
         self.repository = repository
         self.positions = configured_positions
-        self.capacities = well_capacities
+        self.layout = well_capacities if isinstance(well_capacities, SystemLayout) else None
+        self.capacities = None if self.layout is not None else well_capacities
         self.geometries = dict(labware_geometries or {})
         self.workspaces = workspaces
+
+    def capacity(self, labware, well, kind=None):
+        if self.layout is not None:
+            location = self.layout.resolve(WorkspaceAddress(labware, well))
+            if not location.accepts(kind or 'container'):
+                raise ValueError('WORKSPACE_CONTAINER_KIND_UNSUPPORTED')
+            return location.capacity_uL
+        return self.capacities.get((labware, well))
 
     def bind(self, run_id, material_state, allocation_steps=()):
         snapshot = self.preview(run_id, material_state, allocation_steps)
@@ -35,7 +45,7 @@ class WorkspaceAddressBindings:
         self.validate_carriers(bindings)
         payload = []
         for b in bindings:
-            value = (b.reference.container_id, b.labware, b.well, b.capacity_uL)
+            value = (b.reference.container_id, b.labware, b.well, b.capacity_uL, b.container_kind)
             if b.carrier_id is not None:
                 value += (b.carrier_namespace, b.carrier_id, b.carrier_position, b.carrier_geometry)
             if b.carrier_instance_id is not None:
@@ -58,7 +68,8 @@ class WorkspaceAddressBindings:
         if address is None:
             raise ValueError("WORKSPACE_BINDING_MISSING")
         capacity = metadata.get("capacity_uL")
-        if capacity is None or (address.labware, address.well) not in self.capacities or capacity > self.capacities[address.labware, address.well]:
+        limit = self.capacity(address.labware, address.well, kind)
+        if capacity is None or limit is None or capacity > limit:
             raise ValueError("WORKSPACE_CAPACITY_MISMATCH")
         carrier = namespace = position = geometry = instance = None
         if kind == "well":
@@ -83,7 +94,7 @@ class WorkspaceAddressBindings:
                 if reference.rows is not None and (reference.rows, reference.cols) != geometry:
                     raise ValueError('WORKSPACE_PLATE_GEOMETRY_UNSUPPORTED')
                 instance = reference.id
-        return SpaceBinding(ResolvedContainerRef(identity), address.labware, address.well, float(capacity), allocation, carrier, namespace, position, geometry, instance)
+        return SpaceBinding(ResolvedContainerRef(identity), address.labware, address.well, float(capacity), allocation, carrier, namespace, position, geometry, instance, kind)
 
     def program_workspace(self, run_id):
         return self.workspaces.workspace_for_run(run_id) if self.workspaces is not None else None
@@ -178,7 +189,7 @@ class WorkspaceAddressBindings:
             position = positions.get(b.allocation_step_id)
             if position is None or (position.labware, position.well) != (b.labware, b.well):
                 raise ValueError("WORKSPACE_LAYOUT_STALE")
-            if b.capacity_uL > self.capacities.get((b.labware, b.well), 0):
+            if b.capacity_uL > (self.capacity(b.labware, b.well, b.container_kind) or 0):
                 raise ValueError("WORKSPACE_CAPACITY_STALE")
             if b.carrier_id is not None and (b.carrier_geometry is None or self.geometries.get(b.labware) != b.carrier_geometry):
                 raise ValueError("WORKSPACE_LAYOUT_STALE")

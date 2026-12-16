@@ -77,7 +77,7 @@ class ConditionPreflightPort(Protocol):
 
 
 class ProgramPreflightPort(Protocol):
-    def inspect(self, plan, state, scope_id, *, workflow=None, counterbalance=None, current=None): ...
+    def inspect(self, plan, state, scope_id, *, workflow=None, counterbalance=None, current=None, completed=()): ...
 
 
 class RunConflict(ValueError):

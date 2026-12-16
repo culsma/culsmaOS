@@ -5,7 +5,8 @@ from culsma_os.auth.interactors import AuthorizedInteractor
 from culsma_os.device_manager.configuration.drafts import StationConfigurationInteractor
 from culsma_os.program_manager.placement.binding_review import ProgramBindingInteractor
 from culsma_os.device_manager.configuration.labware import LabwareConfigurationInteractor
-from culsma_os.lifecycle_manager.interactors import ConsoleActivationInteractor,StationSelectionInteractor
+from culsma_os.lifecycle_manager.settings.configuration_activation import ConsoleConfigurationActivation
+from culsma_os.lifecycle_manager.settings.station_selection import StationSelection
 from culsma_os.developer_tools.interactors import DeveloperTestInteractor
 from culsma_os.console.adapters.settings_mcp import MCPSettingsTools
 from tests.support.paths import ROOT
@@ -23,7 +24,7 @@ def test_settings_mcp_contains_only_typed_request_delegation():
         source=inspect.getsource(method)
         assert '.execute(self.raw_credential,' in source
         assert 'self.raw_credential =' not in source
-    for owner in (StationConfigurationInteractor,ProgramBindingInteractor,LabwareConfigurationInteractor,ConsoleActivationInteractor,DeveloperTestInteractor,StationSelectionInteractor):
+    for owner in (StationConfigurationInteractor,ProgramBindingInteractor,LabwareConfigurationInteractor,ConsoleConfigurationActivation,DeveloperTestInteractor,StationSelection):
         assert owner.execute is AuthorizedInteractor.execute
         assert owner.required_capability
 
@@ -76,5 +77,5 @@ def test_station_selection_transport_does_not_restart_or_stop_processes():
     source=inspect.getsource(MCPSettingsTools.select_station_for_next_start)
     assert 'StationSelectionRequest' in source and '.execute(self.raw_credential,' in source
     assert not any(word in source for word in ('subprocess','kill(','Path(','write_text'))
-    source=inspect.getsource(StationSelectionInteractor)
+    source=inspect.getsource(StationSelection)
     assert not any(word in source for word in ('subprocess','host-stop','shutdown','kill('))

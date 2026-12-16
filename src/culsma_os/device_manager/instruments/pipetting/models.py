@@ -3,7 +3,7 @@ from ..execution_models import EnvironmentCondition
 from culsma.pipeline.plan_nodes import PlanStep
 from math import isfinite
 from culsma.common.source import Span
-from culsma_os.device_manager.layout.models import ResolvedContainerRef
+from culsma_os.system.layout.models import ResolvedContainerRef
 from culsma_os.program_manager.models import PendingEffect
 
 

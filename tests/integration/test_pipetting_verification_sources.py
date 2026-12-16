@@ -40,6 +40,11 @@ def test_saved_water_program_preserves_planned_volumes_and_tip_models(tmp_path, 
     execution['pipetting']['mix_with_dispense_tip'] = True
     bindings = {'entry.s0::alloc': dict(labware='source_vessel', well='1'),
                 'entry.s1::alloc': dict(labware='destination_plate', well='1')}
+    # Keep the old bindings as regression input, but supply real independent vessels.
+    for site in range(2, 4 if name == '02b-small-transfer-known-fill' else 3):
+        identity = f'vessel_{site}'
+        layout['labware'][identity] = {**layout['labware']['source_vessel'], 'site': str(site)}
+        execution['capacities_uL'][identity] = 60000
     well_positions = {}
     if name == '02b-small-transfer-known-fill':
         bindings['entry.s2::alloc'] = dict(labware='destination_plate', well='2')
@@ -54,7 +59,7 @@ def test_saved_water_program_preserves_planned_volumes_and_tip_models(tmp_path, 
             f'{row}{column}': f'{row}{column}' for row in 'ABCDEFGH' for column in range(1, 13)
         }
     config = dict(schema='culsma_hamilton_device_v1', device_id='water-offline-contract',
-                  mode='simulation', execution_strategy='batch', layout=layout,
+                  mode='simulation', layout=layout,
                   execution=execution, bindings=bindings, well_positions=well_positions, agent={})
     cfg = tmp_path / 'device.json'
     cfg.write_text(json.dumps(config))

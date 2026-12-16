@@ -60,8 +60,9 @@ class TubeFixture(SeparationContractFixture):
         cap = {'labware': ['rack'], 'holders_per_round': 1, 'exposure_groups': {'rack': [['1'], ['2'], ['3']]},
                'instrument_kind': 'vortexer', 'rate_range_rpm': [100, 1000], 'default_rate_rpm': 600}
         slots = {f'entry.s{i}::alloc': TestAddress('rack', str(i + 1)) for i in range(3)}
-        return self.port, replace(device, processing_capabilities={'vortex': {'vortex': cap}}), slots, {
-            (a.labware, a.well): 2000 for a in slots.values()}, mapper
+        limits = {(a.labware, a.well): 2000 for a in slots.values()}
+        self.port.set_layout(limits)
+        return self.port, replace(device, processing_capabilities={'vortex': {'vortex': cap}}), slots, limits, mapper
 
 
 class HolderFixture(TubeFixture):
@@ -166,7 +167,7 @@ def test_flex_two_plates_exchange_one_dock_without_user_moves(tmp_path, monkeypa
 def test_tube_holder_rounds_keep_environment_and_contents_together():
     from culsma_os.device_manager.instruments.execution_models import (
         EnvironmentCondition, ProcessingMaterialVolume, ThermalHoldIntent)
-    from culsma_os.device_manager.layout.models import ResolvedContainerRef
+    from culsma_os.system.layout.models import ResolvedContainerRef
     refs = tuple(ResolvedContainerRef(n) for n in 'abcd')
     layout = SimpleNamespace(bindings=[SimpleNamespace(reference=r, labware='rack', well=w)
                                        for r, w in zip(refs, '1324')])
@@ -204,16 +205,16 @@ def test_round_completion_requires_the_matching_child_receipts():
 
 
 def test_round_stop_needs_durable_evidence_for_motion_and_processing():
-    from culsma_os.recovery_manager.cancellation import RunCancellationInteractor
+    from culsma_os.lifecycle_manager.run.cancellation import RunCancellation
     parent = SimpleNamespace(effect_id='hold', attempt_id='parent', mode='simulation', context={'description': {}})
     move = SimpleNamespace(effect_id='hold/round/1/load', attempt_id='move')
     process = SimpleNamespace(effect_id='hold/round/1', attempt_id='process')
     receipts = {move.effect_id: SimpleNamespace(evidence_id='returned', outcome='completed')}
     stops = {}
-    cancellation = RunCancellationInteractor(SimpleNamespace(find_evidence=receipts.get, find_stop=stops.get), None)
-    assert cancellation.processing_round_stop(parent, [parent, move, process]) is None
+    cancellation = RunCancellation(SimpleNamespace(find_evidence=receipts.get, find_stop=stops.get), None)
+    assert cancellation.processing_round_stop_proof(parent, [parent, move, process]) is None
     stops['process'] = {'stop_id':'stopped'}
-    assert cancellation.processing_round_stop(parent, [parent, move, process])['child_evidence_ids'] == ['returned','stopped']
+    assert cancellation.processing_round_stop_proof(parent, [parent, move, process])['child_evidence_ids'] == ['returned','stopped']
 
 
 class MultiRackFixture(TubeFixture):
@@ -230,8 +231,9 @@ class MultiRackFixture(TubeFixture):
         if self.operation == 'thermal_hold':
             cap.update(instrument_kind='incubator', temperature_range_celsius=[22,50],
                        environment_conditions={'co2': {'unit':'%', 'minimum':0, 'maximum':100}})
-        return port, replace(device, processing_capabilities={self.operation: {'module': cap}}), slots, {
-            (a.labware, a.well):2000 for a in slots.values()}, mapper
+        limits = {(a.labware, a.well): 2000 for a in slots.values()}
+        port.set_layout(limits)
+        return port, replace(device, processing_capabilities={self.operation: {'module': cap}}), slots, limits, mapper
 
 
 @pytest.mark.integration

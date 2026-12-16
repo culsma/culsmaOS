@@ -41,7 +41,7 @@ consumers; this is not an exhaustive dependency catalogue.
 | Centrifuge balance and batching | `modules/device_manager/instruments/centrifuge/` | Shared `test_load_rounds.py`, `test_processing_pool.py`, scheduler batch tests when their contracts change |
 | Incubator capacity and batching | `modules/device_manager/instruments/incubator/` | Shared rounds/pool tests and affected processing handoffs |
 | Queue or resident control | `modules/program_manager/test_run_queue.py` | `integration/test_resident_host.py`, then console reconnect if the observable status contract changes |
-| Checkpoints or recovery | `modules/program_manager/test_checkpoint*.py`, `modules/recovery_manager/` | Cold restart, original interrupted-run scenario and compatibility with saved state |
+| Checkpoints or recovery | `modules/program_manager/test_checkpoint*.py`, `modules/lifecycle_manager/run/` | Cold restart, original interrupted-run scenario and compatibility with saved state |
 | Material registration | `modules/material_system/` | Affected scheduler/evidence contracts and the original transfer scenario |
 | Driver contract or selection | `modules/driver_framework/` | Owning public driver tests plus affected OS/CLI consumers; verify standalone CLI when that entry is supported |
 | UI behavior | Owning frontend widget/controller tests | Relevant browser/native interaction; unrelated backend changes do not require UI acceptance |

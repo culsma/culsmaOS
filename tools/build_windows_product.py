@@ -7,30 +7,23 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tomllib
-from urllib.parse import urlsplit
 import tarfile
 import zipfile
 
 
+try:
+    from tools.driver_wheels import hamilton_pin, verify_hamilton
+except ModuleNotFoundError:  # Running the build script directly from tools/.
+    from driver_wheels import hamilton_pin, verify_hamilton
+
+
 class WindowsProductBuilder:
     def hamilton_release(self):
-        root = Path(__file__).resolve().parents[1]
-        project = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))['project']
-        dependency, = project['optional-dependencies']['hamilton']
-        name, url = dependency.split(' @ ')
-        asset = urlsplit(url)
-        algorithm, digest = asset.fragment.split('=')
-        if (name != 'culsma-driver-hamilton' or algorithm != 'sha256' or len(digest) != 64
-                or any(c not in '0123456789abcdef' for c in digest)):
-            raise ValueError('Invalid Hamilton release pin')
-        return {'url': url, 'filename': Path(asset.path).name, 'sha256': digest}
+        return hamilton_pin()
 
     def verify_hamilton_wheel(self, wheels):
         release = self.hamilton_release()
-        wheel = wheels / release['filename']
-        if not wheel.is_file() or sha256(wheel.read_bytes()).hexdigest() != release['sha256']:
-            raise ValueError('Hamilton wheel does not match the public release')
+        verify_hamilton(wheels / release['filename'], release)
         return release
 
     def product_wheels(self, wheels):

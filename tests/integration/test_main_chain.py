@@ -8,6 +8,46 @@ from culsma_os.scheduler.access.occupancy import ExecutionPermit, ResourceConfli
 
 class TestMainChain:
 
+    @pytest.mark.parametrize("point", ["checkpoint", "settlement"])
+    def test_resume_after_receipt(self, tmp_path, monkeypatch, point):
+        factory = FakeSessionFactory()
+        app = factory.open(tmp_path)
+        try:
+            app.client.start()
+            run_id = app.client.submit_run(ProgramFixture.request())
+            operations = app.client.lifecycle.operations
+            with monkeypatch.context() as patch:
+                def interrupt(*args):
+                    raise RuntimeError("interrupted checkpoint write")
+
+                if point == "checkpoint":
+                    patch.setattr(operations.state, "mark_ready", interrupt)
+                else:
+                    patch.setattr(operations.resource, "settle", interrupt)
+                interrupted = app.client.run_until_settled(run_id)
+            assert interrupted.status == "needs_reconciliation"
+            first, = factory.ports[0].executions
+            assert operations.evidence.find_attempt_by_id(first).run_id == run_id
+            assert operations.material.get(run_id)[2] == 1
+            resumed = app.client.resume_run(run_id)
+            assert resumed.run_id == run_id
+            assert resumed.status == ("ready" if point == "checkpoint" else "waiting")
+            assert len(app.client.execution.host.restore(resumed.checkpoint)[0]["confirmed"]) == 1
+            assert not operations.resource.occupied()
+            assert operations.repository.connection.execute(
+                "SELECT status FROM os_operations WHERE run_id=?", (run_id,)
+            ).fetchone()[0] == "completed"
+            assert factory.ports[0].executions == [first]
+            assert app.client.resume_run(run_id) == resumed
+            assert app.client.run_until_settled(run_id).status == "completed"
+            assert factory.ports[0].executions[0] == first
+            assert len(set(factory.ports[0].executions)) == len(factory.ports[0].executions) == 2
+            assert operations.material.get(run_id)[2] == 2
+            assert factory.ports[0].remaining == 94
+            assert not operations.resource.occupied()
+        finally:
+            app.close()
+
     def test_simulation_ledger_and_conservation(self, tmp_path):
         factory = FakeSessionFactory()
         app = factory.open(tmp_path)
@@ -87,9 +127,11 @@ class TestMainChain:
         app.close()
         restarted = factory.open(tmp_path)
         try:
-            restarted.client.take_over_run(run_id)
+            decision = restarted.client.take_over_run(run_id)
+            assert (decision.action, decision.reason) == ("wait", "INTENT_WITHOUT_EVIDENCE")
             restarted.client.start()
             assert restarted.client.get_run(run_id).status == "needs_reconciliation"
+            assert restarted.client.resume_run(run_id).status == "needs_reconciliation"
             restarted.client.run_until_settled(run_id)
             assert factory.ports[-1].executions == []
             assert restarted.client.lifecycle.operations.resource.occupied()
@@ -116,7 +158,8 @@ class TestMainChain:
         app.close()
         restarted = factory.open(tmp_path)
         try:
-            restarted.client.take_over_run(run_id)
+            decision = restarted.client.take_over_run(run_id)
+            assert (decision.action, decision.reason) == ("continue", "REGISTERED_EVIDENCE")
             restarted.client.start()
             assert restarted.client.get_run(run_id).status == "ready"
             assert factory.ports[-1].executions == []

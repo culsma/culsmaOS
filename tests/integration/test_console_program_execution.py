@@ -31,6 +31,42 @@ def test_console_submit_retries_create_one_run(tmp_path):
     finally:resident.stop()
 
 
+def test_console_resume_repairs_checkpoint_once(tmp_path, monkeypatch):
+    from culsma_os.program_manager.interactors.run_state import RunStateInteractor
+
+    original = RunStateInteractor.mark_ready
+    def interrupt_once(state, run_id, resolution):
+        monkeypatch.setattr(RunStateInteractor, 'mark_ready', original)
+        raise RuntimeError('interrupted checkpoint write')
+
+    monkeypatch.setattr(RunStateInteractor, 'mark_ready', interrupt_once)
+    gates = GateSessionFactory()
+    gates.release.set()
+    resident = ResidentHarness(tmp_path, gates).start()
+    server = ConsoleApplicationFactory().build(ConsoleSettings(resident.endpoint, 0,
+        program_root=ROOT/'examples/transfer', program_store=tmp_path/'snapshots'))
+    try:
+        with ConsoleHTTPHarness(server) as console:
+            headers = session_headers(console)
+            _, run_id = inspect_and_submit(console, headers)
+            resident.wait(lambda: resident.status(run_id)['status'] == 'needs_reconciliation')
+            _, _, view = console.request('GET', '/api/v1/runs/' + run_id)
+            assert 'resume' in view['data']['user_guidance']['actions']
+            first, = gates.ports[0].executions
+            command = {'action':'resume', 'run_id':run_id, 'request_id':'resume-checkpoint'}
+            for _ in range(2):
+                assert console.request('POST', '/api/v1/programs', headers, command)[0] == 200
+            resident.wait(lambda: resident.status(run_id)['status'] == 'completed')
+            _, _, view = console.request('POST', '/api/v1/programs', headers, {**command, 'action':'control-status'})
+            assert view['data']['acknowledgement']['status'] == 'applied'
+            assert gates.ports[0].calls == 2
+            assert gates.ports[0].executions.count(first) == 1
+            with sqlite3.connect(resident.context.database_path) as db:
+                assert db.execute('SELECT count(*) FROM os_run_commands').fetchone()[0] == 1
+    finally:
+        resident.stop()
+
+
 def test_console_controls_preserve_unknown_head(tmp_path):
     gates=GateSessionFactory(unknown=True);gates.release.set()
     resident=ResidentHarness(tmp_path,gates).start()
@@ -52,6 +88,8 @@ def test_console_controls_preserve_unknown_head(tmp_path):
                 code,_,view=console.request('POST','/api/v1/programs',headers,receipt)
                 return code==200 and view['data']['acknowledgement']['status'] in {'applied','rejected'}
             resident.wait(settled)
+            assert console.request('POST','/api/v1/programs',headers,receipt)[2]['data']['acknowledgement']['status']=='rejected'
+            assert 'resume' not in console.request('GET','/api/v1/runs/'+run_id)[2]['data']['user_guidance']['actions']
             assert resident.status(run_id)['status']=='needs_reconciliation'
             assert resident.status(successor)['status']=='ready'
             assert len(gates.ports[0].executions)==executions

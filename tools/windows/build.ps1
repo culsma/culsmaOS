@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)][string]$LanguageSource,
     [Parameter(Mandatory=$true)][string]$SourceManifest,
     [Parameter(Mandatory=$true)][string]$Output,
-    [string]$Root = 'C:\CulsmaBuild'
+    [string]$Root = 'C:\CulsmaBuild',
+    [string]$HamiltonWheel
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -29,9 +30,15 @@ New-Item -ItemType Directory -Path $wheels | Out-Null
 Invoke-Checked $python @('-m','pip','wheel','--no-deps','--wheel-dir',$wheels,$LanguageSource,$source)
 Push-Location (Join-Path $source 'tools')
 try {
-    $driverUrl = & $python -c "from build_windows_product import WindowsProductBuilder; print(WindowsProductBuilder().hamilton_release()['url'])"
+    $driverUrl = & $python -c "from build_windows_product import WindowsProductBuilder; print(WindowsProductBuilder().hamilton_release()['url'] or '')"
     if ($LASTEXITCODE -ne 0) { throw 'Could not read the pinned Hamilton wheel.' }
-    Invoke-Checked $python @('-m','pip','download','--no-deps','--require-hashes','--dest',$wheels,$driverUrl)
+    if ($HamiltonWheel) {
+        Copy-Item -LiteralPath $HamiltonWheel -Destination $wheels
+    } elseif ($driverUrl) {
+        Invoke-Checked $python @('-m','pip','download','--no-deps','--require-hashes','--dest',$wheels,$driverUrl)
+    } else {
+        throw 'Pass -HamiltonWheel for an unpublished driver build.'
+    }
 } finally { Pop-Location }
 $redist = Get-ChildItem 'C:\BuildTools\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT' -Directory | Sort-Object FullName | Select-Object -Last 1
 if (!$redist) { throw 'MSVC x64 runtime is missing.' }

@@ -2,7 +2,7 @@ import sqlite3
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
-from culsma_os.lifecycle_manager.station_service import StationServiceRepository, StationServiceInteractor
+from culsma_os.lifecycle_manager.station_service import StationServiceRepository, StationService
 from culsma_os.program_manager.adapters.resident import ResidentProtocolAdapter
 from culsma_os.program_manager.interactors.resident import ResidentCommandInteractor
 
@@ -14,14 +14,14 @@ def fixture(tmp_path):
     port.submit.return_value={'state':'accepted'}
     port.inspect.return_value={'state':'completed'}
     configuration=SimpleNamespace(fingerprint='configuration-one')
-    service=StationServiceInteractor(StationServiceRepository(connection),port,configuration)
+    service=StationService(StationServiceRepository(connection),port,configuration)
     request={'action':'initialize','request_id':'one','method_id':'initialize','bundle_sha256':'digest','acknowledge_clearance':True}
     return db,service,port,request,Mock()
 
 def test_duplicate_after_restart_observes_original_job(fixture):
     db,service,port,request,idle=fixture
     assert service.execute(request,idle)['state']=='accepted'
-    service=StationServiceInteractor(StationServiceRepository(sqlite3.connect(db)),port,service.configuration)
+    service=StationService(StationServiceRepository(sqlite3.connect(db)),port,service.configuration)
     assert service.execute(request,idle)['state']=='completed'
     assert service.execute(request,idle)['state']=='completed'
     assert port.submit.call_count==1 and port.inspect.call_count==1
@@ -81,7 +81,7 @@ def test_cancel_releases_service_and_retains_history_after_restart(fixture):
     service.require_settled()
     port.cancel.assert_called_once()
     assert idle.call_count == 1  # Cancellation cannot require the station to be released first.
-    service = StationServiceInteractor(StationServiceRepository(sqlite3.connect(db)), port, service.configuration)
+    service = StationService(StationServiceRepository(sqlite3.connect(db)), port, service.configuration)
     for action in ('status', 'cancel', 'initialize'):
         assert service.execute({**request, 'action': action}, idle) == result
     port.cancel.assert_called_once()

@@ -108,6 +108,31 @@ def test_idle_station_can_change_stock_from_another_run_store(tmp_path):
             host.stop()
 
 
+def test_resume_posts_interrupted_consumption_before_next_action(tmp_path, monkeypatch):
+    station = Station(tmp_path)
+    app = station.factory.build(station.context('owner', 'shared', 'one'))
+    try:
+        app.client.start()
+        run_id = app.client.submit_run(ProgramFixture.request())
+        def interrupted(*args):
+            raise RuntimeError('after journal commit')
+        with monkeypatch.context() as patch:
+            patch.setattr(app.system.state.usage, 'record', interrupted)
+            assert app.client.run_until_settled(run_id).status == 'needs_reconciliation'
+        pending, = app.system.journal.pending_for_device('fake')
+        assert pending.evidence.consumed_resources == {'tips': 1}
+        assert not app.system.state.usage.inventory.recorded(pending.evidence, 'fake')
+        assert app.client.resume_run(run_id).status == 'ready'
+        assert not app.system.journal.pending_for_device('fake')
+        assert app.system.state.usage.inventory.recorded(pending.evidence, 'fake')
+        assert app.system.state.get()['consumables']['tips']['known_consumed'] == 1
+        assert len(app.host.gateway.port.executions) == 1
+        assert app.client.run_until_settled(run_id).status == 'completed'
+        assert app.system.state.get()['consumables']['tips']['known_consumed'] == 2
+    finally:
+        app.close()
+
+
 def test_unposted_receipt_remains_with_owner_across_restarts(tmp_path, monkeypatch):
     from culsma.runtime.state import init_state
 

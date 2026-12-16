@@ -33,7 +33,7 @@ def test_generic_declarations_project_plan_and_bind_without_changing_language_ki
     import sqlite3
     from culsma_os.program_manager.placement.loading_plan import WorkspacePlanningInteractor
     from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
-    from culsma_os.device_manager.layout.models import WorkspaceAddress
+    from culsma_os.system.layout.models import WorkspaceAddress
     from culsma_os.program_manager.repositories.address_bindings import SqliteSpaceRepository
     from culsma_os.program_manager.interactors.setup_requirements import SetupDeclarationProjectionInteractor
     source = tmp_path / 'generic.culs'

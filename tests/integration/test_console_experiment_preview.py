@@ -1,5 +1,8 @@
 """Preview is an offline proposal; confirmed loading remains the dispatch gate."""
 import json
+from dataclasses import replace
+
+import pytest
 from tests.support.integration.shared_setup import SharedSetupHarness
 
 
@@ -63,24 +66,40 @@ def test_preview_rejects_missing_auth_and_invalid_protocol_stays_unsubmitted(tmp
         assert not shared.backend.calls and not shared.client.execute({'action':'runs'})['runs']
 
 
-def test_preview_and_final_plan_reuse_configured_positions(tmp_path):
+@pytest.mark.parametrize('profile', ['automatic', 'assigned', 'invalid'])
+def test_preview_and_final_plan_use_only_program_scoped_bindings(tmp_path, profile):
     shared = SharedSetupHarness(tmp_path, submit=False, programs=True)
     config = json.loads(shared.context.config_path.read_text())
-    # Both tubes fit either location; the configured order deliberately differs
-    # from catalogue order. Do not silently exchange source and destination.
-    config['bindings'] = {'entry.s0::alloc': {'labware':'destination_plate','well':'1'},
+    # A device file can reference a removed vessel from an unrelated program.
+    config['bindings'] = {'entry.s0::alloc': {'labware':'removed_plate','well':'1'},
                           'entry.s1::alloc': {'labware':'source_vessel','well':'1'}}
     shared.context.config_path.write_text(json.dumps(config))
+    expected = {'entry.s0::alloc': {'labware':'source_vessel','well':'1'},
+                'entry.s1::alloc': {'labware':'source_other','well':'1'}}
+    if profile != 'automatic':
+        expected = dict(zip(expected, reversed(list(expected.values()))))
+        if profile == 'invalid':
+            expected['entry.s0::alloc'] = {'labware':'destination_plate', 'well':'1'}
+        path = tmp_path/'programs.json'
+        path.write_text(json.dumps({'schema':'culsma_program_workspaces_v1', 'profiles':[
+            {'id':'assigned','program':'transfer.culs','bindings':expected,'routes':{}}]}))
+        shared.context = replace(shared.context, workspace_config_path=path)
+        shared.settings = replace(shared.settings, context=shared.context)
     with shared:
         view = preview(shared)
-        assert view['preparation']['plan']['bindings'] == config['bindings']
+        if profile == 'invalid':
+            assert view['preparation']['status'] == 'blocked'
+            assert view['preparation']['diagnostic'] == 'SETUP_NO_FEASIBLE_LOCATION'
+            assert not shared.backend.calls
+            return
+        assert view['preparation']['plan']['bindings'] == expected
         code, _, response = shared.http.request('POST','/api/v1/programs',shared.headers,
             {'action':'submit','program_id':'transfer.culs','snapshot_id':view['snapshot_id'],
              'request_id':'preserve-sites','configuration_fingerprint':view['preparation']['configuration_fingerprint']})
         assert code == 200, response
         run = response['data']['run']['run_id']
         shared.wait(lambda:shared.status(run)['status']=='awaiting_setup')
-        assert shared.client.execute({'action':'setup-show','run_id':run})['bindings'] == config['bindings']
+        assert shared.client.execute({'action':'setup-show','run_id':run})['bindings'] == expected
         assert not shared.backend.calls
 
 

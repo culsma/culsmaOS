@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip('mcp.server.mcpserver')
 from starlette.testclient import TestClient
 from culsma_os.console.models import ConsoleSettings
-from culsma_os.lifecycle_manager.station_service import StationServiceInteractor, StationServiceRepository
+from culsma_os.lifecycle_manager.station_service import StationService, StationServiceRepository
 from culsma_os.program_manager.adapters.resident import ResidentClientAdapter
 from culsma_os.remote_access.adapters.console_http import RemoteConsoleHTTP
 from culsma_os.remote_access.adapters.identity import FileRemoteIdentityAdapter
@@ -22,7 +22,7 @@ def test_authenticated_initialization_reconciles_once(tmp_path, monkeypatch, los
     port.describe.return_value = {'mode': 'physical', 'methods': [{'method_id': 'initialize', 'bundle_sha256': 'digest'}]}
     port.submit.return_value = {'state': 'accepted'}
     port.inspect.return_value = {'state': 'completed', 'scope': 'initialization_only'}
-    service = StationServiceInteractor(StationServiceRepository(sqlite3.connect(
+    service = StationService(StationServiceRepository(sqlite3.connect(
         tmp_path / 'services.db', check_same_thread=False)), port,
         SimpleNamespace(fingerprint='configuration-one'))
     enabled = [False]

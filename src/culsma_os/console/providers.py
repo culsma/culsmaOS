@@ -19,7 +19,7 @@ from culsma_os.program_manager.interactors.source import ProgramSourceInteractor
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
 from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
 from culsma_os.program_manager.repositories.sources import FileProgramSourceRepository
-from culsma_os.lifecycle_manager.interactors import ConsoleActivationInteractor
+from culsma_os.lifecycle_manager.settings.configuration_activation import ConsoleConfigurationActivation
 from .adapters.http import ConsoleHTTPServer
 from culsma_os.program_manager.interactors.setup_interaction import SetupInteractionInteractor, SetupConfirmationInteractor, AutomationObservationInteractor
 
@@ -41,10 +41,10 @@ class ConsoleApplicationFactory:
         if path is None:
             return None
         from culsma_os.lifecycle_manager.repository import FileStationSelectionRepository
-        from culsma_os.lifecycle_manager.interactors import StationSelectionInteractor
+        from culsma_os.lifecycle_manager.settings.station_selection import StationSelection
         catalogue=json.loads(os.environ['CULSMA_OS_STATION_PROFILES'])
         repository=FileStationSelectionRepository(Path(path),catalogue,catalogue[0]['id'])
-        return StationSelectionInteractor(tokens,repository,os.environ['CULSMA_OS_PRODUCT_PROFILE'],
+        return StationSelection(tokens,repository,os.environ['CULSMA_OS_PRODUCT_PROFILE'],
             ConsoleCommandInteractor(ResidentClientAdapter(settings.socket_path,timeout=3)))
 
     def build_view_interaction(self, settings, tokens, observation, documents=None):
@@ -114,14 +114,14 @@ class ConsoleApplicationFactory:
         from culsma_os.system.supply_replacement import SupplyInteractionInteractor
         from culsma_os.system.operator_requests import ConsoleWorkspaceStateInteractor
         from culsma_os.developer_tools.interactors import DeveloperTestInteractor
-        from culsma_os.lifecycle_manager.interactors import ConsoleWorkflowSimulationSettingInteractor
-        from culsma_os.device_manager.layout.floor_plan import ConsoleFloorPlanInteractor
+        from culsma_os.lifecycle_manager.settings.workflow_simulation import ConsoleWorkflowSimulationSetting
+        from culsma_os.system.layout.floor_plan import ConsoleFloorPlanInteractor
         from culsma_os.device_manager.instruments.station_settings import ConsoleInstrumentSettings
         return self.observe_operations(settings, ConsoleHTTPServer(settings, ConsoleCommandInteractor(ResidentClientAdapter(settings.socket_path,timeout=3)),
             StationConfigurationInteractor(tokens,repository,profiles,OSApplicationFactory().execution_factory),ConsoleSessionInteractor(tokens),
             ConsoleProgramInteractor(tokens,source,ResidentClientAdapter(settings.socket_path,timeout=10),{"installation":self.installation_source(settings)}),
             ProgramBindingInteractor(tokens,repository,profiles,source),
-            ConsoleActivationInteractor(tokens,ConfigurationDraftInteractor(repository,profiles),ResidentClientAdapter(settings.socket_path,timeout=10)),
+            ConsoleConfigurationActivation(tokens,ConfigurationDraftInteractor(repository,profiles),ResidentClientAdapter(settings.socket_path,timeout=10)),
             SetupInteractionInteractor(tokens,ResidentClientAdapter(settings.socket_path,timeout=10)),
             SetupConfirmationInteractor(tokens,ResidentClientAdapter(settings.socket_path,timeout=10)),
             LabwareConfigurationInteractor(tokens,repository,ResidentClientAdapter(settings.socket_path,timeout=10)),
@@ -132,15 +132,15 @@ class ConsoleApplicationFactory:
             file_workspace=self.build_workspace(tokens,source),
             developer_tests=DeveloperTestInteractor(tokens,ResidentClientAdapter(settings.socket_path,timeout=10)),
             instrument_profiles=self.build_instrument_profiles(settings,tokens,repository),
-            workflow_simulation=ConsoleWorkflowSimulationSettingInteractor(
+            workflow_simulation=ConsoleWorkflowSimulationSetting(
                 tokens, ResidentClientAdapter(settings.socket_path,timeout=10)),
             instrument_settings=ConsoleInstrumentSettings(tokens, repository, ResidentClientAdapter(settings.socket_path,timeout=10)),
             floor_plan=ConsoleFloorPlanInteractor(tokens, ResidentClientAdapter(settings.socket_path,timeout=10))))
 
     def build_mcp(self, settings, profiles=None, *, tokens=None):
         settings = ConsoleStorage.bind(settings)
-        from culsma_os.lifecycle_manager.console_service import ConsoleStationServiceInteractor
-        from culsma_os.lifecycle_manager.interactors import ConsoleWorkflowSimulationSettingInteractor
+        from culsma_os.lifecycle_manager.console_service import ConsoleStationService
+        from culsma_os.lifecycle_manager.settings.workflow_simulation import ConsoleWorkflowSimulationSetting
         from .adapters.mcp import MCPServerAdapter
         from .interactors import MCPHostInteractor
         if tokens is None:
@@ -165,13 +165,13 @@ class ConsoleApplicationFactory:
             AutomationObservationInteractor(tokens,ConsoleCommandInteractor(resident)),view_reads,view_requests,SupplyInteractionInteractor(tokens,resident),self.build_files(settings,tokens,source),file_workspace=self.build_workspace(tokens,source),
             configuration=StationConfigurationInteractor(tokens,repository,profiles,OSApplicationFactory().execution_factory),
             bindings=ProgramBindingInteractor(tokens,repository,profiles,source),
-            activation=ConsoleActivationInteractor(tokens,ConfigurationDraftInteractor(repository,profiles),resident),
+            activation=ConsoleConfigurationActivation(tokens,ConfigurationDraftInteractor(repository,profiles),resident),
             labware=LabwareConfigurationInteractor(tokens,repository,resident),
             developer_tests=DeveloperTestInteractor(tokens,resident),
             station_selection=self.build_station_selection(settings,tokens),
             instrument_profiles=self.build_instrument_profiles(settings,tokens,repository),
-            workflow_simulation=ConsoleWorkflowSimulationSettingInteractor(tokens,resident),
-            station_service=ConsoleStationServiceInteractor(tokens,resident),
+            workflow_simulation=ConsoleWorkflowSimulationSetting(tokens,resident),
+            station_service=ConsoleStationService(tokens,resident),
             setup_confirmation=SetupConfirmationInteractor(tokens,resident), software_updates=updates,
             workspace_state=ConsoleWorkspaceStateInteractor(tokens,resident))
         return MCPHostInteractor(tokens,self.observe_operations(settings,bridge))

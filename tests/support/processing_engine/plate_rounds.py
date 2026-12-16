@@ -27,7 +27,9 @@ class FourPlates(SeparationContractFixture):
                            labware_geometries={p: (8, 12) for p in plates})
         slots = {f'entry.s{2+3*i}::well::A1::alloc': TestAddress(p, 'A1') for i, p in enumerate(plates)}
         slots['entry.s0::alloc'] = TestAddress('source', '1')
-        return self.port, snapshot, slots, {(a.labware, a.well): 2200 for a in slots.values()}, mapper
+        limits = {(a.labware, a.well): 2200 for a in slots.values()}
+        self.port.set_layout(limits, plates)
+        return self.port, snapshot, slots, limits, mapper
 
 
 class ShakerFixture(FourPlates):

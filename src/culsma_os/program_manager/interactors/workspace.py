@@ -80,7 +80,7 @@ class ProgramWorkspaceCatalogInteractor:
             fingerprint = self.codec.fingerprint(compiled.plan)
             if fingerprint in catalog:
                 raise ValueError('WORKSPACE_PROGRAM_AMBIGUOUS')
-            catalog[fingerprint] = {**profile, 'plan_fingerprint': fingerprint}
+            catalog[fingerprint] = {**profile, 'plan_fingerprint': fingerprint, 'origin': 'program'}
         self.catalog = catalog
 
     def resolve(self, plan):

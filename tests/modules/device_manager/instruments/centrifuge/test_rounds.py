@@ -6,7 +6,7 @@ from culsma.runtime.state import init_state
 from culsma_os.device_manager.instruments.centrifuge.rounds import best_cover, choose_rounds, plan_spin_rounds
 from culsma_os.device_manager.instruments.execution_models import CentrifugeIntent
 from culsma_os.driver_framework.models import DeviceRounds
-from culsma_os.device_manager.layout.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
+from culsma_os.system.layout.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
 from tests.support.processing_engine.plate_rounds import FourPlates
 
 

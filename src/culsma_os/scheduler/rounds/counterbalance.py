@@ -1,4 +1,4 @@
-"""Issue a stepwise spin only after its auxiliary transfers are acknowledged."""
+"""Issue a spin only after its auxiliary transfers are acknowledged."""
 from collections import Counter
 from dataclasses import dataclass, replace
 

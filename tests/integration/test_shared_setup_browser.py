@@ -23,4 +23,4 @@ def test_browser_observes_real_mcp_edits_and_operator_confirms_loading(tmp_path,
             str(ROOT/'tests/modules/console/goldens/run-setup-1280.png')],env=env,capture_output=True,text=True,timeout=60,cwd=ROOT)
         assert result.returncode==0,result.stderr
         shared.wait(lambda:shared.status(shared.run_id)['status']=='completed')
-        assert len(shared.backend.calls)==2
+        assert len(shared.backend.calls) == 1 and len(shared.backend.calls[0][0].report['member_step_ids']) == 2

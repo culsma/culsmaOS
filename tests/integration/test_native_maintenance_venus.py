@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from culsma_os.lifecycle_manager.station_service import StationServiceInteractor, StationServiceRepository
+from culsma_os.lifecycle_manager.station_service import StationService, StationServiceRepository
 
 
 class NativeTestVenus:
@@ -51,7 +51,7 @@ def test_bundle_execute_trace_and_cancel(tmp_path, mode, failure):
     port = HamiltonNativeMaintenanceInteractor(backend)
     db = tmp_path / 'os.db'
     configuration = SimpleNamespace(fingerprint='config')
-    service = StationServiceInteractor(StationServiceRepository(sqlite3.connect(db)), port, configuration, native_debug_enabled=True)
+    service = StationService(StationServiceRepository(sqlite3.connect(db)), port, configuration, native_debug_enabled=True)
     idle = lambda: None
     bundle = service.execute({'action': 'prepare-native', 'debug_reason': 'Investigate channel recovery', 'mode': mode, 'entrypoint': 'maintenance.hsl',
         'files': [{'path': 'maintenance.hsl', 'data_base64': base64.b64encode(b'// test only').decode()}]}, idle)
@@ -72,6 +72,6 @@ def test_bundle_execute_trace_and_cancel(tmp_path, mode, failure):
     page = service.execute({'action': 'native-logs', 'request_id': 'native-one', 'stream': 'trace'}, idle)
     assert b'Execute method - start' in base64.b64decode(page['content'])
     assert vendor.starts == 1
-    restored = StationServiceInteractor(StationServiceRepository(sqlite3.connect(db)), port, configuration, native_debug_enabled=True)
+    restored = StationService(StationServiceRepository(sqlite3.connect(db)), port, configuration, native_debug_enabled=True)
     assert restored.execute(request, idle) == result
     assert vendor.starts == 1

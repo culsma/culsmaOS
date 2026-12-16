@@ -7,7 +7,7 @@ from culsma_os.program_manager.interactors.semantics import HostedRuntimeInterac
 from culsma_os.program_manager.interactors.verification import CheckpointVerificationInteractor
 from tests.support.common import FakeSessionFactory, ProgramFixture
 import culsma_os.program_manager.interactors.semantics as semantics
-from tests.support.recovery_manager.review_boundaries import ChangedSessionFactory
+from tests.support.lifecycle_manager.review_boundaries import ChangedSessionFactory
 
 
 class TestReviewBoundaries:

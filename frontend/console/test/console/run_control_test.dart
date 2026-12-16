@@ -107,6 +107,30 @@ void main() {
       c.dispose();
     },
   );
+  testWidgets('recheck resumes the same run once', (tester) async {
+    final api = ControlApi();
+    final c = NativeRunControlInteractor(api, MemoryConsoleMutationRepository());
+    final run = {
+      'run_id': 'run',
+      'status': 'needs_reconciliation',
+      'user_guidance': {
+        'actions': ['resume', 'open_workstation'],
+      },
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: NativeRunControlPanel(controller: c, run: run)),
+      ),
+    );
+    expect(find.text('Cancel run'), findsOneWidget);
+    await tester.tap(find.text('Recheck and resume'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recheck and resume'), findsNothing);
+    expect(api.writes, 1);
+    expect(api.payload?['action'], 'resume');
+    expect(api.payload?['run_id'], 'run');
+    c.dispose();
+  });
   test(
     'file store retains controls without credentials and rejects identity replacement',
     () async {

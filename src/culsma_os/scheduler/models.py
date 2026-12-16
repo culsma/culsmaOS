@@ -1,6 +1,5 @@
 from dataclasses import dataclass
-from typing import Protocol, TYPE_CHECKING
-from enum import Enum
+from typing import Protocol
 from culsma_os.program_manager.models import RunRecord
 
 
@@ -15,10 +14,11 @@ class OperationConditionPort(Protocol):
     def before_effect(self, run_id, pending) -> bool: ...
     def after_effect(self, run_id, pending) -> None: ...
 
+    def resume_operations(self, run_id, operations): ...
 
-class ExecutionMode(str, Enum):
-    STEPWISE = "stepwise"
-    BATCH = "batch"
+
+class RestartPreparationPort(Protocol):
+    def prepare(self, run_id: str) -> RunRecord | None: ...
 
 
 class RunExecutionPort(Protocol):
@@ -27,9 +27,11 @@ class RunExecutionPort(Protocol):
     def execute(self, run_id: str) -> RunRecord: ...
 
 
-if TYPE_CHECKING:
-    from culsma_os.recovery_manager.models import RecoveryDecision
-
-
 class ExecutionRecoveryPort(Protocol):
-    def reconcile(self, run_id: str) -> "RecoveryDecision | None": ...
+    """Reconcile recorded effects regardless of the driver submission format."""
+
+    interrupted: RestartPreparationPort
+
+    def reconcile(self, run_id: str) -> RunRecord | None: ...
+
+    def record_completion(self, effect_id: str) -> None: ...

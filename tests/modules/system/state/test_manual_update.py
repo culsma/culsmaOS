@@ -474,10 +474,10 @@ def test_manager_settlement_repairs_interrupted_posting_without_replaying_or_red
         inventory = InventoryUsageInteractor(s.inventory)
         usage = ConsumableUsage(inventory, s.guard)
         journal = EvidenceInteractor(SqliteEvidenceRepository(connection), None, usage)
-        from culsma_os.lifecycle_manager.interactors import RunFinalizationInteractor
+        from culsma_os.lifecycle_manager.run.finalization import RunFinalization
         manager = SystemStateManager(s.entry.state, device=s.snapshot, evidence=journal, usage=usage)
         access = ResourceOccupancy(SqliteOccupancyRepository(connection), manager)
-        finalization = RunFinalizationInteractor(None, None, None, None, None, access, journal)
+        finalization = RunFinalization(None, None, None, None, None, access, journal)
         plan = SimpleNamespace(context=PlanContext('r', 'robot', 'physical', 'config-a', 'layout', 'cal', ('arm',)),
             effect_id='e', intent=SimpleNamespace(step_id='step'),
             description={'resource_requirements': {'tips': 2}, 'resource_positions': {'tips': ['1','2']}})

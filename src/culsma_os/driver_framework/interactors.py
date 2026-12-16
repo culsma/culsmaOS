@@ -9,7 +9,7 @@ from culsma_os.device_manager.models import DeviceAccessPort
 from contextlib import contextmanager
 from importlib.metadata import entry_points
 from typing import Iterator, cast
-from culsma_os.device_manager.layout.models import MotionDevicePort
+from culsma_os.system.layout.ports import MotionDevicePort
 from culsma.driver.base import Driver
 from culsma.driver.stub import StubDriver
 from .models import DriverBuildContext, DriverFactory, DriverLoadError
@@ -95,12 +95,15 @@ class DriverGatewayInteractor:
             self.feedback.freeze(description, context, "operation", (intent.step_id,)))
 
     @property
-    def preferred_execution_mode(self):
-        return getattr(self.port, 'execution_mode', 'stepwise')
+    def method_compiler(self):
+        # A driver can publish a compiler for this device layout. Older drivers
+        # implement the optional preparation interface directly on their port.
+        compiler = getattr(self.port, 'method_compiler', self.port)
+        return compiler if callable(getattr(compiler, 'prepare_batch', None)) else None
 
     def prepare_batch(self, effect_id, intent, context, bindings):
         from .models import BatchDeviceExecutionPort
-        port = cast(BatchDeviceExecutionPort, self.port)
+        port = cast(BatchDeviceExecutionPort, self.method_compiler)
         if not callable(getattr(port, 'prepare_batch', None)):
             raise ValueError('BATCH_DEVICE_UNSUPPORTED')
         self.device.validate_ready(context)
@@ -402,6 +405,8 @@ class NormalizedReceiptInteractor:
                 details.pop('faults', None)
         elif not matches:
             details.pop('faults', None)
+        if (not matches or value.get("outcome") != "unknown" or "fault_contract_error" in details):
+            details.pop("restart_candidate", None)
         # Enrich only validated evidence after resolving identity and outcome.
         issues = self.reporter.enrich(details.get('faults', ()), OperationKind.DEVICE_EXECUTE)
         if issues:
@@ -530,6 +535,8 @@ class FeedbackContractInteractor:
             reason = "FEEDBACK_UNIT_MISMATCH"
         if payload.get("covered_step_ids", contract["covered_step_ids"]) != contract["covered_step_ids"]:
             reason = "FEEDBACK_COVERAGE_INVALID"
+        if reason:
+            payload.pop("restart_candidate", None)
         payload["os_feedback"] = {
             "execution_status": status,
             "completion_unit": contract["completion_unit"],

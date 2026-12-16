@@ -54,7 +54,9 @@ class NativeRunControlPanel extends StatelessWidget {
                             : Icons.stop,
                       ),
                       label: Text(
-                        '${action[0].toUpperCase()}${action.substring(1)} run',
+                        action == 'resume' && c.canRecheck(run)
+                            ? 'Recheck and resume'
+                            : '${action[0].toUpperCase()}${action.substring(1)} run',
                       ),
                     ),
                 ],
@@ -93,7 +95,11 @@ class NativeRunControlPanel extends StatelessWidget {
                 Text(
                   '${row['action']} · ${row['status'] ?? 'pending'} · ${row['request_id']}',
                 ),
-              if (run['status'] == 'needs_reconciliation')
+              if (c.canRecheck(run))
+                const Text(
+                  'Check the workstation before resuming. The worker will verify the checkpoint before continuing.',
+                )
+              else if (run['status'] == 'needs_reconciliation')
                 const Text(
                   'The execution result is unresolved. Cancel can release the workstation after the device confirms it has stopped. The original experiment result is preserved.',
                 ),

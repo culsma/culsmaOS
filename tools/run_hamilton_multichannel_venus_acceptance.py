@@ -48,7 +48,7 @@ def load_acceptance_wheels(root):
 def acceptance_case(base, name):
     config = deepcopy(base)
     config.update(mode='simulation', execution_selection={'mode':'simulation','simulator':'venus'},
-                  execution_strategy='batch', device_id='multichannel-acceptance-' + name)
+                  device_id='multichannel-acceptance-' + name)
     config['processing'] = {'magnet': config['processing']['magnet']}
     config['processing']['magnet']['execution'] = 'venus_simulation'
     channels = [2,4,6] if name == 'sparse' else list(range(1,9))

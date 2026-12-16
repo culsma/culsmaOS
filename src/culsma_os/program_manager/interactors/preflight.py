@@ -62,7 +62,7 @@ class ProgramPreflightInteractor:
         self.max_rounds = max_rounds
         self.motion, self.conditions = motion, conditions
 
-    def inspect(self, plan, state, scope_id, *, workflow=None, counterbalance=None, current=None):
+    def inspect(self, plan, state, scope_id, *, workflow=None, counterbalance=None, current=None, completed=()):
         if current is None and self.read_state is not None:
             current = self.read_state()
         # A concurrent preview or a subsequent batch must never see this ledger.
@@ -81,6 +81,7 @@ class ProgramPreflightInteractor:
         if workflow is not None:
             data["workflow_simulation"] = workflow
         effects = PreflightEffectInteractor(data, projection, local)
+        effects.completed = tuple(completed)
         effects.inventory = inventory
         effects.motion_projection = None
         if self.motion is not None:
@@ -102,6 +103,8 @@ class ProgramPreflightInteractor:
                     effects.retained_conditions, effects.motion_projection)
             except ValueError as error:
                 effects.diagnostics.append(Diagnostic("PREFLIGHT_CONDITION_RELEASE_REJECTED", str(error), plan.span))
+        if effects.cursor != len(effects.completed):
+            raise ValueError('BATCH_REPLAY_MISMATCH')
         diagnostics = [*effects.diagnostics, *(d for d in result.diagnostics if d.severity == "error")]
         if not result.ok and not any(d.severity == "error" for d in diagnostics):
             diagnostics.append(Diagnostic("PREFLIGHT_PROJECTION_INCOMPLETE", "Model projection did not finish", plan.span))
@@ -149,9 +152,18 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
         self.counterbalance_plan = None
         self.checked_effects = 0
         self.inventory = None
+        self.completed = ()
         self.transfer_checks = []
         self.centrifuge_balance_estimates = []
         self.retained_conditions = ()
+
+    def already_completed(self, unit):
+        if self.cursor >= len(self.completed):
+            return False
+        if unit.effect_id != self.completed[self.cursor]:
+            raise ValueError('BATCH_REPLAY_MISMATCH')
+        self.cursor += 1
+        return True
 
     def validate(self, pending):
         self.checked_effects += 1
@@ -207,12 +219,15 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
             return simulated
         if step.op in self.bootstrap_ops:
             return DriverResult(True, "PREFLIGHT_DECLARATION", {"internal": True})
-        self.validate(self.prepare_effect(step))
+        pending = self.prepare_effect(step)
+        if not self.already_completed(pending):
+            self.validate(pending)
         return DriverResult(True, "PREFLIGHT_PROJECTED", {"projection_only": True})
 
     def execute_group(self, request):
         pending = self.prepare_group_effect(request)
-        for member in pending.members:
-            self.validate(member)
+        if not self.already_completed(pending):
+            for member in pending.members:
+                self.validate(member)
         return GroupDriverResult(request.source_member_ids,
             tuple(DriverResult(True, "PREFLIGHT_PROJECTED", {"projection_only": True}) for member in pending.members))

@@ -1,5 +1,5 @@
 """Read the loaded device layout without opening a device session."""
-from culsma_os.driver_framework.models import ConfiguredLayoutReadPort
+from culsma_os.system.layout.ports import ConfiguredLayoutReadPort
 
 
 class ConfiguredLayoutInteractor:

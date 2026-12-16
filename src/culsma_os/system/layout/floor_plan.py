@@ -3,7 +3,7 @@ import re
 
 from culsma_os.auth.interactors import AuthorizedInteractor
 from culsma_os.device_manager.instruments.station_settings import instrument_identity
-from ..configuration.models import ConfigurationError
+from culsma_os.device_manager.configuration.models import ConfigurationError
 
 
 KINDS = ("centrifuge", "incubator", "washer", "dispenser", "shaker", "magnet", "temperature", "vortexer", "other")

@@ -2,7 +2,7 @@
 from uuid import uuid4
 from culsma_os.device_manager.instruments.magnet.receipts import MagneticReleaseReceipt
 from culsma_os.device_manager.instruments.execution_models import MagneticReleaseIntent
-from culsma_os.device_manager.layout.models import ResolvedContainerRef
+from culsma_os.system.layout.models import ResolvedContainerRef
 from culsma_os.driver_framework.models import PlanContext
 
 
@@ -37,6 +37,38 @@ class ProcessingConditionInteractor:
 
     def is_release_attempt(self, attempt):
         return any(self.release_id(a) == attempt.effect_id for a in self.activations(attempt.run_id))
+
+    def resume_operations(self, run_id, operations):
+        """Restore an already active condition and its original release, never its activation."""
+        from dataclasses import replace
+        from culsma_os.driver_framework.models import BatchOperation
+        active = self.outstanding(run_id)
+        if not active:
+            return operations
+        if len(active) != 1 or not operations:
+            raise ValueError('PROCESSING_CONDITION_ACTIVATION_UNCERTAIN')
+        activation = active[0]
+        receipt = self.evidence.find_evidence(activation.effect_id)
+        if not activation.matches_evidence(receipt) or receipt.payload.get('completion_coverage') != 'operator_confirmed_prefix':
+            raise ValueError('PROCESSING_CONDITION_ACTIVATION_UNCERTAIN')
+        parent = self.evidence.find_attempt(receipt.payload['root_effect_id'])
+        steps = parent.context['description']['execution_batch']['members']
+        release_id = self.release_id(activation)
+        indices = [s['effect_id'] for s in steps]
+        start, end = indices.index(operations[0].effect_id), indices.index(release_id)
+        segment = operations[:end-start]
+        if (start >= end or [op.effect_id for op in segment] != indices[start:end]
+                or steps[end]['description'].get('system_effect') != 'condition_release'):
+            raise ValueError('BATCH_REPLAY_MISMATCH')
+        description = activation.context['description']
+        targets = tuple(ResolvedContainerRef(t) for t in description['retained_condition']['targets'])
+        intent = MagneticReleaseIntent(release_id, targets, activation.context['step_id'])
+        first = operations[0]
+        condition = {'producer_step_id': intent.producer_step_id, 'module_id': description['module_id'],
+                     **description['retained_condition']}
+        first = replace(first, description={**first.description, 'initial_condition': condition})
+        release = BatchOperation(release_id, intent, first.bindings, steps[end]['description'])
+        return (first, *segment[1:], release, *operations[len(segment):])
 
     def before_effect(self, run_id, pending):
         if not self.activations(run_id) or self.evidence.find_attempt(pending.effect_id) is not None:

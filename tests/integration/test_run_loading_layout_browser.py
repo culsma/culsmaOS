@@ -35,7 +35,7 @@ wells[0] << [source:10uL,diluent:90uL];wells[1] << [source:20uL,diluent:80uL];we
         assert result.returncode==0,result.stderr
         assert json.loads(result.stdout)['required_wells']==['A1','A2','A3']
         shared.wait(lambda:shared.status(shared.run_id)['status']=='completed')
-        assert len(shared.backend.calls)==3
+        assert len(shared.backend.calls) == 1 and len(shared.backend.calls[0][0].report['member_step_ids']) == 3
         prepared=shared.backend.calls[0][0]
-        source=prepared.intent.aliquots[0].source.container_id
+        source=prepared.report['requests'][0]['intent']['aliquots'][0]['source']['container_id']
         assert next(row for row in prepared.report['bindings'] if row['container_id']==source)['labware']=='source_other'

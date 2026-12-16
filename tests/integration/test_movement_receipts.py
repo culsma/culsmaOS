@@ -58,10 +58,10 @@ def test_completed_move_survives_restart_until_posted(tmp_path, batch):
         pending, = journal.pending_for_device('fake')
         assert pending.attempt.effect_id == 'transport'
         assert workspace.positions.positions() == (0, {'plate': 'D1'})
-        assert app.client.lifecycle.operations.motions.reconcile_attempt(pending.attempt)
+        assert app.client.lifecycle.operations.motions.reconcile_motion_result(pending.attempt)
         assert journal.pending_for_device('fake') == ()
         assert workspace.positions.positions() == (1, {'plate': 'D2'})
-        assert app.client.lifecycle.operations.motions.reconcile_attempt(pending.attempt)
+        assert app.client.lifecycle.operations.motions.reconcile_motion_result(pending.attempt)
         assert workspace.positions.positions() == (1, {'plate': 'D2'})
     finally:
         app.close()

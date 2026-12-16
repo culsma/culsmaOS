@@ -324,6 +324,7 @@ def test_preflight_projects_both_sample_plates(tmp_path, extra_uL):
                         'entry.s2::well::A1::alloc': TestAddress('first', 'A1'),
                         'entry.s5::well::A1::alloc': TestAddress('second', 'A1')}
             limits = {(b.labware, b.well): 2200 for b in bindings.values()}
+            port.set_layout(limits, plates)
             return port, device, bindings, limits, receipts
 
     source = """

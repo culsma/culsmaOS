@@ -347,7 +347,7 @@ class TestResidentHost:
                 assert node.func.attr not in {'advance_run','take_over_run','open_session','compile','acquire'}
         worker=(src/'program_manager/interactors/resident.py').read_text()
         assert 'sqlite3' not in worker and 'Sqlite' not in worker
-        assert 'self.worker_factory.build' in (src/'lifecycle_manager/interactors.py').read_text()
+        assert 'self.worker_factory.build' in (src/'lifecycle_manager/resident/host.py').read_text()
 
 
 

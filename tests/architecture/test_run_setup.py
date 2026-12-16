@@ -68,10 +68,13 @@ def test_simulation_initial_loading_is_a_generic_optional_device_port():
     assert fields == {'run_id', 'configuration_revision', 'plan_fingerprint', 'loadout', 'supplies'}
     setup = ast.parse((source/'program_manager/interactors/setup.py').read_text())
     cls = next(n for n in setup.body if isinstance(n, ast.ClassDef) and n.name == 'RunSetupInteractor')
-    for name in ('plan', 'require_dispatch'):
-        method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == name)
-        assert any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-            and n.func.attr == 'prepare_simulation_loading' for n in ast.walk(method))
+    calls = {method.name: {ast.unparse(n.func) for n in ast.walk(method) if isinstance(n, ast.Call)}
+             for method in cls.body if isinstance(method, ast.FunctionDef)}
+    for name in ('plan', 'plan_restart'):
+        assert {'self.refresh_catalogue', 'self.save_plan'} <= calls[name]
+        assert 'self.device.prepare_simulation_loading' not in calls[name]
+    for name in ('save_plan', 'require_dispatch'):
+        assert 'self.device.prepare_simulation_loading' in calls[name]
     for path in ('device_manager/interactors.py', 'device_manager/models.py', 'program_manager/interactors/setup.py'):
         tree = ast.parse((source/path).read_text())
         imports = [n.module or '' for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]

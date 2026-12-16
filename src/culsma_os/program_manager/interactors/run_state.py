@@ -105,6 +105,23 @@ class RunStateInteractor:
             return self.repository.save(replace(record, status="waiting", error=None))
         return record
 
+    def restore_settled_pause(self, run_id, effect_id):
+        record = self.get(run_id)
+        if (record.status == "needs_reconciliation" and record.body_outcome is None
+                and self.host.batch_applied(record.checkpoint, (effect_id,))
+                and not self.evidence.cancellation_requested(run_id)):
+            return self.repository.save(replace(record, status="paused", error=None))
+        return record
+
+    def restore_batch_pause(self, run_id):
+        """An interrupted batch with a verified boundary still needs an explicit resume."""
+        record = self.get(run_id)
+        if (record.status == "needs_reconciliation" and record.body_outcome is None
+                and self.host.pending(record.checkpoint) is not None
+                and not self.evidence.cancellation_requested(run_id)):
+            return self.repository.save(replace(record, status="paused", error=None))
+        return record
+
     def mark_preparation_failed(self, run_id, error, prefix):
         from culsma_os.driver_framework.interactors import DeviceFaultInteractor
         faults = DeviceFaultInteractor().validate(getattr(error, 'faults', ()))
@@ -137,7 +154,7 @@ class RunStateInteractor:
 
     def note_blocked(self, run_id, reason):
         record = self.get(run_id)
-        if record.status == "ready" and record.error != reason:
+        if record.status in {"ready", "awaiting_setup"} and record.error != reason:
             return self.repository.save(replace(record, error=reason))
         return record
 
@@ -148,16 +165,25 @@ class RunStateInteractor:
             self.evidence.record_run_event(event)
             self.repository.mark_published(event.event_id)
 
+    def await_restart_setup(self, run_id):
+        record = self.get(run_id)
+        if (record.body_outcome is not None or record.status != 'needs_reconciliation'
+                or self.evidence.cancellation_requested(run_id)):
+            raise ValueError('SETUP_STATE_INVALID')
+        return self.repository.save(replace(record, status='awaiting_setup', error=None))
+
     def replace_setup(self, run_id, checkpoint):
         record = self.get(run_id)
         if record.body_outcome is not None or record.status not in {'awaiting_setup', 'ready'}:
             raise ValueError('SETUP_STATE_INVALID')
         return self.repository.save(replace(record, checkpoint=checkpoint, status='awaiting_setup', error=None))
 
-    def confirm_setup(self, run_id):
+    def confirm_setup(self, run_id, prefix=()):
+        """Publish the confirmed checkpoint and ready status in one revision."""
         record = self.get(run_id)
-        if record.status == 'ready':
+        if record.status == 'ready' and not prefix:
             return record
-        if record.status != 'awaiting_setup':
+        if record.status not in {'awaiting_setup', 'ready'}:
             raise ValueError('SETUP_STATE_INVALID')
-        return self.repository.save(replace(record, status='ready', error=None))
+        checkpoint = self.host.resume_batch(record.checkpoint, prefix) if prefix else record.checkpoint
+        return self.repository.save(replace(record, checkpoint=checkpoint, status='ready', error=None))

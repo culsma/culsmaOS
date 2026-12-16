@@ -48,11 +48,14 @@ def test_windows_product_verifies_the_hamilton_release(tmp_path, monkeypatch):
 
     builder = WindowsProductBuilder()
     release = builder.hamilton_release()
-    assert release['url'].endswith(release['filename'] + '#sha256=' + release['sha256'])
-    assert release['url'].startswith('https://github.com/culsma/culsma-driver-hamilton/releases/download/')
+    if release['url']:
+        assert release['url'].endswith(release['filename'] + '#sha256=' + release['sha256'])
+        assert release['url'].startswith('https://github.com/culsma/culsma-driver-hamilton/releases/download/')
+    else:
+        assert release['filename'] == 'culsma_driver_hamilton-0.1.4rc1-py3-none-any.whl'
     wheel = tmp_path / release['filename']
     wheel.write_bytes(b'repacked')
-    with pytest.raises(ValueError, match='match the public release'):
+    with pytest.raises(ValueError, match='match the pinned release'):
         builder.verify_hamilton_wheel(tmp_path)
     pin = dict(release, sha256=sha256(wheel.read_bytes()).hexdigest())
     monkeypatch.setattr(builder, 'hamilton_release', lambda: pin)

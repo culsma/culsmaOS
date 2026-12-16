@@ -308,12 +308,14 @@ export class ConsolePrograms {
     card.append(a.element('p','Requests enter the existing worker control queue. Pause applies at an execution boundary; cancel does not undo completed actions. An acknowledgement is not proof that a control has been applied.','note'));
     const key = `control:${run.run_id}`;
     const pending = this.pending(key);
-    const actions = pending ? (pending.acknowledged ? []:[pending.action]) : run.status === 'awaiting_setup' ? ['cancel'] : run.status === 'paused' ? ['resume','cancel'] : ['ready','running','waiting','finalizing'].includes(run.status) ? ['pause','cancel'] : [];
+    const recheck = run.status === 'needs_reconciliation' && run.user_guidance?.actions?.includes('resume');
+    const actions = pending ? (pending.acknowledged ? []:[pending.action]) : recheck ? ['resume'] : run.status === 'awaiting_setup' ? ['cancel'] : run.status === 'paused' ? ['resume','cancel'] : ['ready','running','waiting','finalizing'].includes(run.status) ? ['pause','cancel'] : [];
     for (const action of actions) {
-      const button = a.configButton(pending ? `Retry same ${action} request` : `${action[0].toUpperCase()+action.slice(1)} run`,() => this.control(run.run_id,action),'',{action:`run.${action}`,entity:run.run_id});
+      const label = pending ? `Retry same ${action} request` : recheck ? 'Recheck and resume' : `${action[0].toUpperCase()+action.slice(1)} run`;
+      const button = a.configButton(label,() => this.control(run.run_id,action),'',{action:`run.${action}`,entity:run.run_id});
       button.disabled = this.working;card.append(button);
     }
-    if (run.status === 'needs_reconciliation') card.append(a.element('p','Execution outcome needs reconciliation. Isolation is retained; this console cannot reconcile or restart this run.','notice'));
+    if (run.status === 'needs_reconciliation') card.append(a.element('p', recheck ? 'Check the workstation before resuming. Uncertain actions will not be repeated.' : 'Execution outcome needs reconciliation. Isolation is retained; this console cannot reconcile or restart this run.','notice'));
     if (pending?.acknowledged) card.append(a.element('p','Control request acknowledged; waiting for the worker result.','note'));
     if (!actions.length && !pending && run.status !== 'needs_reconciliation') card.append(a.element('p','No control is available for this state.','empty'));
     if (this.controlMessages.has(run.run_id)) card.append(a.element('p',this.controlMessages.get(run.run_id),'notice'));

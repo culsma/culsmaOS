@@ -19,7 +19,7 @@ class DistributionAudit:
                        'tests/architecture/module-map.json', 'tests/conftest.py',
                        'tests/support/paths.py', 'tools/build_preview_dependencies.py',
                        'tests/support/console/visible_panel.mjs', 'tests/modules/console/goldens/loading-layout-1280.png',
-                       'tools/windows/build.ps1', 'tools/windows/install.ps1',
+                       'tools/windows/build.ps1', 'tools/windows/install.ps1', 'tools/driver_wheels.py', 'setup.cfg',
                        'frontend/console/windows/runner/main.cpp', 'frontend/console/windows/runner/resources/app_icon.ico',
                        'frontend/console/windows/flutter/generated_plugin_registrant.cc',
                        'frontend/console/windows/flutter/generated_plugins.cmake',
@@ -68,6 +68,10 @@ class DistributionAudit:
                 raise ValueError('DISTRIBUTION_INTERNAL_DESIGN_INCLUDED')
             if any('/run-artifacts/' in n or '/.venv/' in n for n in members):
                 raise ValueError('DISTRIBUTION_LOCAL_STATE_INCLUDED')
+            runtime = {member.name.removeprefix(prefix + 'src/') for member in archive
+                       if member.isfile() and member.name.startswith(prefix + 'src/culsma_os/')}
+            if runtime != code.keys():
+                raise ValueError(f'DISTRIBUTION_CODE_MISMATCH: {sorted(runtime ^ code.keys())}')
             for path, payload in code.items():
                 member = archive.extractfile(prefix + 'src/' + path)
                 if member is None or member.read() != payload:

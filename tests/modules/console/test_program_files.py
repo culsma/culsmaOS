@@ -1,8 +1,30 @@
-"""Concurrent file reads cannot replace a newer selection or submit a run."""
+"""Program selection and run controls in the web console."""
 import shutil
 import subprocess
 import pytest
 from tests.support.paths import ROOT
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(shutil.which('node') is None, reason='Optional Node presentation checks')
+def test_recheck_uses_existing_resume_command_only_when_offered():
+    script = """
+import assert from 'node:assert/strict';
+import {ConsolePrograms} from './src/culsma_os/console/web/programs.js';
+const buttons=[];
+const app={card:()=>({dataset:{},append(){}}),element(){},
+  configButton(label,click){const button={label,click};buttons.push(button);return button;}};
+const programs=new ConsolePrograms(app);
+const run={status:'needs_reconciliation',run_id:'current'};
+programs.renderControls(run);
+assert.equal(buttons.length,0);
+programs.renderControls({...run,user_guidance:{actions:['resume']}});
+assert.deepEqual(buttons.map(b=>b.label),['Recheck and resume']);
+programs.control=(...args)=>args;
+assert.deepEqual(buttons[0].click(),['current','resume']);
+"""
+    subprocess.run([shutil.which('node'), '--input-type=module', '-e', script],
+                   cwd=ROOT, check=True, timeout=10)
 
 
 @pytest.mark.integration

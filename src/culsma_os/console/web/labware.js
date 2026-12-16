@@ -117,7 +117,7 @@ export class ConsoleLabware {
           }
         }
         box.append(fields);
-        if(target.occupants.length && this.changed(target)) box.append(a.element('p','Changing these contents also clears any linked program bindings and liquid or tip settings. Configure those again before running an affected experiment.','note'));
+        if(target.occupants.length && this.changed(target)) box.append(a.element('p','Review the capacity, well mapping and tip settings for the new contents. Setup checks the locations specified by each program.','note'));
         if(this.proposal?.impact?.length && this.error) {
           const effects=a.element('section');effects.setAttribute('aria-label','Related configuration changes');effects.append(a.element('h3','Related configuration changes'));
           const list=a.element('ul');for(const item of this.proposal.impact)list.append(a.element('li',item));effects.append(list);box.append(effects);

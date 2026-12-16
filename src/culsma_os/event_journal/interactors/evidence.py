@@ -50,11 +50,16 @@ class EvidenceInteractor:
     def record_stop(self, attempt, proof, reserved, positions):
         import json
         stored = self.find_attempt_by_id(attempt.attempt_id)
+        restart = proof.get('restart_candidate')
+        if restart is not None:
+            candidate = attempt.restart_candidate(self.find_evidence(attempt.effect_id))
+            if restart != candidate:
+                raise ValueError('ATTEMPT_STOP_INVALID')
         # A live plan can contain tuples. SQLite returns their JSON array representation.
         if (stored is None or asdict(stored) != json.loads(json.dumps(asdict(attempt)))
                 or proof.get('attempt_id') != attempt.attempt_id or proof.get('mode') != attempt.mode
                 or proof.get('state') != 'stopped' or not isinstance(proof.get('evidence_ref'), str)
-                or not proof['evidence_ref'] or not self.cancellation_requested(attempt.run_id)):
+                or not proof['evidence_ref'] or (restart is None and not self.cancellation_requested(attempt.run_id))):
             raise ValueError('ATTEMPT_STOP_INVALID')
         old = self.find_stop(attempt.attempt_id)
         if old is not None:
@@ -230,7 +235,7 @@ class EvidenceInteractor:
         return tuple(a for a in attempts if self.include(a))
 
 
-    def project_batch_member(self, parent, descriptor):
+    def project_batch_member(self, parent, descriptor, *, attestation=None):
         from copy import deepcopy
         from hashlib import sha256
         import json
@@ -238,8 +243,16 @@ class EvidenceInteractor:
         same = stored is not None and json.dumps(asdict(stored), sort_keys=True) == json.dumps(asdict(parent), sort_keys=True)
         root = self.find_evidence(parent.effect_id)
         saved = parent.context['description']['execution_batch']['members']
+        if attestation is not None:
+            stop = self.find_stop(parent.attempt_id)
+            candidate = parent.restart_candidate(root)
+            if (not candidate or not stop or stop.get('restart_candidate') != candidate
+                    or descriptor['step_id'] not in candidate['returned_step_ids']
+                    or attestation.get('source') != 'operator_attestation'
+                    or attestation.get('attempt_id') != parent.attempt_id):
+                raise ValueError('BATCH_MEMBER_EVIDENCE_INCOMPLETE')
         if (not same or not parent.matches_evidence(root)
-                or root.mode not in ('simulation', 'physical') or root.outcome != 'completed'
+                or root.mode not in ('simulation', 'physical') or (root.outcome != 'completed' and attestation is None)
                 or descriptor not in saved):
             raise ValueError('BATCH_MEMBER_EVIDENCE_INCOMPLETE')
         stage_id = descriptor.get('stage_effect_id')
@@ -269,6 +282,10 @@ class EvidenceInteractor:
         payload = {**deepcopy(root.payload), **fields, 'operation_kind': description['operation_kind'],
                    'shared_evidence_id': root.evidence_id,
                    'completion_coverage': 'derived_from_batch', 'root_effect_id': parent.effect_id}
+        if attestation is not None:
+            payload = {**fields, 'operation_kind': description['operation_kind'],
+                       'completion_coverage': 'operator_confirmed_prefix', 'root_effect_id': parent.effect_id,
+                       'shared_evidence_id': root.evidence_id, 'confirmation': deepcopy(attestation)}
         self.repository.record_intent(child)
         evidence = ExecutionEvidence(child_id+':receipt', parent.run_id, identity, child_id,
                                      parent.mode, 'completed', payload, {})

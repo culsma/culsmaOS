@@ -28,4 +28,4 @@ def test_workstation_selects_prepares_executes_and_reviews_without_replay(tmp_pa
         assert outcome['commands']==['start']
         assert shared.status(outcome['run_id'])['status']=='completed'
         assert len(shared.client.execute({'action':'runs'})['runs'])==1
-        assert len(shared.backend.calls)==2
+        assert len(shared.backend.calls) == 1 and len(shared.backend.calls[0][0].report['member_step_ids']) == 2

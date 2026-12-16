@@ -190,28 +190,28 @@ def test_pool_preserves_single_device_and_retained_operation_paths():
         planner.plan(intent,layout,SimpleNamespace(processing_modules=lambda _:modules),router)
 
 
-@pytest.mark.parametrize('mode,cap,error', [
-    ('batch',{'plates_per_round':1},None),
-    ('stepwise',{'plates_per_round':1},'REQUIRE_BATCH_EXECUTION'),
-    ('stepwise',{'holders_per_round':1},None),
-    ('stepwise',{'plates_per_round':1,'round_exchange':'os_dock'},None),
-    ('batch',{'plates_per_round':1,'round_exchange':'os_dock'},'REQUIRE_STEPWISE_EXECUTION'),
+@pytest.mark.parametrize('compiler,cap,error', [
+    (True, {'plates_per_round':1, 'round_exchange':'native_method'}, None),
+    (False, {'plates_per_round':1}, 'REQUIRE_METHOD_COMPILER'),
+    (False, {'holders_per_round':1}, None),
+    (False, {'plates_per_round':1,'round_exchange':'os_dock'}, None),
+    (True, {'plates_per_round':1,'round_exchange':'os_dock'}, 'REQUIRE_OS_HANDOFF'),
 ])
-def test_round_execution_matches_the_advertised_driver_path(mode,cap,error):
+def test_round_execution_matches_the_advertised_driver_path(compiler,cap,error):
     from culsma_os.program_manager.interactors.processing_preparation import ProcessingPreparationInteractor
-    owner=ProcessingPreparationInteractor(None,None,SimpleNamespace(preferred_execution_mode=mode),None,devices=None)
+    gateway = SimpleNamespace(method_compiler=object() if compiler else None)
+    owner = ProcessingPreparationInteractor(None,None,gateway,None,devices=None)
     if error:
         with pytest.raises(ValueError,match=error):
-            owner.require_round_execution([cap],None)
+            owner.require_round_execution([cap])
     else:
-        owner.require_round_execution([cap],None)
-    owner.gateway=None
-    device=SimpleNamespace(feedback_capabilities=SimpleNamespace(completion_units=(mode,)))
-    if error:
+        owner.require_round_execution([cap])
+    owner.gateway = None
+    if error == 'REQUIRE_METHOD_COMPILER':
         with pytest.raises(ValueError,match=error):
-            owner.require_round_execution([cap],device)
+            owner.require_round_execution([cap])
     else:
-        owner.require_round_execution([cap],device)
+        owner.require_round_execution([cap])
 
 
 def test_docked_wave_partition_uses_capability_and_effect_conditions():

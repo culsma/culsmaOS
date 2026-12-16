@@ -25,17 +25,20 @@ def test_original_os_pipeline_executes_two_transfers_through_external_device_por
         result=HamiltonSetupFixture.execute(app,compiled)
         assert result.ok, result.diagnostics
         assert calls==[{'group':'culsma.os_devices','name':'hamilton-agent'}]
-        assert len(backend.calls)==2
-        assert [plan.intent.aliquots[0].volume_uL for plan,_ in backend.calls]==[50,50]
-        assert len({attempt for _,attempt in backend.calls})==2
+        assert len(backend.calls) == 1
+        method, attempt_id = backend.calls[0]
+        requests = method.report['requests']
+        assert [r['intent']['aliquots'][0]['volume_uL'] for r in requests] == [50, 50]
+        assert [r['step_id'] for r in requests] == method.report['member_step_ids']
         run_id=result.user_result['os']['run_id']
         attempts=app.client.lifecycle.evidence.attempts_for_run(run_id)
-        assert len(attempts)==2
+        assert len(attempts) == 3  # method receipt and two corresponding action records
+        assert sum(a.attempt_id == attempt_id for a in attempts) == 1
         assert all(app.client.lifecycle.evidence.find_evidence(a.effect_id).outcome=='completed' for a in attempts)
         assert sorted(c['volume_uL'] for c in result.state.artifacts['material_state']['containers'].values())==[100,100]
         assert app.host.material.get(run_id)[2]==2
         assert not app.client.lifecycle.operations.resource.occupied()
-        assert [plan.start_tip_index for plan,_ in backend.calls]==[0,1]
+        assert method.start_tip_index == 0 and method.tip_count == 2
     finally: app.close()
 
 

@@ -3,6 +3,7 @@ from dataclasses import replace
 import pytest
 
 from culsma_os.device_manager.models import ExecutionFeedbackCapabilities
+from culsma_os.program_manager.models import RunRecord
 from tests.support.common import FakeSessionFactory, ProgramFixture
 from tests.support.scheduler.batch_device import BatchDevicePort
 
@@ -73,11 +74,28 @@ class TestBatchExecution:
         finally:
             app.close()
 
+    def test_rejected_batch_fails_without_registration_or_replay(self, tmp_path):
+        factory, app, run_id = self.begin(tmp_path)
+        try:
+            port = factory.ports[0]
+            port.outcome = 'rejected'
+            assert app.client.run_until_settled(run_id).status == 'failed'
+            assert app.client.resume_run(run_id).status == 'failed'
+            assert len(port.executions) == 1
+            assert app.client.lifecycle.operations.material.get(run_id)[2] == 0
+            assert not app.client.lifecycle.operations.resource.occupied()
+        finally:
+            app.close()
+
     def test_unknown_batch_has_no_registration_and_no_replay(self, tmp_path):
         factory, app, run_id = self.begin(tmp_path)
         try:
             factory.ports[0].outcome = 'unknown'
             assert app.client.run_until_settled(run_id).status == 'needs_reconciliation'
+            record = app.client.lifecycle.run_execution.reconcile(run_id)
+            assert isinstance(record, RunRecord)
+            assert record.run_id == run_id and record.status == 'needs_reconciliation'
+            assert app.client.resume_run(run_id).status == 'needs_reconciliation'
             assert app.client.lifecycle.operations.material.get(run_id)[2] == 0
             assert len(app.client.lifecycle.operations.evidence.attempts_for_run(run_id)) == 1
             assert app.client.lifecycle.operations.resource.occupied()
@@ -85,6 +103,24 @@ class TestBatchExecution:
             other = app.client.submit_run(ProgramFixture.request())
             assert app.client.run_until_settled(other).status == 'ready'
             assert len(factory.ports[0].executions) == 1
+        finally:
+            app.close()
+
+    def test_resume_saved_batch_without_second_dispatch(self, tmp_path, monkeypatch):
+        factory, app, run_id = self.begin(tmp_path)
+        try:
+            ops = app.client.lifecycle.operations
+            with monkeypatch.context() as patch:
+                def interrupt(*args):
+                    raise RuntimeError('interrupted batch registration')
+                patch.setattr(ops.material, 'reconcile', interrupt)
+                assert app.client.run_until_settled(run_id).status == 'needs_reconciliation'
+            assert len(factory.ports[0].executions) == 1
+            app.client.resume_run(run_id)
+            assert app.client.run_until_settled(run_id).status == 'completed'
+            assert len(factory.ports[0].executions) == 1 and factory.ports[0].remaining == 94
+            assert ops.material.get(run_id)[2] == 2
+            assert not ops.resource.occupied()
         finally:
             app.close()
 
@@ -108,7 +144,10 @@ class TestBatchExecution:
         app.close()
         restarted = factory.open(tmp_path)
         try:
-            restarted.client.take_over_run(run_id)
+            decision = restarted.client.take_over_run(run_id)
+            assert decision.run_id == run_id
+            assert decision.action == ('wait' if point == 'before-evidence' else 'continue')
+            assert decision.reason == restarted.client.get_run(run_id).status
             restarted.client.start()
             status = restarted.client.run_until_settled(run_id).status
             assert status == ('needs_reconciliation' if point == 'before-evidence' else 'completed')

@@ -39,8 +39,8 @@ are preserved.
 
 The app includes Hamilton 0.1.3rc6, complete local workstation defaults, E2/E4
 plate mappings, thermal holding, magnetic separation and eight independent simulated
-channels. Compatible group transfers use multiple channels; the default keeps
-stepwise execution for protocols combining different instruments. Select `hamilton-local`
+channels. Compatible group transfers use multiple channels. The driver handles
+individual handoffs when the installed local modules require them. Select `hamilton-local`
 with the workstation selection procedure below and restart the app. A new user
 gets the complete configuration automatically.
 

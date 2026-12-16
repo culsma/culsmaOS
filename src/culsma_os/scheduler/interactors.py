@@ -1,68 +1,16 @@
 from uuid import uuid4
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from culsma_os.device_manager.instruments.plate_transport.receipts import MovementReceipt
-from culsma_os.program_manager.models import PendingEffectGroup
+from culsma_os.program_manager.models import PendingEffectGroup, RunRecord
 from culsma_os.driver_framework.models import GroupGatewayPort
 from culsma_os.device_manager.instruments.pipetting.models import TransferRequest
-from .models import OperationRequest, OperationConditionPort, ExecutionMode, RunExecutionPort
+from .models import OperationRequest, OperationConditionPort
 from culsma_os.driver_framework.models import OperationPreparationRequest, OperationPreparationPort
 from .rounds.execution import PreparedProcessingRounds
 from .repository import OperationRepository
 from culsma_os.scheduler.access.occupancy import ResourceConflict
 from culsma_os.event_journal.models import LogicalCompletion
 from culsma_os.program_manager.models import GroupEffectResolution
-
-
-@dataclass(frozen=True)
-class ExecutionStrategyInteractor:
-    """Own mode selection for one host instance; consumers see one execute entry.
-
-    The batch port is an OS run executor, not a raw device/HSL runner. It must
-    preserve reservations, evidence and registration. Vendor method composition
-    is deliberately supplied separately; missing batch support never falls back
-    to per-operation dispatch. Completion-unit capabilities do not select a mode.
-    """
-
-    tasks: object
-    runs: object
-    operations: object
-    mode: ExecutionMode = ExecutionMode.STEPWISE
-    batch: RunExecutionPort | None = None
-
-    def __post_init__(self):
-        try:
-            mode = ExecutionMode(self.mode)
-        except (TypeError, ValueError) as error:
-            raise ValueError("EXECUTION_MODE_UNSUPPORTED") from error
-        object.__setattr__(self, "mode", mode)
-        if mode is ExecutionMode.BATCH and self.batch is None:
-            raise ValueError("EXECUTION_BATCH_NOT_CONFIGURED")
-
-    def execute(self, run_id):
-        record = self.tasks.get(run_id)
-        if record.status not in {"ready", "waiting"}:
-            return record
-        if self.mode is ExecutionMode.BATCH:
-            return self.batch.execute(run_id)
-        return self.execute_stepwise(run_id)
-
-    @classmethod
-    def configured(cls, tasks, runs, operations):
-        mode = operations.gateway.preferred_execution_mode
-        return cls(tasks, runs, operations, mode, BatchRunExecutionInteractor(tasks, runs, operations))
-
-    def reconcile(self, run_id):
-        reconcile = getattr(self.batch, 'reconcile', None)
-        return reconcile(run_id) if reconcile is not None else None
-
-    def execute_stepwise(self, run_id):
-        record = self.tasks.get(run_id)
-        if record.status == "ready":
-            record = self.runs.advance_ready(run_id)
-        if record.status == "waiting":
-            self.operations.dispatch_ready(run_id)
-            record = self.tasks.get(run_id)
-        return record
 
 
 class RunSchedulerInteractor:
@@ -133,6 +81,9 @@ class OperationSchedulerInteractor:
     def enqueue(self, request):
         self.repository.enqueue(request)
 
+    def record_completion(self, effect_id):
+        self.repository.set_status(effect_id, "completed")
+
     def dispatch_ready(self, run_id):
         if self.execution.status(run_id) != "waiting":
             return
@@ -201,7 +152,7 @@ class OperationSchedulerInteractor:
             result = self.material.reconcile(pending, evidence)
             if result.ready:
                 self.state.mark_ready(run_id, result.resolution)
-                self.repository.set_status(pending.effect_id, "completed")
+                self.record_completion(pending.effect_id)
             elif evidence.outcome == "rejected":
                 self.state.mark_failed(run_id, "DEVICE_REJECTED")
             else:
@@ -225,7 +176,7 @@ class OperationSchedulerInteractor:
         try:
             resolution = self.logical.complete(run_id, pending, self.device.get(self.transfer.device_id).mode)
             self.state.mark_ready(run_id, resolution)
-            self.repository.set_status(pending.effect_id, "completed")
+            self.record_completion(pending.effect_id)
         except Exception as error:
             self.state.mark_reconciliation_required(run_id, f"LOGICAL_COMPLETION_PENDING: {error}")
 
@@ -440,7 +391,7 @@ class MotionSchedulerInteractor:
             effect_id = f"{pending.effect_id}/motion/{ordinal}"
             attempted = self.evidence.find_attempt(effect_id)
             if attempted is not None:
-                if not self.reconcile_attempt(attempted):
+                if not self.reconcile_motion_result(attempted):
                     return False
                 continue
             try:
@@ -459,7 +410,7 @@ class MotionSchedulerInteractor:
         effect_id = f"{activation.effect_id}/condition-release/motion"
         attempted = self.evidence.find_attempt(effect_id)
         if attempted is not None:
-            if not self.reconcile_attempt(attempted):
+            if not self.reconcile_motion_result(attempted):
                 raise ValueError("PROCESSING_RELEASE_MOTION_UNCERTAIN")
             return
         intent = self.motion.condition_release_intent(activation)
@@ -520,7 +471,7 @@ class MotionSchedulerInteractor:
                 self.state.mark_reconciliation_required(run_id, f"MOTION_DISPATCH_UNCERTAIN: {error}")
             return False
 
-    def reconcile_attempt(self, attempt):
+    def reconcile_motion_result(self, attempt):
         fact = self.evidence.find_evidence(attempt.effect_id)
         if fact is not None and fact.outcome == "rejected":
             self.resource.system_state.apply_motion(attempt, fact)
@@ -539,7 +490,7 @@ class MotionSchedulerInteractor:
         attempts = sorted((a for a in self.evidence.attempts_for_run(run_id) if MovementReceipt.is_move_attempt(a)),
             key=lambda a: a.context["description"]["motion_intent"]["position_revision"])
         for attempt in attempts:
-            if not self.reconcile_attempt(attempt):
+            if not self.reconcile_motion_result(attempt):
                 return False
         if attempts:
             self.state.restore_motion_waiting(run_id)
@@ -565,8 +516,8 @@ class MotionSchedulerInteractor:
         return self.resource.system_state.movement_registered(attempt, evidence)
 
 
-class BatchRunExecutionInteractor:
-    """Prepare once, submit once and replay only confirmed shared evidence."""
+class RunExecution:
+    """Advance the run once. A driver may compile the remaining sequence into one method."""
 
     def __init__(self, tasks, runs, operations):
         self.tasks, self.runs, self.operations = tasks, runs, operations
@@ -574,9 +525,15 @@ class BatchRunExecutionInteractor:
         self.evidence, self.material = operations.evidence, operations.material
         self.resource, self.state = operations.resource, operations.state
 
+        from .rounds.interrupted import InterruptedBatch
+        self.interrupted = InterruptedBatch(self)
+
+    def record_completion(self, effect_id):
+        self.operations.record_completion(effect_id)
+
     def root_attempt(self, run_id):
         attempts = [a for a in self.evidence.attempts_for_run(run_id)
-                    if 'execution_batch' in a.context.get('description', {})]
+                    if 'execution_batch' in a.context.get('description', {}) and not self.interrupted.committed(a)]
         if len(attempts) > 1:
             raise ValueError('BATCH_INTENT_CONFLICT')
         return attempts[0] if attempts else None
@@ -591,8 +548,10 @@ class BatchRunExecutionInteractor:
         try:
             if reservations is None:
                 return self.execute_owned(run_id)
+            reservations.acquire(run_id)
             with reservations.run_guard(run_id):
-                return self.execute_owned(run_id)
+                current = self.tasks.get(run_id)
+                return self.execute_owned(run_id) if current.status == 'waiting' else current
         except ResourceConflict:
             return self.tasks.get(run_id)
 
@@ -602,6 +561,8 @@ class BatchRunExecutionInteractor:
         from culsma_os.driver_framework.models import ExecutionBatchIntent
         from culsma_os.program_manager.models import PendingEffectGroup
         units, operations = self.execution.project_batch(run_id)
+        if self.operations.conditions is not None:
+            operations = self.operations.conditions.resume_operations(run_id, operations)
         if not units:
             raise ValueError('BATCH_EMPTY_PROJECTION')
         members = tuple(m for unit in units for m in (unit.members if isinstance(unit, PendingEffectGroup) else (unit,)))
@@ -648,7 +609,12 @@ class BatchRunExecutionInteractor:
     def execute_owned(self, run_id):
         attempt = self.root_attempt(run_id)
         if attempt is not None:
-            return self.reconcile_attempt(attempt, allow_dispatch=True)
+            return self.reconcile_execution_result(attempt, allow_dispatch=True)
+        # A recorded dispatch always wins over a fresh preparation. Never send
+        # individual operations as a retry after a compiler or method failure.
+        if self.operations.gateway.method_compiler is None:
+            self.operations.dispatch_owned(run_id)
+            return self.tasks.get(run_id)
         permit = None
         try:
             units, plan = self.prepare(run_id)
@@ -668,7 +634,7 @@ class BatchRunExecutionInteractor:
             else:
                 receipt = self.operations.gateway.execute(plan, permit, attempt_id)
                 self.resource.system_state.apply(self.evidence.normalize(attempt, receipt))
-            return self.reconcile_attempt(attempt)
+            return self.reconcile_execution_result(attempt)
         except Exception as error:
             if self.root_attempt(run_id) is not None:
                 return self.state.mark_reconciliation_required(run_id, f'BATCH_EXECUTION_UNCERTAIN: {type(error).__name__}: {error}')
@@ -676,49 +642,70 @@ class BatchRunExecutionInteractor:
                 self.resource.abandon_preparation(permit)
             return self.state.mark_preparation_failed(run_id, error, 'BATCH_PREPARATION_REJECTED')
 
-    def reconcile(self, run_id):
-        from culsma_os.recovery_manager.models import RecoveryDecision
+    def reconcile(self, run_id: str) -> RunRecord | None:
         attempt = self.root_attempt(run_id)
         if attempt is None:
             return None
         reservations = self.resource.reservations
         if reservations is None:
-            record = self.reconcile_attempt(attempt)
-        else:
-            owner = reservations.get(run_id)
-            if owner is None or owner.status == 'released':
-                return None
-            with reservations.run_guard(run_id):
-                record = self.reconcile_attempt(attempt)
-        return RecoveryDecision(run_id, 'wait' if record.status == 'needs_reconciliation' else 'continue', record.status)
+            return self.reconcile_execution_result(attempt)
+        owner = reservations.get(run_id)
+        if owner is None or owner.status == 'released':
+            return None
+        with reservations.run_guard(run_id):
+            return self.reconcile_execution_result(attempt)
 
-    def reconcile_attempt(self, attempt, *, allow_dispatch=False):
+    def restore_batch(self, attempt):
+        manifest = attempt.context['description']['execution_batch']
+        units = self.execution.restore_batch(manifest)
+        members = [m.effect_id for unit in units
+                   for m in (unit.members if isinstance(unit, PendingEffectGroup) else (unit,))]
+        if manifest.get('schema') != 'culsma_execution_batch_v1' or members != attempt.context['member_effect_ids']:
+            raise ValueError('BATCH_REPLAY_MISMATCH')
+        self.execution.verify_batch_snapshot(attempt.run_id, manifest, units)
+        return manifest, units
+
+    def reconcile_execution_result(self, attempt, *, allow_dispatch=False):
         fact = self.evidence.find_evidence(attempt.effect_id)
+        if fact is not None and not attempt.matches_evidence(fact):
+            return self.state.mark_reconciliation_required(attempt.run_id, 'EVIDENCE_ATTEMPT_MISMATCH')
         if fact is None and 'dispatch_stages' in attempt.context['description']:
             from .rounds.acknowledged_batches import AcknowledgedBatchStages
             from culsma_os.scheduler.access.occupancy import ExecutionPermit
             owner = self.resource.reservations.owned(attempt.run_id) if self.resource.reservations else None
             permit = ExecutionPermit(attempt.effect_id, attempt.attempt_id, tuple(attempt.context['resource_ids']), owner)
             try:
+                self.restore_batch(attempt)
+                self.resource.validate_active_permit(permit)
                 fact = AcknowledgedBatchStages.execute_stages_in_receipt_order(self, attempt, permit, allow_dispatch=allow_dispatch)
                 if fact is None:
-                    return self.tasks.get(attempt.run_id)
-            except (ValueError, RuntimeError) as error:
+                    return self.state.restore_batch_pause(attempt.run_id)
+            except (ValueError, RuntimeError, KeyError, TypeError, AttributeError) as error:
                 return self.state.mark_reconciliation_required(attempt.run_id, str(error))
         if fact is None or fact.outcome == 'unknown':
-            return self.state.mark_reconciliation_required(attempt.run_id, 'BATCH_EVIDENCE_INCOMPLETE')
+            return self.reconcile_unknown_result(attempt, fact)
         if fact.outcome == 'rejected':
-            self.resource.settle(attempt.attempt_id, fact)
-            return self.state.mark_failed(attempt.run_id, 'BATCH_DEVICE_REJECTED')
+            return self.reconcile_rejected_result(attempt, fact)
+        return self.reconcile_completed_result(attempt, fact)
+
+    def reconcile_unknown_result(self, attempt, fact):
+        try:
+            candidate = attempt.restart_candidate(fact)
+            if (candidate and self.tasks.setup and self.tasks.setup.enabled()
+                    and self.interrupted.boundary(attempt, candidate)):
+                return self.state.mark_reconciliation_required(attempt.run_id, 'BATCH_RESTART_REVIEW_REQUIRED')
+        except (ValueError, RuntimeError, KeyError, TypeError, AttributeError, IndexError) as error:
+            return self.state.mark_reconciliation_required(attempt.run_id, f'BATCH_REPLAY_MISMATCH: {error}')
+        return self.state.mark_reconciliation_required(attempt.run_id, 'BATCH_EVIDENCE_INCOMPLETE')
+
+    def reconcile_rejected_result(self, attempt, fact):
+        self.resource.settle(attempt.attempt_id, fact)
+        return self.state.mark_failed(attempt.run_id, 'BATCH_DEVICE_REJECTED')
+
+    def reconcile_completed_result(self, attempt, fact):
         facts = {}
         try:
-            manifest = attempt.context['description']['execution_batch']
-            units = self.execution.restore_batch(manifest)
-            members = tuple(m for unit in units for m in (unit.members if isinstance(unit, PendingEffectGroup) else (unit,)))
-            if (manifest.get('schema') != 'culsma_execution_batch_v1'
-                    or [m.effect_id for m in members] != attempt.context['member_effect_ids']):
-                raise ValueError('BATCH_REPLAY_MISMATCH')
-            self.execution.verify_batch_snapshot(attempt.run_id, manifest, units)
+            manifest, units = self.restore_batch(attempt)
             for descriptor in manifest['members']:
                 # Each auxiliary transfer already has its own durable device receipt.
                 if 'counterbalance_fill' in descriptor['description']:
@@ -735,6 +722,12 @@ class BatchRunExecutionInteractor:
             return self.state.mark_reconciliation_required(attempt.run_id, f'BATCH_REPLAY_MISMATCH: {error}')
 
     def register_units(self, run_id, units, facts):
+        resolutions = self.resolve_units(run_id, units, facts)
+        record = self.state.register_batch(run_id, units, resolutions)
+        return self.execution.advance(run_id) if record.status == 'ready' else record
+
+    def resolve_units(self, run_id, units, facts):
+        """Apply each confirmed result once without advancing the runner."""
         resolutions = []
         for unit in units:
             members = unit.members if isinstance(unit, PendingEffectGroup) else (unit,)
@@ -753,5 +746,4 @@ class BatchRunExecutionInteractor:
                     value = result.resolution
                 values.append(value)
             resolutions.append(GroupEffectResolution(unit.effect_id, tuple(values)) if isinstance(unit, PendingEffectGroup) else values[0])
-        record = self.state.register_batch(run_id, units, tuple(resolutions))
-        return self.execution.advance(run_id) if record.status == 'ready' else record
+        return tuple(resolutions)

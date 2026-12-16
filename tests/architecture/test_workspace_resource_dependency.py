@@ -81,7 +81,7 @@ def test_state_has_no_motion_planner_driver_or_run_recovery():
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 assert not (node.module or '').startswith((
-                    'culsma_os.scheduler', 'culsma_os.recovery_manager', 'culsma_os.driver_framework',
+                    'culsma_os.scheduler', 'culsma_os.driver_framework',
                     'culsma_os.device_manager', 'culsma_os.program_manager', 'culsma_os.lifecycle_manager')), path
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 assert node.func.attr not in {
@@ -92,7 +92,7 @@ def test_state_has_no_motion_planner_driver_or_run_recovery():
 def test_planning_and_preview_have_no_workstation_writers():
     root = ROOT / 'src/culsma_os'
     for name in ('program_manager/placement/movement_planning.py', 'program_manager/placement/preview.py',
-                 'device_manager/layout/placement.py'):
+                 'system/layout/placement.py'):
         for node in ast.walk(ast.parse((root / name).read_text())):
             if isinstance(node, ast.ImportFrom):
                 assert 'state' not in (node.module or '').split('.')
@@ -109,12 +109,12 @@ def test_storage_package_preserves_driver_station_path_import():
 def test_system_state_owns_placement_and_uses_execution_ownership_only_for_inspection():
     from culsma_os.system.state.manager import SystemStateManager
     from culsma_os.scheduler.access.occupancy import ResourceOccupancy
-    from culsma_os.lifecycle_manager.interactors import RunFinalizationInteractor
+    from culsma_os.lifecycle_manager.run.finalization import RunFinalization
 
     commands = {'begin', 'authorize_dispatch', 'settle', 'settle_stop', 'validate_permit'}
     assert commands <= vars(ResourceOccupancy).keys()
     assert not (commands | {'settle_run', 'reservations'}) & vars(SystemStateManager).keys()
-    assert 'settle_run' in vars(RunFinalizationInteractor)
+    assert 'settle_run' in vars(RunFinalization)
     assert {'get', 'update', 'record_intent', 'apply', 'apply_stop'} <= vars(SystemStateManager).keys()
 
 
@@ -128,9 +128,9 @@ def test_motion_dispatch_cannot_count_default_routes_separately():
     assert 'self.motion.snapshot' not in source
 
 
-def test_published_driver_address_is_the_device_layout_type():
+def test_published_driver_address_is_the_system_layout_type():
     from culsma_os.workspace_manager.models import WorkspaceAddress
-    from culsma_os.device_manager.layout.models import WorkspaceAddress as Owner
+    from culsma_os.system.layout.models import WorkspaceAddress as Owner
     assert WorkspaceAddress is Owner
 
 

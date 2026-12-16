@@ -7,7 +7,7 @@ from culsma_os.auth.repository import SessionCredentialRepository
 from culsma_os.auth.models import ConsoleAccessError
 from culsma_os.program_manager.models import ResidentCommand
 from culsma_os.device_manager.configuration.models import LabwareRequest, ConfigurationError
-from culsma_os.device_manager.layout.labware_editor import ResidentLabwareInteractor
+from culsma_os.system.layout.labware_editor import ResidentLabwareInteractor
 from culsma_os.device_manager.configuration.labware import LabwareConfigurationInteractor
 from culsma_os.device_manager.configuration.repository import SqliteStationConfigurationRepository
 

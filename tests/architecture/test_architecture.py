@@ -24,7 +24,6 @@ class TestArchitecture:
             "software_updates",  # Installed package inspection and update lifecycle.
             "event_journal",
             "run_progress",  # Display observations, source mapping and projection.
-            "recovery_manager",
             "lifecycle_manager",
             "remote_access",  # Credential verification and bounded remote transport.
             "auth",  # Process-local credential owner for writable console use cases.
@@ -38,11 +37,13 @@ class TestArchitecture:
         # Explicit service/port owners introduced by resident, remote and settings APIs.
         service_modules = {
             'diagnostics': {'catalog.py', 'reporting.py', 'definitions'},
-            'lifecycle_manager': {'console_service.py', 'service_ports.py', 'station_service.py'},
-            'recovery_manager': {'cancellation.py'},
+            'lifecycle_manager': {
+                'run', 'resident', 'settings', 'host_lease.py',
+                'console_service.py', 'service_ports.py', 'station_service.py',
+            },
             'workspace_manager': {'state'},
-            'system': {'state', 'operator_requests.py', 'supply_replacement.py'},
-            'device_manager': {'layout', 'configuration'},
+            'system': {'layout', 'state', 'operator_requests.py', 'supply_replacement.py'},
+            'device_manager': {'configuration'},
             'program_manager': {'placement'},
             'driver_framework': {'execution_mode.py'},
             'run_progress': {'execution.py', 'source.py', 'presentation.py'},
@@ -54,7 +55,7 @@ class TestArchitecture:
             'device_manager/instruments/pipetting/material.py',
             'device_manager/instruments/centrifuge/balance.py',  # Pure material-load calculation.
             'device_manager/instruments/centrifuge/rounds.py',  # Balanced plate pairing policy.
-            'device_manager/layout/floor_plan.py',
+            'system/layout/floor_plan.py',
             'driver_framework/execution_mode.py',
             'software_updates/bootstrap.py',
             'software_updates/packages.py',
@@ -87,7 +88,8 @@ class TestArchitecture:
                 names = {a.name for a in node.names}
                 if path.name == "api.py" or "adapters" in relative.parts:
                     assert not any("Repository" in n for n in names), path
-                if "interactors" in relative.parts or path.name == "interactors.py":
+                if ("interactors" in relative.parts or path.name == "interactors.py"
+                        or relative.parts[0] == "lifecycle_manager"):
                     assert not any(
                         n.startswith(("Sqlite", "Local")) and n.endswith("Repository")
                         for n in names

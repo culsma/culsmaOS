@@ -20,7 +20,6 @@ def run():
         fixture=SharedSetupHarness(Path(directory),submit=False,programs=True)
         configuration=json.loads(fixture.context.config_path.read_text())
         configuration['execution']['tips']['available_positions']=['1','2']
-        configuration['execution_strategy']='batch'
         fixture.context.config_path.write_text(json.dumps(configuration))
         with fixture as shared:
             installation=Path(directory)/'application';(installation/'examples').mkdir(parents=True)

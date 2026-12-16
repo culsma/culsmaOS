@@ -44,18 +44,20 @@ from .event_journal.interactors.evidence import EvidenceInteractor
 from .material_system.repositories.local import LocalMaterialRepository
 from .material_system.interactors import MaterialInteractor
 from .scheduler.repository import SqliteOperationRepository
-from .scheduler.interactors import RunSchedulerInteractor, OperationSchedulerInteractor, GroupOperationInteractor, ExecutionStrategyInteractor
-from .recovery_manager.interactors import RecoveryInteractor
-from .lifecycle_manager.interactors import LifecycleInteractor, RunFinalizationInteractor, HostOwnershipInteractor
+from .scheduler.interactors import RunSchedulerInteractor, OperationSchedulerInteractor, GroupOperationInteractor, RunExecution
+from .lifecycle_manager.run.lifecycle import RunLifecycle
+from .lifecycle_manager.host_lease import HostOwnership
+from .lifecycle_manager.run.cancellation import RunCancellation
+from .lifecycle_manager.run.finalization import RunFinalization
+from .lifecycle_manager.run.recovery import RunRecovery
 
 
 
 
 class OSApplicationFactory:
 
-    def __init__(self, session_factories=None, execution_strategy_factory=None):
-        self.execution_strategy_factory = (ExecutionStrategyInteractor.configured if execution_strategy_factory is None
-                                           else execution_strategy_factory)
+    def __init__(self, session_factories=None, run_execution_factory=RunExecution):
+        self.run_execution_factory = run_execution_factory
         self.session_factories = {} if session_factories is None else session_factories
 
     def execution_factory(self, driver_name):
@@ -92,6 +94,9 @@ class OSApplicationFactory:
             port.close()
             raise ValueError("EXTERNAL_SIMULATION_REQUIRED")
         try:
+            from .system.layout.catalogue import SystemLayout
+            catalogue = port.describe_workspace() if snapshot.setup_required else None
+            layout = SystemLayout.from_driver(port, catalogue, capacities, snapshot.labware_geometries)
             context = StationPathInteractor().activate(context)
             store = SystemStateStore.for_context(context)
         except BaseException:
@@ -104,7 +109,7 @@ class OSApplicationFactory:
         device = DeviceInteractor(SqliteDeviceRepository(environment), port, snapshot)
         from .program_manager.interactors.workspace import RunWorkspaceInteractor, WorkspaceCheckpointInteractor
         space = WorkspaceAddressBindings(
-            SqliteSpaceRepository(connections[2]), positions, capacities, snapshot.labware_geometries,
+            SqliteSpaceRepository(connections[2]), positions, layout, snapshot.labware_geometries,
             RunWorkspaceInteractor(task_repository, codec, strict=context.workspace_config_path is not None),
         )
         gateway = DriverGatewayInteractor(port, device, receipt_mapper)
@@ -199,23 +204,22 @@ class OSApplicationFactory:
         from .program_manager.interactors.setup import RunSetupInteractor
         from .program_manager.interactors.setup_requirements import SetupRequirementsInteractor
         from .program_manager.placement.loading_plan import WorkspacePlanningInteractor
-        catalogue = port.describe_workspace() if snapshot.setup_required else None
-        space.setup_addresses = ({(p['labware'], p['well']) for p in catalogue['locations']}
+        space.setup_addresses = ({(p.address.labware, p.address.well) for p in layout.describe()}
                                  if catalogue is not None else {(a.labware, a.well) for a in positions.values()})
+        runs = RunSchedulerInteractor(tasks, execution, reservations, device, evidence)
+        run_execution = self.run_execution_factory(tasks, runs, operations)
         setup = RunSetupInteractor(SqliteRunSetupRepository(connections[0]), tasks, state, host, codec,
-            SetupRequirementsInteractor(codec, device_processing), WorkspacePlanningInteractor(), catalogue, snapshot,
-            reservations, evidence, space.workspaces, device)
+            SetupRequirementsInteractor(codec, device_processing), WorkspacePlanningInteractor(layout), catalogue, snapshot,
+            reservations, evidence, space.workspaces, device,
+            resolve_prefix=run_execution.interrupted.resolve_confirmed_prefix)
         tasks.setup = setup
         gateway.setup = setup
-        runs = RunSchedulerInteractor(tasks, execution, reservations, device, evidence)
-        finalization = RunFinalizationInteractor(tasks, state, safety, reservations, conditions, resource, evidence)
-        from .recovery_manager.cancellation import RunCancellationInteractor
-        finalization.cancellation = RunCancellationInteractor(evidence, gateway, system_state)
-        strategy = self.execution_strategy_factory(tasks, runs, operations)
-        recovery = RecoveryInteractor(
-            tasks, execution, evidence, material, state, resource, projection, logical, finalization, motions, strategy
+        finalization = RunFinalization(tasks, state, safety, reservations, conditions, resource, evidence)
+        finalization.cancellation = RunCancellation(evidence, gateway, system_state)
+        recovery = RunRecovery(
+            tasks, execution, evidence, material, state, resource, projection, logical, finalization, motions, run_execution
         )
-        lifecycle = LifecycleInteractor(
+        lifecycle = RunLifecycle(
             tasks,
             runs,
             operations,
@@ -226,7 +230,7 @@ class OSApplicationFactory:
             snapshot.device_id,
             conditions,
             finalization,
-            execution_strategy=strategy, external_simulation=external_simulation,
+            run_execution=run_execution, external_simulation=external_simulation,
         )
         report = RunReportInteractor(tasks, execution, material, setup, evidence=evidence)
         handoff = None
@@ -236,9 +240,9 @@ class OSApplicationFactory:
             handoff = ExternalSimulationHandoffInteractor(
                 SqliteExternalSimulationRepository(connections[0]), tasks, report, host, snapshot, station_id, space)
         system = System(
-            station_id=station_id, state=system_state, devices=device, programs=tasks,
+            station_id=station_id, layout=layout, state=system_state, devices=device, programs=tasks,
             materials=material, resources=resources, scheduler=runs, journal=evidence,
-            recovery=recovery, lifecycle=lifecycle, execution=execution, report=report,
+            lifecycle=lifecycle, execution=execution, report=report,
             external_simulation=handoff,
         )
         run_host = OSRunHostInteractor(
@@ -248,7 +252,9 @@ class OSApplicationFactory:
         return OSApplication(run_host, CulsmaOSClient(system))
 
     def build_resident_host(self, settings):
-        from .lifecycle_manager.interactors import ResidentHostInteractor, ResidentStatusInteractor, ResidentConfigurationInteractor
+        from .lifecycle_manager.resident.host import ResidentHost
+        from .lifecycle_manager.resident.status import ResidentStatus
+        from .lifecycle_manager.resident.configuration import ResidentConfiguration
         from .lifecycle_manager.repository import SqliteResidentConfigurationRepository
         from .program_manager.repositories.queue import SqliteRunQueueRepository
         from .program_manager.interactors.compilation import CompilationInteractor
@@ -258,12 +264,12 @@ class OSApplicationFactory:
         from .system.state.storage import StationPathInteractor
         settings = replace(settings, context=StationPathInteractor().activate(settings.context))
         connection = DatabaseConnection(settings.context.database_path).open()
-        configuration = ResidentConfigurationInteractor(SqliteResidentConfigurationRepository(connection),connection)
+        configuration = ResidentConfiguration(SqliteResidentConfigurationRepository(connection),connection)
         settings = replace(settings,context=configuration.restore(settings.context))
-        status = ResidentStatusInteractor(settings.poll_interval)
+        status = ResidentStatus(settings.poll_interval)
         command_factory = ResidentCommandFactory(self)
         commands = command_factory.build(settings.context,status,configuration)
-        return ResidentHostInteractor(settings,status,HostLeaseFactory().build(settings.context,settings.socket_path),
+        return ResidentHost(settings,status,HostLeaseFactory().build(settings.context,settings.socket_path),
             commands,ResidentSocketAdapter(settings.socket_path,commands),ResidentWorkerFactory(self),configuration,command_factory)
 
 
@@ -274,7 +280,7 @@ class OSApplicationFactory:
         from .device_manager.repository import SqliteDeviceRepository
         SqliteDeviceRepository(connection)
         SqliteLabwarePositionRepository(connection)
-        from .device_manager.configuration.repository import SqliteStationFloorPlanRepository
+        from .system.layout.repository import SqliteStationFloorPlanRepository
         from .lifecycle_manager.repository import SqliteWorkflowSimulationSettingRepository
         from .lifecycle_manager.station_service import StationServiceRepository
         SqliteStationFloorPlanRepository(connection)
@@ -369,17 +375,17 @@ class OSApplicationFactory:
 
     def build_run_controller(self):
         from .program_manager.interactors.control import RunControlInteractor
-        return RunControlInteractor(self, HostOwnershipInteractor(HostLeaseFactory()))
+        return RunControlInteractor(self, HostOwnership(HostLeaseFactory()))
 
     def build_setup_commands(self):
         from .program_manager.interactors.setup_command import RunSetupCommandInteractor
-        return RunSetupCommandInteractor(self, HostOwnershipInteractor(HostLeaseFactory()))
+        return RunSetupCommandInteractor(self, HostOwnership(HostLeaseFactory()))
 
     def build_program_runner(self):
         from .program_manager.interactors.command import ProgramRunInteractor
 
         from .program_manager.interactors.compilation import CompilationInteractor
-        return ProgramRunInteractor(self, DriverLoaderInteractor(), CompilationInteractor(), HostOwnershipInteractor(HostLeaseFactory()))
+        return ProgramRunInteractor(self, DriverLoaderInteractor(), CompilationInteractor(), HostOwnership(HostLeaseFactory()))
 
 
 class LanguageProgramExecutorFactory:
@@ -396,8 +402,8 @@ class LanguageProgramExecutorFactory:
 class HostLeaseFactory:
     def build(self, context, socket_path=None):
         from .lifecycle_manager.repository import LocalHostLeaseRepository
-        from .lifecycle_manager.interactors import HostLeasePathInteractor
-        return LocalHostLeaseRepository(HostLeasePathInteractor().paths(context, socket_path))
+        from .lifecycle_manager.host_lease import HostLeasePaths
+        return LocalHostLeaseRepository(HostLeasePaths().resolve(context, socket_path))
 
 
 
@@ -426,12 +432,12 @@ class ResidentCommandFactory:
         from .program_manager.repositories.setup import SqliteRunSetupRepository
         from .program_manager.interactors.setup import RunSetupRequestInteractor
         setup_requests = RunSetupRequestInteractor(SqliteRunSetupRepository(inspector.tasks.repository.connection), inspector.tasks)
-        from .device_manager.layout.configured_layout import ConfiguredLayoutInteractor
+        from .system.layout.configured_layout import ConfiguredLayoutInteractor
         factory = self.applications.device_factory(context)
         driver_context = self.applications.execution_context(context, factory)
         layout_reader = getattr(factory, 'build_layout_reader', lambda: None)()
         layout = ConfiguredLayoutInteractor(layout_reader, configuration, context)
-        from .device_manager.layout.labware_editor import ResidentLabwareInteractor
+        from .system.layout.labware_editor import ResidentLabwareInteractor
         labware_editor = getattr(factory, 'build_labware_editor', lambda: None)()
         labware = ResidentLabwareInteractor(labware_editor, configuration, context) if labware_editor else None
         from .program_manager.interactors.setup import RunSetupPreviewInteractor
@@ -447,7 +453,8 @@ class ResidentCommandFactory:
         program_check = SetupProgramPreflightInteractor(devices, ProgramPreviewScopeFactory(), snapshot_reader, context.config_path)
         preview = RunSetupPreviewInteractor(workspace_reader,
             configuration, context, SetupRequirementsInteractor(RuntimeCheckpointCodecInteractor(), InstrumentPreparationFactory.build_processing()),
-            WorkspacePlanningInteractor(), HostedRuntimeInteractor(), program_check)
+            WorkspacePlanningInteractor(), HostedRuntimeInteractor(), program_check,
+            program_catalog=inspector.tasks.preparation.catalog)
         from culsma_os.system.supply_replacement import SupplyReplacement
         from .resource_manager.repository import SqliteSupplyLoadRepository
         supply_connection = store.open()
@@ -467,7 +474,7 @@ class ResidentCommandFactory:
         from .driver_framework.interactors import DriverProfileInteractor
         profile_queries = ResidentDeviceProfileInteractor(DeviceProfileInteractor(DriverProfileInteractor()))
         from .lifecycle_manager.repository import SqliteWorkflowSimulationSettingRepository
-        from .lifecycle_manager.interactors import WorkflowSimulationSettingInteractor
+        from .lifecycle_manager.settings.workflow_simulation import WorkflowSimulationSetting
         from .developer_tools.adapters.workflow_readout import WorkflowReadoutSimulator
         from .program_manager.interactors.workflow_simulation import WorkflowSimulationInteractor
         workflow_planner = WorkflowSimulationInteractor(WorkflowReadoutSimulator())
@@ -475,10 +482,10 @@ class ResidentCommandFactory:
         # drivers may not yet publish an explicit execution selection.
         workflow = None
         if driver_context.execution_selection is None or driver_context.execution_selection.simulator is not None:
-            workflow = WorkflowSimulationSettingInteractor(SqliteWorkflowSimulationSettingRepository(
+            workflow = WorkflowSimulationSetting(SqliteWorkflowSimulationSettingRepository(
                 supply_connection, context.driver_name))
-        from .device_manager.layout.floor_plan import StationFloorPlanInteractor
-        from .device_manager.configuration.repository import SqliteStationFloorPlanRepository
+        from .system.layout.floor_plan import StationFloorPlanInteractor
+        from .system.layout.repository import SqliteStationFloorPlanRepository
         from .device_manager.instruments.station_settings import ResidentInstrumentSettings
         instrument_editor = getattr(factory, 'build_instrument_settings', lambda: None)()
         instrument_settings = ResidentInstrumentSettings(instrument_editor, configuration, context)
@@ -488,13 +495,13 @@ class ResidentCommandFactory:
         capabilities = StationCapabilitiesInteractor(context.driver_name, layout=layout_reader is not None,
             loading_plan=workspace_reader is not None, labware_editor=labware_editor is not None,
             simulated_tip_replacement=replacement_port is not None, fault_test=test_port is not None)
-        from .lifecycle_manager.station_service import StationServiceRepository, StationServiceInteractor
+        from .lifecycle_manager.station_service import StationServiceRepository, StationService
         service_port = getattr(factory,'build_station_service',lambda context:None)(driver_context)
         permission_port = getattr(factory, 'build_physical_permission', lambda context: None)(driver_context)
-        station_service = StationServiceInteractor(StationServiceRepository(supply_connection), service_port,
+        station_service = StationService(StationServiceRepository(supply_connection), service_port,
                                                    configuration, permission_port, run_evidence=inspector.evidence.execute,
                                                    native_debug_enabled=os.getenv("CULSMA_OS_NATIVE_DEBUG") == "1")
-        from .lifecycle_manager.interactors import ConfigurationPreparationInteractor
+        from .lifecycle_manager.resident.configuration import ConfigurationStockCheck
         from functools import partial
         state_for_configuration = partial(self.applications.configuration_state, driver_context, factory)
         from .system.operator_requests import ResidentWorkspaceStateInteractor
@@ -502,5 +509,5 @@ class ResidentCommandFactory:
             HostedRuntimeInteractor(),RuntimeCheckpointCodecInteractor(),status,context,
             devices,configuration,setup_requests,layout,labware,preview,supplies,fault_tests,profile_queries,capabilities,workflow,workflow_planner,
             floor_plan=floor_plan, instrument_settings=instrument_settings, station_service=station_service,
-            configuration_preparation=ConfigurationPreparationInteractor(snapshot_reader, state_for_configuration),
+            configuration_preparation=ConfigurationStockCheck(snapshot_reader, state_for_configuration),
             workspace_state=ResidentWorkspaceStateInteractor(status.current_device, devices.state, supply_guard))

@@ -1,6 +1,5 @@
 """Physical addresses, carrier identities and device placement contracts."""
 from dataclasses import dataclass
-from typing import Protocol
 
 
 @dataclass(frozen=True)
@@ -24,6 +23,7 @@ class SpaceBinding:
     carrier_position: str | None = None
     carrier_geometry: tuple[int, int] | None = None
     carrier_instance_id: str | None = None
+    container_kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -56,26 +56,25 @@ class LabwareMoveIntent:
     position_revision: int
 
 
-class MotionDevicePort(Protocol):
-    def prepare_labware_move(self, intent): ...
-    def describe_labware_move(self, prepared): ...
-
-
-class ProcessingPlacementPort(Protocol):
-    def project_move(self, labware: str, source: str, destination: str, projected): ...
-
-    def select_module(self, labware: str, modules: tuple[str, ...], positions: dict | None = None) -> str: ...
-
-    def round_routes(self, bindings, labwares, module, positions=None) -> dict: ...
-    def require_module(self, labware: str, module: str, positions: dict | None = None) -> None: ...
-
-
 @dataclass(frozen=True)
 class WorkspaceAddress:
     labware: str
     well: str
 
 
-class WorkspaceCataloguePort(Protocol):
-    """Driver-declared loading candidates, independent of vendor coordinates."""
-    def describe_workspace(self) -> dict: ...
+@dataclass(frozen=True, slots=True)
+class LayoutPosition:
+    """One configured liquid address. No stock, measured volume or current occupancy."""
+    address: WorkspaceAddress
+    capacity_uL: float
+    model: str | None = None
+    labware_kind: str | None = None
+    kinds: tuple[str, ...] = ()
+    geometry: tuple[int, int] | None = None
+    parent: str | None = None
+    site: str | None = None
+    occupancy_group: str | None = None
+
+    def accepts(self, kind):
+        """A program or run preference cannot change the role of a location."""
+        return kind == 'container' or kind in self.kinds

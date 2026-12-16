@@ -18,6 +18,9 @@ from culsma_os.program_manager.placement.loading_plan import WorkspacePlanningIn
 def prepare(tmp_path, suffix='', *, tip_limit=None):
     pytest.importorskip('culsma_driver_hamilton', reason='Optional Hamilton driver is not installed')
     data = json.loads((HAMILTON_TRANSFER/'setup.json').read_text())
+    # Two vessel declarations need independent liquid positions.
+    data['layout']['labware']['source_other'] = {**data['layout']['labware']['source_vessel'], 'site': '2'}
+    data['execution']['capacities_uL']['source_other'] = 60000
     if tip_limit is not None:
         tips = data['execution']['tips']
         tips['available_positions'] = tips['available_positions'][:tip_limit]

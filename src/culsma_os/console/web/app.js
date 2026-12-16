@@ -199,7 +199,7 @@ class StationConsoleApp {
     const outcome=this.card(settled ? 'Experiment result':'Experiment progress');outcome.dataset.region='run-outcome';
     outcome.append(this.badge(data.status));
     const messages={completed:'Experiment completed.',failed:'Experiment failed.',cancelled:'Experiment cancelled.',
-      needs_reconciliation:'Execution outcome is uncertain. Review the recorded evidence.',
+      needs_reconciliation:data.user_guidance?.message || 'Execution outcome is uncertain. Review the recorded evidence.',
       awaiting_setup:'Preparing the experiment. Physical loading may require operator input.',
       ready:'Queued for execution.',waiting:'Experiment running.',finalizing:'Finishing the experiment.'};
     outcome.append(this.element('p',messages[data.status] || 'Experiment in progress.','experiment-summary'));

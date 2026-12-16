@@ -18,4 +18,4 @@ def test_double_click_executes_once_and_result_survives_window_close(tmp_path):
         assert outcome['start_requests']==1
         assert shared.status(outcome['run_id'])['status']=='completed'
         assert len(shared.client.execute({'action':'runs'})['runs'])==1
-        assert len(shared.backend.calls)==2
+        assert len(shared.backend.calls) == 1 and len(shared.backend.calls[0][0].report['member_step_ids']) == 2

@@ -1,7 +1,7 @@
 """Project movements against observed positions without changing the workstation."""
 from copy import deepcopy
 
-from culsma_os.device_manager.layout.placement import DevicePlacement
+from culsma_os.system.layout.placement import DevicePlacement
 
 
 class MovementPlanner:
@@ -36,7 +36,7 @@ class MovementPlanner:
     def project_routes(self, pending, allocations, positions, revision, routes, start=0):
         """Project the uncompleted suffix of the same route selected for dispatch."""
         self.require_known()
-        from culsma_os.device_manager.layout.models import CarrierRef, LabwareMoveIntent
+        from culsma_os.system.layout.models import CarrierRef, LabwareMoveIntent
         layout = None
         intents = []
         current = deepcopy(positions)
@@ -68,7 +68,7 @@ class MovementPlanner:
         return revision + len(intents), after
 
     def condition_release_intent(self, activation):
-        from culsma_os.device_manager.layout.models import CarrierRef, LabwareMoveIntent
+        from culsma_os.system.layout.models import CarrierRef, LabwareMoveIntent
         self.require_known()
         condition = activation.context["description"]["retained_condition"]
         route = condition["release_motion"]

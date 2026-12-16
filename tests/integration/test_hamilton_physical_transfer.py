@@ -5,12 +5,14 @@ from tests.support.integration.hamilton import fixture, HamiltonOperationTestBac
 from tests.support.integration.hamilton_setup import SetupFixture
 
 
-@pytest.mark.parametrize('strategy', ['stepwise', 'batch'])
+@pytest.mark.parametrize('strategy', [None, 'stepwise', 'batch'])
 @pytest.mark.parametrize('outcome', ['completed', 'unknown', 'rejected'])
 def test_hardware_mode_keeps_loading_gate_and_registers_only_confirmed_results(fixture, strategy, outcome):
     compiled, context = fixture
     config = json.loads(context.config_path.read_text())
-    config.update(mode='physical', execution_strategy=strategy)
+    config.update(mode='physical')
+    if strategy:
+        config['execution_strategy'] = strategy  # legacy setting never splits the method
     context.config_path.write_text(json.dumps(config))
     backend = HamiltonOperationTestBackend(outcome)
     app = SetupFixture.app(context, backend)
@@ -26,7 +28,8 @@ def test_hardware_mode_keeps_loading_gate_and_registers_only_confirmed_results(f
         app.client.confirm_setup(run_id, plan['fingerprint'], True, 'operator_attestation')
         result = app.client.run_until_settled(run_id)
         assert result.status == {'completed': 'completed', 'unknown': 'needs_reconciliation', 'rejected': 'failed'}[outcome], result
-        assert backend.calls and all(p.mode == 'physical' for p, _ in backend.calls)
+        assert len(backend.calls) == 1 and backend.calls[0][0].mode == 'physical'
+        assert len(backend.calls[0][0].report['member_step_ids']) == 2
         ops = app.client.lifecycle.operations
         if outcome == 'completed':
             assert ops.material.get(run_id)[0] == 'physical'
@@ -48,7 +51,7 @@ def test_hardware_mode_keeps_loading_gate_and_registers_only_confirmed_results(f
 def test_completed_physical_run_restarts_without_replay_and_keeps_tip_usage(fixture):
     compiled, context = fixture
     config = json.loads(context.config_path.read_text())
-    config.update(mode='physical', execution_strategy='batch')
+    config.update(mode='physical')
     context.config_path.write_text(json.dumps(config))
     backend = HamiltonOperationTestBackend()
     app = SetupFixture.app(context, backend)

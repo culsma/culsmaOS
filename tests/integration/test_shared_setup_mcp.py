@@ -31,4 +31,4 @@ def test_real_mcp_stdio_preparation_and_confirmation_share_console_state(tmp_pat
         assert plan['confirmation']['physical_observation'] is False
         assert any(e['origin']=='local-mcp-process' and e['action']=='confirm' and e['status']=='completed' for e in plan['activity'])
         shared.wait(lambda:shared.status(shared.run_id)['status']=='completed')
-        assert len(shared.backend.calls)==2
+        assert len(shared.backend.calls) == 1 and len(shared.backend.calls[0][0].report['member_step_ids']) == 2

@@ -3,7 +3,7 @@ from culsma_os.auth.interactors import AuthorizedInteractor
 from culsma_os.program_manager.models import ConsoleReadError
 
 
-class ConsoleStationServiceInteractor(AuthorizedInteractor):
+class ConsoleStationService(AuthorizedInteractor):
     required_capability = 'programs:execute'
 
     def __init__(self, tokens, resident):

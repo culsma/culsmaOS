@@ -78,6 +78,7 @@ def test_confirm_loading_fill_before_spin_and_preserve_receipts(tmp_path, failed
         assert journal.find_evidence(fill.effect_id).outcome == ('unknown' if failed_stage == 2 else 'completed')
         if failed_stage:
             app.client.take_over_run(run_id)
+            assert app.client.resume_run(run_id).status == 'needs_reconciliation'
             assert len(fixture.port.executions) == failed_stage
         else:
             assert ops[-1].intent.rotor_loading['buckets'] == {'0': 'A', '1': 'D'}
@@ -119,7 +120,8 @@ def test_stepwise_second_spin_uses_first_fill_receipt(tmp_path):
 
 
 @pytest.mark.integration
-def test_resume_between_fill_and_spin_never_repeats_fill(tmp_path, monkeypatch):
+@pytest.mark.parametrize('interruption,restart', [(KeyboardInterrupt, True), (RuntimeError, True), (RuntimeError, False)])
+def test_resume_between_fill_and_spin_never_repeats_fill(tmp_path, monkeypatch, interruption, restart):
     from culsma_os.scheduler.rounds.acknowledged_batches import AcknowledgedBatchStages
 
     fixture = LoadedRotor()
@@ -134,22 +136,42 @@ def test_resume_between_fill_and_spin_never_repeats_fill(tmp_path, monkeypatch):
 
         def interrupt_after_fill(gateway, parent_id, step_id, index, operations, context):
             if index == 3 and len(fixture.port.executions) == 2:
-                raise KeyboardInterrupt
+                raise interruption
             return prepare(gateway, parent_id, step_id, index, operations, context)
 
         with monkeypatch.context() as patch:
             patch.setattr(AcknowledgedBatchStages, 'prepare_device_batch_for_stage', staticmethod(interrupt_after_fill))
-            with pytest.raises(KeyboardInterrupt):
-                app.client.run_until_settled(run_id)
+            if interruption is KeyboardInterrupt:
+                with pytest.raises(KeyboardInterrupt):
+                    app.client.run_until_settled(run_id)
+            else:
+                assert app.client.run_until_settled(run_id).status == 'needs_reconciliation'
         previous = list(fixture.port.executions)
         assert len(previous) == 2
-        app.close()
-        _, _, app = fixture.open(tmp_path, SOURCE)
-        app.client.start()
-        app.client.take_over_run(run_id)
-        assert not fixture.port.executions
+        if restart:
+            app.close()
+            _, _, app = fixture.open(tmp_path, SOURCE)
+            app.client.start()
+            app.client.take_over_run(run_id)
+            assert not fixture.port.executions
+            if interruption is RuntimeError:
+                assert app.client.get_run(run_id).status == 'paused'
+        else:
+            journal = app.client.lifecycle.operations.evidence
+            find_attempt, find_evidence = journal.find_attempt, journal.find_evidence
+            # A later receipt cannot fill a gap in the sequence.
+            with monkeypatch.context() as patch:
+                patch.setattr(journal, 'find_attempt', lambda key: None if key.endswith('/stage/1') else find_attempt(key))
+                patch.setattr(journal, 'find_evidence', lambda key: None if key.endswith('/stage/1') else find_evidence(key))
+                blocked = app.client.resume_run(run_id)
+                assert blocked.status == 'needs_reconciliation' and blocked.error == 'BATCH_STAGE_RECEIPT_MISMATCH'
+                assert fixture.port.executions == previous
+        if interruption is RuntimeError:
+            assert app.client.resume_run(run_id).status == 'waiting'
+            assert fixture.port.executions == ([] if restart else previous)
         assert app.client.run_until_settled(run_id).status == 'completed'
-        ops = [op for method, _ in previous + fixture.port.executions for op in method.operations]
+        executions = previous + fixture.port.executions if restart else fixture.port.executions
+        ops = [op for method, _ in executions for op in method.operations]
         assert [op.intent.aliquots[0].volume_uL for op in ops if 'counterbalance_fill' in op.description] == [160]
         assert len(ops) == 3
     finally:
@@ -194,7 +216,7 @@ def test_select_lighter_confirmed_plate_when_first_plate_is_too_heavy():
 ])
 def test_prefer_sample_pairs_before_using_counterplate(volumes, expected_spins, expected_fill):
     from culsma_os.device_manager.instruments.execution_models import CentrifugeIntent
-    from culsma_os.device_manager.layout.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
+    from culsma_os.system.layout.models import LayoutSnapshot, ResolvedContainerRef, SpaceBinding
 
     samples = list('ABCE')[:len(volumes)]
     resources = CounterbalanceLoading.resolve_loading_resources(AUX, [*LOCATIONS, dict(LOCATIONS[0], labware='E')])

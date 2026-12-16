@@ -17,7 +17,7 @@ def test_new_venus_configuration_initializes_and_shutdown_waits(fixture, tmp_pat
     from unittest.mock import Mock
     from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     from culsma_driver_hamilton.venus.adapters.venus import VenusLocalApiAdapter
-    from culsma_os.lifecycle_manager.station_service import StationServiceInteractor, StationServiceRepository
+    from culsma_os.lifecycle_manager.station_service import StationService, StationServiceRepository
     from culsma_os.program_manager.interactors.resident import ResidentCommandInteractor
 
     _, context = fixture
@@ -51,7 +51,7 @@ def test_new_venus_configuration_initializes_and_shutdown_waits(fixture, tmp_pat
     port = factory.build_station_service(context)
     factory.build_physical_permission(context)(True)
     connection = sqlite3.connect(tmp_path / 'services.sqlite3')
-    service = StationServiceInteractor(StationServiceRepository(connection), port, SimpleNamespace(fingerprint='config'))
+    service = StationService(StationServiceRepository(connection), port, SimpleNamespace(fingerprint='config'))
     method, = service.execute({'action': 'describe'}, lambda: None)['details']['methods']
     request = {'action': 'initialize', 'request_id': 'initialize-new',
                'method_id': method['method_id'], 'bundle_sha256': method['bundle_sha256'],
@@ -126,6 +126,17 @@ SYSTEM : End method - complete;'''
                     lines.append('USER : Trace [CULSMA] BODY_RETURNED;')
                 lines += ['SYSTEM : Execute method - complete;', 'SYSTEM : End method - complete;']
                 text = '\n'.join(lines)
+            if self.fault == 'interrupted-second':
+                import re
+                steps = re.findall(r'\[CULSMA_BATCH\] STEP_BEGIN ([^"]+)"', Path(self.path).read_text())
+                assert len(steps) == 2
+                text = '\n'.join([f'SYSTEM : Execute method - start; Method file {self.path}',
+                    f'USER : Trace - complete; [CULSMA_BATCH] STEP_BEGIN {steps[0]}',
+                    f'USER : Trace - complete; [CULSMA_BATCH] STEP_RETURNED {steps[0]}',
+                    f'USER : Trace - complete; [CULSMA_BATCH] STEP_BEGIN {steps[1]}',
+                    'USER : Trace - complete; [CULSMA] BODY_ERROR injected',
+                    'SYSTEM : Method has been aborted'])
+                self.fault = None
             if self.fault == 'missing-cleanup':
                 text = text.replace('End method - complete;', 'End method - start;')
             self.traces.mkdir(exist_ok=True)
@@ -135,7 +146,7 @@ SYSTEM : End method - complete;'''
         return {'result': True}
 
 
-@pytest.mark.parametrize('fault', [None, 'lost-start', 'lost-load', 'missing-cleanup', 'monitor-pass', 'monitor-empty', 'monitor-missing'])
+@pytest.mark.parametrize('fault', [None, 'lost-start', 'lost-load', 'missing-cleanup', 'interrupted-second', 'monitor-pass', 'monitor-empty', 'monitor-missing'])
 def test_os_calls_venus_through_the_driver(fixture, tmp_path, monkeypatch, fault):
     from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
     from culsma_driver_hamilton.venus.adapters.venus import VenusLocalApiAdapter
@@ -145,7 +156,9 @@ def test_os_calls_venus_through_the_driver(fixture, tmp_path, monkeypatch, fault
     config = json.loads(context.config_path.read_text())
     traces = tmp_path / 'traces'
     config.pop('agent')
-    config.update(mode='physical', execution_strategy='batch',
+    if fault == 'interrupted-second':
+        config['execution']['tips']['available_positions'].append('3')
+    config.update(mode='physical',
                   venus={'port': 1, 'trace_directory': str(traces)})
     if fault and fault.startswith('monitor-'):
         config['execution']['pipetting']['monitoring'] = {
@@ -181,6 +194,19 @@ def test_os_calls_venus_through_the_driver(fixture, tmp_path, monkeypatch, fault
         expected = ('cancelled' if fault in ('monitor-empty', 'monitor-missing') else
                     'needs_reconciliation' if fault in ('lost-load', 'missing-cleanup') else 'completed')
         observed = app.client.run_until_settled(run_id)
+        if fault == 'interrupted-second':
+            assert observed.status == 'needs_reconciliation' and observed.error == 'BATCH_RESTART_REVIEW_REQUIRED'
+            assert app.client.resume_run(run_id).status == 'awaiting_setup'
+            recovery = app.client.setup_plan(run_id)
+            assert recovery['preflight']['checked_effects'] == 1
+            assert sum(path == 'start' for _, path, _ in vendor.calls) == 1
+            app.client.begin_setup(run_id, recovery['fingerprint'])
+            app.client.confirm_setup(run_id, recovery['fingerprint'], True)
+            resumed = app.client.run_until_settled(run_id)
+            assert resumed.status == 'completed', resumed.error
+            assert sum(path == 'start' for _, path, _ in vendor.calls) == 2
+            assert Path(vendor.path).read_text().count('[CULSMA_BATCH] STEP_BEGIN ') == 1
+            return
         assert observed.status == expected, observed
         assert sum(path == 'start' for _, path, _ in vendor.calls) == (0 if fault == 'lost-load' else 1)
         material = app.client.lifecycle.operations.material.get(run_id)

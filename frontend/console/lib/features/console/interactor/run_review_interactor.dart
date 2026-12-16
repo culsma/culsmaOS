@@ -39,6 +39,9 @@ class NativeRunReviewInteractor {
     final label = name.isEmpty || name.startsWith('__lw_')
         ? 'Well $well'
         : '$name · position $well';
+    if (vessel['expected_total'] == true) {
+      return '$label — verify ${volume(vessel['volume_uL'])} total';
+    }
     return vessel['volume_uL'] == 0
         ? '$label — leave empty'
         : '$label — load ${volume(vessel['volume_uL'])}';

@@ -2,7 +2,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar, Protocol
 from culsma_os.program_manager.models import PendingEffect
-from culsma_os.device_manager.layout.models import ResolvedContainerRef
+from culsma_os.system.layout.models import ResolvedContainerRef
 
 
 @dataclass(frozen=True)

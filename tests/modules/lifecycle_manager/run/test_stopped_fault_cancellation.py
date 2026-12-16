@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
-from culsma_os.recovery_manager.cancellation import RunCancellationInteractor
+from culsma_os.lifecycle_manager.run.cancellation import RunCancellation
 from culsma_os.program_manager.interactors.guidance import RunGuidanceInteractor
 
 
@@ -19,7 +19,7 @@ def owner(value=None, **changes):
     evidence=Mock()
     evidence.attempts_for_run.return_value=[SimpleNamespace(attempt_id='a',effect_id='e')]
     evidence.find_evidence.return_value=receipt
-    return RunCancellationInteractor(evidence,Mock())
+    return RunCancellation(evidence,Mock())
 
 
 def test_stop_requires_matching_original_failed_physical_receipt():

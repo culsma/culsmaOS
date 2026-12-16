@@ -29,6 +29,48 @@ void main() {
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
   });
+  testWidgets(
+    'restart panel requires verification of totals and completed steps',
+    (tester) async {
+      final setup = NativeSetupInteractor(NativeConsoleFixtureApi(), null);
+      setup.acceptPlan('r', {'phase': 'loading', 'fingerprint': 'old'});
+      setup.acknowledge('r', true);
+      setup.acceptPlan('r', {
+        ...Map<String, dynamic>.from(plan),
+        'phase': 'loading',
+        'fingerprint': 'new',
+        'scope': 'Verify expected totals.',
+        'restart': {
+          'returned_step_ids': ['A'],
+          'interrupted_step_ids': ['B'],
+        },
+      });
+      expect(setup.acknowledged('r'), isFalse);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: NativeSetupPanel(
+                controller: setup,
+                run: {'run_id': 'r', 'status': 'awaiting_setup'},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.textContaining('Restart at B.'), findsOneWidget);
+      expect(find.text('Confirm and run remaining steps'), findsOneWidget);
+      expect(find.text('Confirm loading and run'), findsNothing);
+      expect(
+        review.containerInstruction({
+          'expected_total': true,
+          'well': '1',
+          'volume_uL': 50,
+        }),
+        contains('verify 50 µL total'),
+      );
+    },
+  );
   test(
     'real driver loading plan retains readable types and exact layout identities',
     () {
@@ -92,7 +134,10 @@ void main() {
     expect(items.last['id'], 'DWP96_E3');
     expect(items.last['carrier_address'], 'Carrier E · Site 3');
     expect(items.last['number'], 'P5');
-    expect(review.loadingInstructions(items.last), contains('Confirm the support'));
+    expect(
+      review.loadingInstructions(items.last),
+      contains('Confirm the support'),
+    );
   });
   testWidgets(
     'active confirmation panel retains highlights and numbered empty sites',

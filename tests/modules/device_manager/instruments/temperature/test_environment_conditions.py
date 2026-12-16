@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 from culsma_os.device_manager.instruments.execution_models import ThermalHoldIntent,EnvironmentCondition
 from culsma_os.device_manager.instruments.temperature.interactors import TemperatureExecutionPreparationInteractor
-from culsma_os.device_manager.layout.models import ResolvedContainerRef
+from culsma_os.system.layout.models import ResolvedContainerRef
 
 
 def intent(conditions):

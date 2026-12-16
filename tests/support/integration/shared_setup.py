@@ -19,6 +19,9 @@ class SharedSetupHarness(ResidentHarness):
         super().__init__(directory)
         pytest.importorskip('culsma_driver_hamilton', reason='Optional Hamilton driver is not installed')
         data=json.loads((HAMILTON_TRANSFER/'setup.json').read_text())
+        # Two vessel declarations need independent liquid positions.
+        data['layout']['labware']['source_other'] = {**data['layout']['labware']['source_vessel'], 'site': '2'}
+        data['execution']['capacities_uL']['source_other'] = 60000
         self.resources = ExitStack()
         self.source=directory/'transfer.culs'
         self.source.write_text((HAMILTON_TRANSFER/'transfer.culs').read_text())

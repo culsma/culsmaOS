@@ -22,6 +22,25 @@ class AttemptRecord:
     mode: str
     context: dict[str, Any]
 
+    def restart_candidate(self, evidence):
+        """Only a stopped dispatch can propose a contiguous, nonempty prefix for review."""
+        if not self.matches_evidence(evidence) or evidence.outcome != 'unknown':
+            return None
+        candidate = evidence.payload.get('restart_candidate')
+        description = self.context['description']
+        if (not isinstance(candidate, dict) or candidate.get('attempt_id') != self.attempt_id
+                or candidate.get('state') != 'stopped' or not isinstance(candidate.get('evidence_ref'), str)
+                or not candidate['evidence_ref'].strip() or 'dispatch_stages' in description
+                or 'execution_batch' not in description):
+            return None
+        done, active = candidate.get('returned_step_ids'), candidate.get('interrupted_step_ids')
+        if not (isinstance(done, list) and done and isinstance(active, list) and active):
+            return None
+        steps = [m['step_id'] for m in description['execution_batch']['members']]
+        if steps[:len(done)+len(active)] != done + active or steps != description.get('member_step_ids'):
+            return None
+        return candidate
+
     def matches_evidence(self, evidence):
         return evidence is not None and (
             self.attempt_id, self.run_id, self.effect_id, self.mode

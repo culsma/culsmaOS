@@ -87,7 +87,7 @@ class TestCarrierCompatibility:
 
 
     def test_lookup_requires_typed_identity_and_stays_run_local(self, tmp_path):
-        from culsma_os.device_manager.layout.models import ResolvedContainerRef
+        from culsma_os.system.layout.models import ResolvedContainerRef
         _, state, steps, space = CarrierCompatibilityFixture().build(tmp_path)
         first = space.bind('first', state, steps)
         space.bind('second', {'containers': {}}, ())

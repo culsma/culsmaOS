@@ -66,3 +66,28 @@ def test_error_and_cancellation_keep_recorded_fraction_without_advancing():
                                                    'execution_evidence': {'progress': saved}})
         assert value['fraction'] == .25 and not value['busy']
         assert value['statement'] == 'hold(wells);' and value['statement_line'] == 23
+
+
+def test_two_restarts_keep_original_ordinals_without_rewriting_device_evidence():
+    from copy import deepcopy
+    def method(identity, steps):
+        members = [{'effect_id': s} for s in steps]
+        return {'attempt_id': identity, 'context': {'description': {'execution_batch': {'members': members}}}}
+
+    attempts = [method('first', 'ABCDE'), method('second', 'BCDE'), method('third', 'CDE')]
+    for step in 'AB':
+        attempts.append({'effect_id': step, 'evidence': {'outcome':'completed',
+                         'payload': {'completion_coverage':'operator_confirmed_prefix'}}})
+    saved = {'run_id':'r','attempt_id':'third','step_count':3,'completed_count':1,
+             'state':'observed','current_steps':[{'ordinal':2,'kind':'transfer'}],
+             'last_completed_step':{'ordinal':1, 'kind':'transfer'}}
+    run = {'run_id':'r', 'status':'waiting', 'execution_evidence':{'progress':saved,'attempts':attempts}}
+    original = deepcopy(run)
+    view = RunProgressPresentation().build_progress_view(run)
+    assert view['step_label'] == 'Step 4 of 5' and view['fraction'] == .6
+    assert view['last_completed_step'] == '3/5 · Transfer liquid'
+    assert view['confirmed_prefix_count'] == 2 and run == original
+    attempts[-1]['evidence']['outcome'] = 'unknown'
+    assert RunProgressPresentation().build_progress_view(run)['step_label'] == 'Step 2 of 3'
+    saved['attempt_id'] = 'other'
+    assert RunProgressPresentation().build_progress_view(run)['scope'] == 'Current device sequence'

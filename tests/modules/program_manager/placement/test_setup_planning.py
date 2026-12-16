@@ -93,20 +93,20 @@ def test_driver_layout_is_frozen_with_the_same_plan_without_vendor_interpretatio
     assert 'layout' not in WorkspacePlanningInteractor().plan([f.demand('a')],f.catalogue(f.location('rack')))
 
 
-def test_configured_preferences_can_be_overridden_and_incompatible_defaults_are_reported():
-    f=PlanningFixture
-    catalogue=f.catalogue(f.location('rack','1'),f.location('rack','2'))
-    catalogue['preferred_bindings']={'a':{'labware':'rack','well':'2'},'another-program':{'labware':'missing','well':'1'}}
-    planner=WorkspacePlanningInteractor()
-    assert planner.plan([f.demand('a')],catalogue)['bindings']['a']['well']=='2'
-    assert planner.plan([f.demand('a')],catalogue,{'preferred':{'a':{'labware':'rack','well':'1'}}})['bindings']['a']['well']=='1'
-    catalogue['preferred_bindings']['a']={'labware':'missing','well':'1'}
-    fallback=planner.plan([f.demand('a')],catalogue)
-    assert fallback['bindings']['a']['well']=='1' and not fallback['items'][0]['preferred_satisfied']
+def test_only_run_preferences_influence_automatic_allocation():
+    f = PlanningFixture
+    catalogue = f.catalogue(f.location('rack','1'), f.location('rack','2'))
+    target = {'labware':'rack', 'well':'2'}
+    catalogue['preferred_bindings'] = {'a': target}
+    planner = WorkspacePlanningInteractor()
+    assert planner.plan([f.demand('a')], catalogue)['bindings']['a']['well'] == '1'
+    for mode in ('fixed', 'preferred'):
+        plan = planner.plan([f.demand('a')], catalogue, {mode: {'a': target}})
+        assert plan['bindings']['a'] == target
 
 
 def test_conflict_explains_materials_fixed_address_and_safe_correction():
-    from culsma_os.program_manager.placement.models import WorkspacePlanningError
+    from culsma_os.system.layout.position_allocation import WorkspacePlanningError
     f = PlanningFixture
     address = {'labware': 'rack', 'well': '1'}
     with pytest.raises(WorkspacePlanningError) as caught:
@@ -123,7 +123,7 @@ def test_conflict_explains_materials_fixed_address_and_safe_correction():
 
 def test_no_location_diagnostic_records_capacity_and_candidates_without_inventing_reason():
     f = PlanningFixture
-    from culsma_os.program_manager.placement.models import WorkspacePlanningError
+    from culsma_os.system.layout.position_allocation import WorkspacePlanningError
     with pytest.raises(WorkspacePlanningError) as caught:
         WorkspacePlanningInteractor().plan([f.demand('stock', capacity_uL=500)], f.catalogue(f.location('small')))
     item = caught.value.diagnostics[0]['items'][0]

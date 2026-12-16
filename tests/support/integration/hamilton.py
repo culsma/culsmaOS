@@ -46,6 +46,10 @@ def fixture(tmp_path, monkeypatch):
     example=HAMILTON_TRANSFER
     source=tmp_path/'transfer.culs';source.write_text((example/'transfer.culs').read_text())
     original=json.loads((example/'setup.json').read_text())
+    # The source program declares two vessels. A plate cannot stand in for either.
+    vessels = original['layout']['labware']
+    vessels['source_other'] = {**vessels['source_vessel'], 'site': '2'}
+    original['execution']['capacities_uL']['source_other'] = 60000
     configuration={'schema':'culsma_hamilton_device_v1','device_id':'hamilton-contract-test','mode':'simulation',
         'layout':original['layout'],'execution':original['execution'],
         'bindings':{key:{'labware':value['labware'],'well':value.get('position','1')} for key,value in original['bindings'].items()},

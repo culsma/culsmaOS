@@ -11,7 +11,14 @@ from typing import ContextManager
 from culsma.driver.base import Driver
 from culsma.pipeline.plan_nodes import PlanProgram
 from culsma.runtime.state import RuntimeState
-from culsma_os.device_manager.layout.models import ResolvedContainerRef, LabwareMoveIntent, SpaceBinding
+from culsma_os.system.layout.models import ResolvedContainerRef, LabwareMoveIntent, SpaceBinding
+
+
+# Compatibility for existing imports of public plugin protocols.
+from culsma_os.system.layout.ports import (
+    LayoutExportProfilePort, LayoutImportProfilePort, ConfiguredLayoutReadPort,
+    LabwareEditorPort, WorkspaceCatalogueReadPort,
+)
 
 
 @dataclass(frozen=True)
@@ -324,11 +331,6 @@ class ProgramBindingProfilePort(Protocol):
     def program_bindings(self, configuration: dict) -> dict: ...
 
 
-class LayoutExportProfilePort(Protocol):
-    """Optional vendor-owned native layout export; no station activation."""
-    def export_layout(self, configuration: dict) -> dict: ...
-
-
 class LayoutExportError(ValueError):
     code = 'PROFILE_LAYOUT_EXPORT_INVALID'
 
@@ -338,34 +340,8 @@ class BatchDeviceExecutionPort(DeviceExecutionPort, Protocol):
     def describe_batch(self, plan) -> dict: ...
 
 
-class LayoutImportProfilePort(Protocol):
-    """Optional vendor parser; returns detached configuration and conversion diagnostics."""
-    def import_layout(self, content: bytes, source_name: str) -> dict: ...
-
-
 class LayoutImportError(ValueError):
     code = 'PROFILE_LAYOUT_IMPORT_INVALID'
-
-
-class ConfiguredLayoutReadPort(Protocol):
-    """Offline projection only; the returned descriptor contains no connection secrets."""
-    def execute(self, path: Path) -> dict: ...
-
-
-class LabwareEditorPort(Protocol):
-    """Optional offline capability on an OS device factory.
-
-    Catalogue exposes only declarative choices. Prepare returns a detached full
-    configuration and generic diagram, never writes files or contacts hardware.
-    The resident retains configuration ownership; the UI receives no native data.
-    """
-    def catalogue(self, path: Path) -> dict: ...
-    def prepare(self, path: Path, change: dict) -> dict: ...
-
-
-class WorkspaceCatalogueReadPort(Protocol):
-    """Offline declared positions/supplies. Implementations must not connect to hardware."""
-    def execute(self, path: Path) -> dict: ...
 
 
 class DeviceConfigurationReadPort(Protocol):

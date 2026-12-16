@@ -77,8 +77,8 @@ class TestPlate96:
 
     @pytest.mark.integration
     @pytest.mark.parametrize('problem,code',[
-        ('wrong-geometry','WORKSPACE_PLATE_GEOMETRY_UNSUPPORTED'),
-        ('tiprack-as-plate','WORKSPACE_PLATE_GEOMETRY_UNSUPPORTED'),
+        ('tube-rack-as-plate','WORKSPACE_CONTAINER_KIND_UNSUPPORTED'),
+        ('tiprack-as-plate','WORKSPACE_ADDRESS_UNCONFIGURED'),
         ('missing-binding','WORKSPACE_BINDING_MISSING'),
         ('physical-capacity','WORKSPACE_CAPACITY_MISMATCH'),
         ('carrier-split','WORKSPACE_CARRIER_SPLIT'),
@@ -94,7 +94,7 @@ class TestPlate96:
         context=fixture.context(tmp_path,plan)
         raw=json.loads(context.config_path.read_text())
         keys=[k for k,v in raw['bindings'].items() if v['labware'].startswith('plate')]
-        if problem=='wrong-geometry':raw['labware']['plate1']['load_name']='opentrons_24_tuberack_eppendorf_2ml_safelock_snapcap'
+        if problem=='tube-rack-as-plate':raw['labware']['plate1']['load_name']='opentrons_24_tuberack_eppendorf_2ml_safelock_snapcap'
         if problem=='tiprack-as-plate':raw['labware']['plate1']['load_name']='opentrons_96_tiprack_300ul'
         if problem=='missing-binding':del raw['bindings'][keys[0]]
         if problem=='carrier-split':
@@ -126,7 +126,12 @@ class TestPlate96:
                 from culsma_opentrons.models import WellAddress
                 space.positions[binding.allocation_step_id]=WellAddress(binding.labware,'H12')
             elif change=='geometry':space.geometries[binding.labware]=(4,6)
-            else:space.capacities[binding.labware,binding.well]=1
+            else:
+                from dataclasses import replace
+                from culsma_os.system.layout.catalogue import SystemLayout
+                space.layout = SystemLayout(tuple(
+                    replace(p, capacity_uL=1) if (p.address.labware, p.address.well) ==
+                    (binding.labware, binding.well) else p for p in space.layout.describe()))
             return original(run_id,revision)
         monkeypatch.setattr(space,'validate_snapshot',invalidate)
         try:

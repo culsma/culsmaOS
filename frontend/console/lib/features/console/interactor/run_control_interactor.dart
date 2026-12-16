@@ -21,6 +21,14 @@ class NativeRunControlInteractor extends ChangeNotifier {
     16,
     (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
+  bool canRecheck(Map<String, dynamic> run) {
+    final guidance = run['user_guidance'];
+    return run['status'] == 'needs_reconciliation' &&
+        guidance is Map &&
+        guidance['actions'] is List &&
+        guidance['actions'].contains('resume');
+  }
+
   List<String> actions(Map<String, dynamic> run) {
     final id = run['run_id'];
     if (repository == null ||
@@ -31,6 +39,7 @@ class NativeRunControlInteractor extends ChangeNotifier {
     return switch (run['status']) {
       'awaiting_setup' => ['cancel'],
       'paused' => ['resume', 'cancel'],
+      'needs_reconciliation' when canRecheck(run) => ['resume', 'cancel'],
       'needs_reconciliation' || 'cancel_requested' => ['cancel'],
       'ready' || 'running' || 'waiting' || 'finalizing' => ['pause', 'cancel'],
       _ => [],

@@ -149,7 +149,7 @@ class TestSeparation:
         finally:app.close()
 
     def test_unbound_request_and_profile_identity(self):
-        from culsma_os.device_manager.layout.models import ResolvedContainerRef
+        from culsma_os.system.layout.models import ResolvedContainerRef
         request=CentrifugeSeparationIntent('step',(ResolvedContainerRef('sample'),),500.5,'rpm')
         intent=CentrifugeMethodBindingInteractor().bind(request,{'method_profiles':{'centrifuge_program':PROFILE}})
         assert type(intent) is CentrifugeIntent and intent.drive_value==500.5 and intent.drive_unit=='rpm'

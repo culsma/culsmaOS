@@ -65,6 +65,8 @@ class SeparationContractFixture:
 
     def build(self,context):
         self.port=SeparationContractPort(self.fail)
+        limits = {('loaded','A1'):200,('receiver','A1'):200}
+        self.port.set_layout(limits)
         capabilities={'labware':['loaded']}
         if self.profile is not None:capabilities['method_profiles']={'centrifuge_program':self.profile}
         return (self.port,DeviceConfigurationSnapshot('fake','simulation','r1',('simulation:fake:station',),
@@ -72,7 +74,7 @@ class SeparationContractFixture:
             feedback_capabilities=ExecutionFeedbackCapabilities(),
             transfer_selection_capabilities=('centrifuge_supernatant',) if self.selection else ()),
             {'entry.s0::alloc':TestAddress('loaded','A1'),'entry.s1::alloc':TestAddress('receiver','A1')},
-            {('loaded','A1'):200,('receiver','A1'):200},NormalizedReceiptInteractor())
+            limits,NormalizedReceiptInteractor())
 
     def open(self,tmp_path,source=SOURCE):
         plan=TransferMatrixFixture().compile(source,tmp_path)

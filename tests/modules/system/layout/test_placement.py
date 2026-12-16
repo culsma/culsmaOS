@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import pytest
 
-from culsma_os.device_manager.layout.placement import DevicePlacement
+from culsma_os.system.layout.placement import DevicePlacement
 
 
 def test_route_checks_use_frozen_device_constraints_and_projected_positions():

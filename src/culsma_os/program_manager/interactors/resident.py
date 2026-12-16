@@ -244,7 +244,10 @@ class ResidentWorkerInteractor:
                     if (head is not None and head.run_id == run_id
                             and self.application.client.get_run(run_id).status != 'awaiting_setup'):
                         self.ensure_owned(run_id)
-                    self.application.client.resume_run(run_id)
+                    record = self.application.client.resume_run(run_id)
+                    if record.status == 'needs_reconciliation':
+                        self.queue.settle_control(command['request_id'], record.error or record.status)
+                        continue
                 elif action == 'pause':
                     self.application.client.pause_run(run_id)
                 elif action == 'cancel':

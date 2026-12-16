@@ -199,6 +199,5 @@
       "loading": "declared_simulation_exchange_fixture",
       "end_environment": "retain_requested"
     }
-  },
-  "execution_strategy": "batch"
+  }
 }

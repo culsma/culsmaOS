@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4rc7 — Local candidate, unpublished
+
+- Use the system layout for automatic and explicit placement, program previews and preflight. Ignore retired Hamilton device bindings while preserving program-specific workspace profiles.
+- Use Hamilton 0.1.4rc1 and Opentrons simulator 0.1.1rc3 from the local wheel set. Verify desktop builds against the selected driver artifacts.
+- Check the OS wheel for missing and obsolete runtime files.
+
 ## 0.2.4rc6 — Internal component pre-release, 2026-12-14
 
 - Keep current system state in one database. Separate physical and virtual inventory and retain manual updates across runs.

@@ -33,9 +33,30 @@ def test_loading_plan_contains_materials_and_native_locations_and_requires_confi
         app.client.confirm_setup(run_id, plan['fingerprint'], True, 'simulation_fixture')
         app.client.run_until_settled(run_id)
         assert app.client.get_run(run_id).status == 'completed'
-        assert len(backend.calls) == 2
-        assert [p.start_tip_index for p,_ in backend.calls] == [0,1]
+        assert len(backend.calls) == 1 and len(backend.calls[0][0].report['member_step_ids']) == 2
+        assert backend.calls[0][0].start_tip_index == 0 and backend.calls[0][0].tip_count == 2
         assert not app.client.lifecycle.operations.resource.occupied()
+    finally:
+        app.close()
+
+
+def test_next_start_refreshes_the_loading_plan_from_current_stock(fixture):
+    compiled, context = fixture
+    config = json.loads(context.config_path.read_text())
+    config.update(mode='physical')
+    config['execution']['tips']['available_positions'] = ['1', '2', '3', '4']
+    context.config_path.write_text(json.dumps(config))
+    backend = HamiltonOperationTestBackend()
+    app = SetupFixture.app(context, backend)
+    try:
+        run, first = SetupFixture.submit(app, compiled)
+        assert first['supplies'][0]['positions'] == ['1', '2', '3', '4']
+        app.client.begin_setup(run, first['fingerprint'])
+        app.client.confirm_setup(run, first['fingerprint'], True)
+        assert app.client.run_until_settled(run).status == 'completed'
+        other, second = SetupFixture.submit(app, compiled)
+        assert other != run and second['supplies'][0]['positions'] == ['3', '4']
+        assert len(backend.calls) == 1
     finally:
         app.close()
 
@@ -74,7 +95,7 @@ def test_revision_invalidates_confirmation_and_does_not_release_loading_reservat
         assert not backend.calls
         app.client.confirm_setup(run_id, revised['fingerprint'], True, 'simulation_fixture')
         app.client.run_until_settled(run_id)
-        assert len(backend.calls) == 2
+        assert len(backend.calls) == 1 and len(backend.calls[0][0].report['member_step_ids']) == 2
         assert backend.calls[0][0].report['bindings'][0]['labware'] == 'source_vessel'
     finally:
         app.close()
@@ -94,7 +115,9 @@ def test_restart_preserves_loading_gate_and_matching_confirmation(fixture, confi
         restarted.client.take_over_run(run_id)
         restarted.client.start()
         restarted.client.run_until_settled(run_id)
-        assert len(backend.calls) == (2 if confirmed else 0)
+        assert len(backend.calls) == (1 if confirmed else 0)
+        if confirmed:
+            assert len(backend.calls[0][0].report['member_step_ids']) == 2
         assert restarted.client.get_run(run_id).status == ('completed' if confirmed else 'awaiting_setup')
     finally:
         restarted.close()
@@ -160,8 +183,10 @@ def test_plate_group_is_automatically_bound_as_one_physical_plate(fixture):
         app.client.confirm_setup(run_id, plan['fingerprint'], True, 'simulation_fixture')
         app.client.run_until_settled(run_id)
         assert app.client.get_run(run_id).status=='completed'
-        assert len(backend.calls)==2
-        assert [next(b['position'] for b in p.report['bindings'] if b['container_id']==p.intent.target.container_id) for p,_ in backend.calls]==['1','2']
+        assert len(backend.calls) == 1 and len(backend.calls[0][0].report['member_step_ids']) == 2
+        report = backend.calls[0][0].report
+        positions = {b['container_id']: b['position'] for b in report['bindings']}
+        assert [positions[r['intent']['target']['container_id']] for r in report['requests']] == ['1','2']
     finally:
         app.close()
 
@@ -189,7 +214,7 @@ def test_local_cli_show_begin_confirm_and_resume_use_the_same_saved_plan(fixture
     with pytest.raises(SystemExit) as result: CulsmaOSCLI.main(['resume', *common])
     assert result.value.code == 0
     response = json.loads(capsys.readouterr().out)
-    assert response['status']=='completed' and len(backend.calls)==2
+    assert response['status']=='completed' and len(backend.calls) == 1 and len(backend.calls[0][0].report['member_step_ids']) == 2
 
 
 def test_dispatch_guard_rejects_a_confirmation_removed_after_runtime_preparation(fixture):
@@ -255,7 +280,7 @@ def test_resident_submission_waits_for_the_same_operator_setup_and_durable_comma
                 assert not backend.calls
                 assert harness.status(run_id)['status']=='awaiting_setup'
         harness.wait(lambda: harness.status(run_id)['status']=='completed')
-        assert len(backend.calls)==2
+        assert len(backend.calls) == 1 and len(backend.calls[0][0].report['member_step_ids']) == 2
     finally:
         harness.stop()
 
@@ -278,7 +303,7 @@ def test_automatic_setup_is_simulation_only_and_idempotent(fixture):
         assert setup.start_automatic(run_id) is True and setup.get(run_id) == confirmed
         assert confirmed['confirmation']['source'] == 'simulation_fixture'
         app.client.run_until_settled(run_id)
-        assert app.client.get_run(run_id).status == 'completed' and len(backend.calls)==2
+        assert app.client.get_run(run_id).status == 'completed' and len(backend.calls) == 1 and len(backend.calls[0][0].report['member_step_ids']) == 2
     finally:
         app.close()
 

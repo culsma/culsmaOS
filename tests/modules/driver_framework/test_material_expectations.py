@@ -5,7 +5,7 @@ from culsma_os.device_manager.models import DeviceConfigurationSnapshot
 from culsma_os.driver_framework.interactors import DriverGatewayInteractor
 from culsma_os.driver_framework.models import MaterialExpectation
 from culsma_os.transfer_engine.interactors import TransferInteractor
-from culsma_os.device_manager.layout.models import ResolvedContainerRef, SpaceBinding, LayoutSnapshot
+from culsma_os.system.layout.models import ResolvedContainerRef, SpaceBinding, LayoutSnapshot
 
 
 class TestMaterialExpectations:

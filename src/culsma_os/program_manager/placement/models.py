@@ -1,7 +1,7 @@
 """Program and run placement interfaces."""
 from dataclasses import dataclass
 from typing import Protocol
-from culsma_os.device_manager.layout.models import LayoutSnapshot
+from culsma_os.system.layout.models import LayoutSnapshot
 
 
 class WorkspaceAccessPort(Protocol):
@@ -23,10 +23,3 @@ class ProgramBindingRequest:
     revision: int
     program_id: str
     snapshot_id: str
-
-
-class WorkspacePlanningError(ValueError):
-    """Portable planning evidence shared by App, API and MCP."""
-    def __init__(self, code, message, diagnostics):
-        self.code, self.message, self.diagnostics = code, message, diagnostics
-        super().__init__(f'{code}: {message}')
