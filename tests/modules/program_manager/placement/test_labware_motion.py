@@ -169,6 +169,41 @@ def test_motion_architecture():
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_refused_move_fails_only_the_pending_request(tmp_path, monkeypatch, interrupt):
+    from culsma_os.driver_framework.models import DeviceReceipt
+    plan, context, app = MotionFixture().build(tmp_path)
+    identity, pending = MotionFixture().waiting(app, plan)
+
+    def refuse(plan, permit, attempt_id):
+        assert plan.description["operation_kind"] == "labware_move"
+        return DeviceReceipt("rejected", plan.context.mode, plan.intent.step_id,
+                             plan.context.configuration_revision, {}, {})
+
+    def crash(*args, **kwargs):
+        raise KeyboardInterrupt("saved move refusal")
+
+    monkeypatch.setattr(app.host.gateway, "execute", refuse)
+    try:
+        if interrupt:
+            monkeypatch.setattr(app.client.lifecycle.operations.state, "register_rejection", crash)
+            with pytest.raises(KeyboardInterrupt):
+                app.client.run_until_settled(identity)
+            app.close()
+            app = OSApplicationFactory().build(context)
+            app.client.take_over_run(identity)
+            app.client.start()
+        record = app.client.run_until_settled(identity)
+        assert record.status == "failed" and record.error == "MOTION_DEVICE_REJECTED"
+        result = app.client.execution.get_result(identity)
+        assert result.settled and result.state.step_status[pending.step_id] == "failed"
+        assert app.client.lifecycle.operations.motions.motion.positions()[0] == 0
+        assert not app.host.gateway.port.session.backend.receipts
+    finally:
+        app.close()
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("problem", ["missing-receipt", "malformed-completion"])
 def test_unconfirmed_motion_never_commits_position(tmp_path, monkeypatch, problem):
     plan, context, app = MotionFixture().build(tmp_path)

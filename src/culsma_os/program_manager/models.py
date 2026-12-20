@@ -90,6 +90,22 @@ class PendingEffect:
 
 
 @dataclass(frozen=True)
+class EffectRejection:
+    """A refused host request has evidence but no registered material change."""
+    effect_id: str
+    evidence_id: str
+    attempt_id: str
+    mode: str
+    code: str
+
+    def __post_init__(self):
+        if not all((self.effect_id, self.evidence_id, self.attempt_id, self.code)):
+            raise ValueError("HOST_RESOLUTION_UNREGISTERED")
+        if self.mode not in ("simulation", "physical"):
+            raise ValueError("HOST_RESOLUTION_MODE_UNSUPPORTED")
+
+
+@dataclass(frozen=True)
 class EffectResolution:
     effect_id: str
     evidence_id: str

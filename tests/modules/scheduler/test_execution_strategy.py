@@ -35,6 +35,50 @@ def test_non_runnable_run_never_reaches_a_driver(status):
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_second_request_rejected_preserves_first_registration(tmp_path, monkeypatch, interrupt):
+    session = FakeSessionFactory()
+    app = session.open(tmp_path)
+    try:
+        app.client.start()
+        run_id = app.client.submit_run(ProgramFixture.request())
+        port = session.ports[0]
+        execute = port.execute
+
+        def reject_second(plan, attempt_id):
+            if not port.executions:
+                return execute(plan, attempt_id)
+            port.executions.append(attempt_id)
+            return {"outcome": "rejected", "mode": "simulation", "step_id": plan.step_id,
+                    "configuration_revision": "r1", "consumed_resources": {}, "payload": {}}
+
+        def crash(*args):
+            raise KeyboardInterrupt("rejection already journalled")
+
+        monkeypatch.setattr(port, "execute", reject_second)
+        if interrupt:
+            monkeypatch.setattr(app.client.lifecycle.operations.state, "register_rejection", crash)
+            with pytest.raises(KeyboardInterrupt):
+                app.client.run_until_settled(run_id)
+            app.close()
+            app = session.open(tmp_path)
+            app.client.take_over_run(run_id)
+            app.client.start()
+        assert app.client.run_until_settled(run_id).status == "failed"
+        record = app.client.get_run(run_id)
+        result = app.client.execution.host.get_result(record.checkpoint)
+        assert record.error == "DEVICE_REJECTED" and result.settled and not result.ok
+        assert result.state.step_status["entry.s3"] == "completed"
+        assert result.state.step_status["entry.s4"] == "failed"
+        assert app.client.lifecycle.operations.material.get(run_id)[2] == 1
+        assert not app.client.lifecycle.operations.resource.occupied()
+        assert app.client.resume_run(run_id).status == "failed"
+        assert sum(len(p.executions) for p in session.ports) == 2
+    finally:
+        app.close()
+
+
+@pytest.mark.integration
 def test_no_fallback_to_individual_operations_when_method_preparation_fails(tmp_path):
     session = FakeSessionFactory()
     original = session.build

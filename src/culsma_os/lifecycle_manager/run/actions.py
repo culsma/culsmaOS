@@ -1,9 +1,9 @@
 """Turn a language handoff into an OS request, and evidence into a semantic receipt."""
 from copy import deepcopy
-from culsma.driver.interface import DriverResult, ExecutionStatus, GroupDriverResult
+from culsma.driver.interface import DriverError, DriverResult, ExecutionStatus, GroupDriverResult
 from culsma_os.program_manager.interactors.actions import ActionMapping
 from culsma_os.program_manager.interactors.workflow_simulation import WorkflowSimulationInteractor
-from culsma_os.program_manager.models import HostContractError
+from culsma_os.program_manager.models import EffectRejection, HostContractError, PendingEffectGroup
 
 
 class RunActions(ActionMapping):
@@ -25,6 +25,17 @@ class RunActions(ActionMapping):
         result = DriverResult.from_status(ExecutionStatus.COMPLETED, resolution.code, deepcopy(resolution.payload))
         if not result.for_step(step_id, projection_only=False).ok:
             raise HostContractError("HOST_REPLAY_EFFECT_MISMATCH")
+        return result
+
+    @staticmethod
+    def rejected(rejection: EffectRejection, pending):
+        result = DriverResult.from_status(
+            ExecutionStatus.REJECTED, rejection.code,
+            {"evidence_refs": [rejection.evidence_id], "attempt_id": rejection.attempt_id},
+            error=DriverError(rejection.code, phase="dispatch"))
+        if isinstance(pending, PendingEffectGroup):
+            ids = tuple(member.step_id for member in pending.members)
+            return GroupDriverResult(ids, (result,) * len(ids))
         return result
 
     def execute_group(self, request):

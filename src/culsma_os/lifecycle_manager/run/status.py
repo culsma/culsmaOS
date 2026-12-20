@@ -1,7 +1,7 @@
 """Single run-state writer; device and resource facts stay with their owners."""
 from dataclasses import replace
 from .context import RunRecord, SemanticHostPort
-from culsma_os.program_manager.models import RunFinalizationProof
+from culsma_os.program_manager.models import EffectRejection, HostContractError, RunFinalizationProof
 from culsma_os.scheduler.access.reservations import RunReleaseConfirmation
 
 
@@ -36,9 +36,11 @@ class RunTransitions:
         return self.repository.save(replace(record, checkpoint=checkpoint, status="waiting"))
 
     def begin_finalization(self, run_id, checkpoint=None, outcome="succeeded", error=None):
+        return self._save_outcome(self.get(run_id), checkpoint, outcome, error)
+
+    def _save_outcome(self, record, checkpoint, outcome, error):
         if outcome not in ("succeeded", "failed", "cancelled"):
             raise ValueError("RUN_BODY_OUTCOME_INVALID")
-        record = self.get(run_id)
         if record.body_outcome is not None:
             return record
         return self.repository.save(replace(record, checkpoint=checkpoint or record.checkpoint,
@@ -83,6 +85,21 @@ class RunTransitions:
         checkpoint = self.host.resume(record.checkpoint, resolution)
         return self.repository.save(replace(record, checkpoint=checkpoint,
             status=record.status if record.status in {"paused", "cancel_requested"} else "ready", error=None))
+
+    def register_rejection(self, attempt, evidence, reason, *, effect_id=None, members=None):
+        """Commit the failed language checkpoint and OS outcome in one revision."""
+        if not attempt.matches_evidence(evidence) or evidence.outcome != "rejected":
+            raise HostContractError("EVIDENCE_ATTEMPT_MISMATCH")
+        if members is not None and (not members or any(m.outcome != "rejected" for m in members)
+                                    or [m.effect_id for m in members] != attempt.context["member_effect_ids"]):
+            raise HostContractError("COLLECTIVE_EVIDENCE_INCOMPLETE")
+        record = self.get(attempt.run_id)
+        if record.body_outcome is not None:
+            return record
+        rejection = EffectRejection(effect_id or attempt.effect_id, evidence.evidence_id,
+                                    attempt.attempt_id, attempt.mode, reason)
+        checkpoint = self.host.resume(record.checkpoint, rejection)
+        return self._save_outcome(record, checkpoint, "failed", reason)
 
     def register_batch(self, run_id, units, resolutions):
         record = self.get(run_id)

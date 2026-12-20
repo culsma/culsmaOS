@@ -4,6 +4,7 @@ import pytest
 
 from culsma_os.device_manager.models import ExecutionFeedbackCapabilities
 from culsma_os.lifecycle_manager.run.context import RunRecord
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from tests.support.common import FakeSessionFactory, ProgramFixture
 from tests.support.scheduler.batch_device import BatchDevicePort
 
@@ -80,12 +81,59 @@ class TestBatchExecution:
             port = factory.ports[0]
             port.outcome = 'rejected'
             assert app.client.run_until_settled(run_id).status == 'failed'
+            record = app.client.get_run(run_id)
+            host = LanguageExecution()
+            result = host.get_result(record.checkpoint)
+            assert result.settled and not result.ok
+            assert host.get_pending_action(record.checkpoint) is None
+            assert host.decode_checkpoint(record.checkpoint)['confirmed'] == []
+            assert result.state.step_status['entry.s3'] == 'failed'
+            assert result.state.step_status['entry.s4'] == 'skipped'
+            assert 'RT_DRIVER_ERROR' in {d.code for d in result.diagnostics}
+            failure, = (e.payload for e in result.events if e.kind == 'STEP_FAILED')
+            assert failure['driver_status'] == 'rejected'
+            assert failure['driver_error']['code'] == record.error == 'BATCH_DEVICE_REJECTED'
+            _, attempt_id = port.executions[0]
+            assert failure['driver_payload']['attempt_id'] == attempt_id
+            assert failure['driver_payload']['evidence_refs'] == [attempt_id + ':receipt']
             assert app.client.resume_run(run_id).status == 'failed'
             assert len(port.executions) == 1
             assert app.client.lifecycle.operations.material.get(run_id)[2] == 0
             assert not app.client.lifecycle.operations.resource.occupied()
         finally:
             app.close()
+
+    @pytest.mark.parametrize("point", ["before-checkpoint", "after-checkpoint"])
+    def test_recover_rejection_once_across_restart(self, tmp_path, monkeypatch, point):
+        factory, app, run_id = self.begin(tmp_path)
+        factory.ports[0].outcome = "rejected"
+
+        def crash(*args, **kwargs):
+            raise KeyboardInterrupt("interrupted while saving rejection")
+
+        try:
+            ops = app.client.lifecycle.operations
+            if point == "before-checkpoint":
+                monkeypatch.setattr(ops.state, "register_rejection", crash)
+            else:
+                monkeypatch.setattr(ops.resource, "settle", crash)
+            with pytest.raises(KeyboardInterrupt):
+                app.client.run_until_settled(run_id)
+        finally:
+            app.close()
+        restarted = factory.open(tmp_path)
+        try:
+            restarted.client.take_over_run(run_id)
+            restarted.client.start()
+            assert restarted.client.run_until_settled(run_id).status == "failed"
+            record = restarted.client.get_run(run_id)
+            result = LanguageExecution().get_result(record.checkpoint)
+            assert result.settled and not result.ok
+            assert sum(e.kind == "STEP_FAILED" for e in result.events) == 1
+            assert len(factory.ports[0].executions) == 1 and not factory.ports[-1].executions
+            assert not restarted.client.lifecycle.operations.resource.occupied()
+        finally:
+            restarted.close()
 
     def test_unknown_batch_has_no_registration_and_no_replay(self, tmp_path):
         factory, app, run_id = self.begin(tmp_path)
@@ -95,6 +143,9 @@ class TestBatchExecution:
             record = app.client.lifecycle.run_execution.reconcile(run_id)
             assert isinstance(record, RunRecord)
             assert record.run_id == run_id and record.status == 'needs_reconciliation'
+            result = LanguageExecution().get_result(record.checkpoint)
+            assert not result.settled and result.state.awaiting_host == 'entry.s3'
+            assert not any(e.kind == 'STEP_FAILED' for e in result.events)
             assert app.client.resume_run(run_id).status == 'needs_reconciliation'
             assert app.client.lifecycle.operations.material.get(run_id)[2] == 0
             assert len(app.client.lifecycle.operations.evidence.attempts_for_run(run_id)) == 1

@@ -83,6 +83,9 @@ class RunReportBuilder:
             if diagnostics:
                 report["diagnostics"] = [d.to_dict() for d in diagnostics]
                 alerts = [f"{d.code}: {d.message}" for d in diagnostics]
+            elif record.status == "failed" and result.settled and not result.ok and result.diagnostics:
+                # The language report already describes this terminal failure.
+                alerts = []
             else:
                 diagnostics = [Diagnostic("OS_RUN_UNSETTLED", record.error or record.status, plan.span)]
                 alerts = [record.error or record.status]

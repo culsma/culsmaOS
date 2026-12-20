@@ -9,6 +9,7 @@ from culsma.driver.stub import StubDriver
 from culsma.runtime.executor import run
 from culsma.runtime.state import init_state
 from culsma_os.bootstrap import OSApplicationFactory
+from culsma_os.driver_framework.models import DeviceReceipt
 from culsma_os.material_system.models import MaterialCommitProposal
 from culsma_os.material_system.repositories.local import LocalMaterialRepository
 from tests.support.transfer_engine.plate96 import PlateFixture, BUFFER
@@ -17,6 +18,60 @@ from tests.support.transfer_engine.multichannel import SOURCE, MultichannelOSFix
 
 
 class TestMultichannelOS:
+    @pytest.mark.integration
+    def test_conflicting_member_evidence_cannot_reject_or_commit_a_group(self, tmp_path, monkeypatch):
+        plan, _, app = MultichannelOSFixture().build(tmp_path)
+        run_id, pending = GroupFixture().pending(app, plan)
+
+        def conflict(group, permit, attempt_id):
+            outcomes = {member.intent.step_id: "completed" for member in group.members}
+            return DeviceReceipt("rejected", group.context.mode, group.intent.step_id,
+                                 group.context.configuration_revision, {"member_outcomes": outcomes}, {})
+
+        try:
+            monkeypatch.setattr(app.host.gateway, "execute_collective_group", conflict)
+            assert app.client.run_until_settled(run_id).status == "needs_reconciliation"
+            assert app.client.execution.get_pending_action(run_id).effect_id == pending.effect_id
+            assert app.client.lifecycle.operations.material.get(run_id)[2] == 0
+            assert app.client.lifecycle.operations.resource.occupied()
+        finally:
+            app.close()
+
+    @pytest.mark.integration
+    @pytest.mark.parametrize("interrupt", [False, True])
+    def test_refused_collective_closes_pending_group(self, tmp_path, monkeypatch, interrupt):
+        plan, context, app = MultichannelOSFixture().build(tmp_path)
+        run_id, pending = GroupFixture().pending(app, plan)
+
+        def refuse(group, permit, attempt_id):
+            return DeviceReceipt("rejected", group.context.mode, group.intent.step_id,
+                                 group.context.configuration_revision, {}, {})
+
+        def crash(*args, **kwargs):
+            raise KeyboardInterrupt("saved shared refusal")
+
+        try:
+            monkeypatch.setattr(app.host.gateway, "execute_collective_group", refuse)
+            if interrupt:
+                monkeypatch.setattr(app.client.lifecycle.operations.state, "register_rejection", crash)
+                with pytest.raises(KeyboardInterrupt):
+                    app.client.run_until_settled(run_id)
+                app.close()
+                app = OSApplicationFactory().build(context)
+                app.client.take_over_run(run_id)
+                app.client.start()
+            record = app.client.run_until_settled(run_id)
+            assert record.status == "failed", record.error
+            result = app.client.execution.get_result(run_id)
+            assert result.settled and not result.ok
+            assert result.state.step_status[pending.step_id] == "failed"
+            assert result.state.awaiting_host is None
+            assert not app.client.lifecycle.operations.material.uncertainties(run_id)
+            assert app.client.lifecycle.operations.material.get(run_id)[2] == 0
+            assert not app.host.gateway.port.session.backend.protocol.commands()
+        finally:
+            app.close()
+
     @pytest.mark.integration
     @pytest.mark.parametrize('pipette',['p20_multi_gen2','p300_multi_gen2'])
     def test_os_column_matches_language_and_uses_one_wave(self,tmp_path,pipette):

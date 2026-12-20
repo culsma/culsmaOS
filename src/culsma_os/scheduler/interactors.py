@@ -155,7 +155,7 @@ class OperationSchedulerInteractor:
                 self.state.register_receipt(run_id, result.resolution)
                 self.record_completion(pending.effect_id)
             elif evidence.outcome == "rejected":
-                self.state.mark_failed(run_id, "DEVICE_REJECTED")
+                self.state.register_rejection(attempt, evidence, "DEVICE_REJECTED")
             else:
                 self.state.mark_reconciliation_required(
                     run_id, result.reason or "EXECUTION_UNKNOWN"
@@ -292,6 +292,10 @@ class GroupOperationInteractor:
         receipt = self.gateway.execute_collective_group(plan, permit, attempt.attempt_id)
         shared = self.resource.system_state.apply(self.evidence.normalize(attempt, receipt))
         evidences = self.evidence.project_collective_members(attempt)
+        if shared.outcome == "rejected":
+            self.state.register_rejection(attempt, shared, "DEVICE_REJECTED", members=evidences)
+            self.resource.settle(attempt.attempt_id, shared)
+            return
         result = self.material.reconcile_collective_group(pending, evidences)
         if not result.ready:
             self.state.mark_reconciliation_required(run_id, result.reason or "COLLECTIVE_UNKNOWN")
@@ -454,7 +458,7 @@ class MotionSchedulerInteractor:
             fact = self.resource.system_state.apply(self.evidence.normalize(attempt, receipt))
             self.resource.settle(attempt_id, fact)
             if fact.outcome == 'rejected':
-                self.state.mark_failed(run_id, 'MOTION_DEVICE_REJECTED')
+                self.reject_motion(attempt, fact)
                 return False
             return True
         except ResourceConflict as error:
@@ -472,12 +476,20 @@ class MotionSchedulerInteractor:
                 self.state.mark_reconciliation_required(run_id, f"MOTION_DISPATCH_UNCERTAIN: {error}")
             return False
 
+    def reject_motion(self, attempt, fact):
+        parent, marker, ordinal = attempt.effect_id.rpartition("/motion/")
+        if marker and ordinal.isdecimal():
+            self.state.register_rejection(attempt, fact, "MOTION_DEVICE_REJECTED", effect_id=parent)
+        else:
+            # Releasing a retained condition is OS cleanup, with no pending language request.
+            self.state.mark_failed(attempt.run_id, "MOTION_DEVICE_REJECTED")
+
     def reconcile_motion_result(self, attempt):
         fact = self.evidence.find_evidence(attempt.effect_id)
         if fact is not None and fact.outcome == "rejected":
             self.resource.system_state.apply_motion(attempt, fact)
             self.resource.settle(attempt.attempt_id, fact)
-            self.state.mark_failed(attempt.run_id, "MOTION_DEVICE_REJECTED")
+            self.reject_motion(attempt, fact)
             return False
         try:
             self.resource.system_state.apply_motion(attempt, fact)
@@ -700,8 +712,17 @@ class RunExecution:
         return self.state.mark_reconciliation_required(attempt.run_id, 'BATCH_EVIDENCE_INCOMPLETE')
 
     def reconcile_rejected_result(self, attempt, fact):
+        try:
+            record = self.tasks.get(attempt.run_id)
+            if record.body_outcome is None:
+                # The batch was refused as a whole. Only its first request is waiting.
+                _, units = self.restore_batch(attempt)
+                record = self.state.register_rejection(attempt, fact, 'BATCH_DEVICE_REJECTED',
+                                                       effect_id=units[0].effect_id)
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            return self.state.mark_reconciliation_required(attempt.run_id, str(error))
         self.resource.settle(attempt.attempt_id, fact)
-        return self.state.mark_failed(attempt.run_id, 'BATCH_DEVICE_REJECTED')
+        return record
 
     def reconcile_completed_result(self, attempt, fact):
         facts = {}

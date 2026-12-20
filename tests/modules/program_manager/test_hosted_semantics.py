@@ -14,7 +14,7 @@ from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.lifecycle_manager.run.actions import (
     RunActions as SemanticBoundaryDriver,
 )
-from culsma_os.program_manager.models import EffectResolution, HostContractError
+from culsma_os.program_manager.models import EffectRejection, EffectResolution, HostContractError
 from culsma.driver.interface import DriverResult, ExecutionStatus, GroupDriverResult
 from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
 from tests.support.program_manager.hosted_semantics import StandaloneTestDriver, HostedRuntimeFixture
@@ -290,6 +290,22 @@ let r = Use(x=n, s=a, d=b);""".replace("VALUE", value))
 
 
 class TestExecutionMode(HostedRuntimeFixture):
+    def test_refusal_must_match_the_waiting_request_and_cannot_be_applied_twice(self):
+        plan = self.plan()
+        host = LanguageExecution(execution_mode="simulation")
+        checkpoint = host.prepare_next_action(host.create(plan, init_state(plan), "run"))
+        pending = host.get_pending_action(checkpoint)
+        refused = EffectRejection(pending.effect_id, "receipt", "attempt", "simulation", "DEVICE_REJECTED")
+        with pytest.raises(HostContractError, match="HOST_RESOLUTION_MODE_MISMATCH"):
+            host.resume(checkpoint, replace(refused, mode="physical"))
+        with pytest.raises(HostContractError, match="HOST_RESOLUTION_EFFECT_MISMATCH"):
+            host.resume(checkpoint, replace(refused, effect_id="unrelated"))
+        terminal = host.resume(checkpoint, refused)
+        with pytest.raises(HostContractError, match="HOST_RESOLUTION_EFFECT_MISMATCH"):
+            host.resume(terminal, refused)
+        assert host.prepare_next_action(terminal) == terminal
+        assert host.get_result(terminal).state.artifacts["material_state"] == pending.before_material_state
+
     @pytest.mark.parametrize('mode,other', [('physical', 'simulation'), ('simulation', 'physical')])
     def test_resume_and_restore_cannot_switch_completed_effect_mode(self, mode, other):
         plan = self.plan()

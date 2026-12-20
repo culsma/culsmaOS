@@ -6,13 +6,29 @@ import ast
 import sqlite3
 import pytest
 from culsma_os.bootstrap import OSApplicationFactory
-from culsma_os.program_manager.models import HostBuildContext, RunControlRequest
+from culsma_os.program_manager.models import HostBuildContext, HostContractError, RunControlRequest
+from culsma_os.event_journal.models import AttemptRecord, ExecutionEvidence
 from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
 from culsma_os.lifecycle_manager.run.status import RunTransitions
 from tests.support.common import FakeSessionFactory, ProgramFixture
 
 
 class TestRunFinalization:
+    @pytest.mark.parametrize("change", [
+        {"outcome": "unknown"}, {"outcome": "completed"}, {"attempt_id": "other"},
+        {"run_id": "other"}, {"mode": "physical"}, {"effect_id": "other"},
+    ])
+    def test_only_matching_refusals_can_finalize_a_request(self, change):
+        from unittest.mock import Mock
+        repository, host = Mock(), Mock()
+        state = RunTransitions(repository, host, None)
+        attempt = AttemptRecord("attempt", "run", "run:step", "simulation", {})
+        refusal = ExecutionEvidence("receipt", "run", "run:step", "attempt", "simulation", "rejected", {}, {})
+        with pytest.raises(HostContractError, match="EVIDENCE_ATTEMPT_MISMATCH"):
+            state.register_rejection(attempt, replace(refusal, **change), "DEVICE_REJECTED")
+        host.resume.assert_not_called()
+        repository.save.assert_not_called()
+
     def begin(self, directory):
         factory = FakeSessionFactory()
         app = factory.open(directory)

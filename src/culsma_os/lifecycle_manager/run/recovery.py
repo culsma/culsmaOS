@@ -161,6 +161,8 @@ class RunRecovery:
         result = self.material.reconcile(pending, evidence)
         if result.ready:
             return self.register_receipt_and_settle(run_id, result.resolution, attempt, evidence, "REGISTERED_EVIDENCE")
+        if evidence.outcome == "rejected":
+            return self.register_rejection(attempt, evidence)
         return self.mark_reconciliation_required(run_id, result.reason or "UNKNOWN")
 
     def reconcile_group(self, run_id: str, pending) -> RecoveryDecision:
@@ -203,6 +205,8 @@ class RunRecovery:
             return self.mark_reconciliation_required(run_id, "INTENT_WITHOUT_WAVE_EVIDENCE")
         self.material.bind(run_id, pending.members[0], attempt.mode)
         evidences = self.evidence.project_collective_members(attempt)
+        if shared.outcome == "rejected":
+            return self.register_rejection(attempt, shared, members=evidences)
         result = self.material.reconcile_collective_group(pending, evidences)
         if not result.ready:
             return self.mark_reconciliation_required(run_id, result.reason)
@@ -253,6 +257,11 @@ class RunRecovery:
     def record_completion(self, effect_id):
         if self.scheduler is not None:
             self.scheduler.record_completion(effect_id)
+
+    def register_rejection(self, attempt, evidence, *, members=None) -> RecoveryDecision:
+        self.state.register_rejection(attempt, evidence, "DEVICE_REJECTED", members=members)
+        self.resources.settle(attempt.attempt_id, evidence)
+        return RecoveryDecision(attempt.run_id, "continue", "DEVICE_REJECTED")
 
     def register_receipt_and_settle(self, run_id, resolution, attempt, evidence, reason) -> RecoveryDecision:
         self.state.register_receipt(run_id, resolution)

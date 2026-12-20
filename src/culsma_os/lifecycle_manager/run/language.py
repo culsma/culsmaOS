@@ -9,6 +9,7 @@ from culsma.runtime.user_result import build_unexecuted_report
 from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
 from culsma_os.program_manager.models import (
     HostedRunResult,
+    EffectRejection,
     RecordedEffect,
     HostContractError,
     PendingEffectGroup, GroupEffectResolution, RecordedEffectGroup, ProgramPreflightPort,
@@ -149,9 +150,10 @@ class LanguageExecution:
             result = run(data["plan"], LanguageActionAdapter(effects), state)
         self.record_result(data, result, effects.pending)
 
-    def apply_receipt(self, data, pending, receipt):
+    def apply_receipt(self, data, pending, receipt, *, confirmed=True):
         effects = RunActions(data, self.codec)
-        effects.continue_after(pending)
+        if confirmed:
+            effects.continue_after(pending)
         result = RuntimeExecutor.resume(data["state"], LanguageActionAdapter(effects),
                                         step_id=pending.step_id, receipt=receipt)
         self.record_result(data, result, effects.pending)
@@ -199,15 +201,25 @@ class LanguageExecution:
 
     def resume(self, checkpoint, resolution):
         data = self.decode_checkpoint(checkpoint)
-        self.confirm_action(data, resolution)
+        if isinstance(resolution, EffectRejection):
+            pending = self.require_pending(data, resolution)
+            self.apply_receipt(data, pending, RunActions.rejected(resolution, pending), confirmed=False)
+            if not data["finished"] or data["result"].ok:
+                raise HostContractError("HOST_CHECKPOINT_EFFECT_MISMATCH")
+        else:
+            self.confirm_action(data, resolution)
         return self.encode_checkpoint(data)
 
-    def confirm_action(self, data, resolution):
+    def require_pending(self, data, resolution):
         self.require_workflow_mode(data)
         self.require_resolution_mode(resolution)
         pending = data["pending"]
         if pending is None or pending.effect_id != resolution.effect_id:
             raise HostContractError("HOST_RESOLUTION_EFFECT_MISMATCH")
+        return pending
+
+    def confirm_action(self, data, resolution):
+        pending = self.require_pending(data, resolution)
         if isinstance(pending, PendingEffectGroup):
             if (not isinstance(resolution, GroupEffectResolution)
                     or tuple(r.effect_id for r in resolution.members) != tuple(m.effect_id for m in pending.members)

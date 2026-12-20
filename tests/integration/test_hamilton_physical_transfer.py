@@ -40,7 +40,18 @@ def test_hardware_mode_keeps_loading_gate_and_registers_only_confirmed_results(f
             assert ops.evidence.known_consumption(config['device_id'], mode='simulation') == {}
         else:
             assert ops.material.get(run_id)[2] == 0
-            if outcome == 'unknown': assert ops.resource.occupied()
+            report = app.client.result(run_id)
+            codes = {d.code for d in report.diagnostics}
+            if outcome == 'unknown':
+                assert ops.resource.occupied()
+                assert not report.settled and 'OS_RUN_UNSETTLED' in codes
+                assert 'RT_DRIVER_ERROR' not in codes
+            else:
+                assert report.settled and not report.ok
+                assert 'RT_DRIVER_ERROR' in codes and 'OS_RUN_UNSETTLED' not in codes
+                assert report.user_result['execution']['failed_steps'] == 1
+                assert report.user_result['execution']['skipped_steps'] == 1
+                assert report.user_result['os']['status'] == 'failed'
         calls = len(backend.calls)
         app.client.run_until_settled(run_id)
         assert len(backend.calls) == calls
