@@ -7,6 +7,13 @@ Maintain all design documents in that workspace. Keep operation instructions,
 tests and execution evidence with this repository. Historical archive text and
 old task-specific scope are not current product requirements.
 
+## Naming
+
+Follow `culsma-design/architecture/naming.md`. Use nouns for classes and verbs
+for methods. Distinguish reads, calculations and writes. Read names at the call
+site. Prefer two words, add a third for clarity and review longer names.
+Preserve domain terms and public contracts.
+
 ## Change-scoped testing
 
 Follow `tests/README.md` when choosing verification. Routine edits run the owning
