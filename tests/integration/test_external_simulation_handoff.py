@@ -44,6 +44,7 @@ class SelectivePlatingFixture:
             assert bindings.setdefault(step.step_id, address) == address
 
         def configure(raw):
+            raw["simulation_requirements"] = ["spread", "aseptic"]
             raw["modules"] = {
                 "temperature": {"model": "temperature module gen2", "slot": "3"},
                 "shaker": {"model": "heaterShakerModuleV1", "slot": "10"},
@@ -96,6 +97,13 @@ def test_benchmark02_handoff_survives_restart_and_executes_each_stage_once(tmp_p
         source_run = app.client.submit_run(phase_a)
         source = app.client.run_until_settled(source_run)
         assert source.status == "completed"
+        receipts = app.host.gateway.port.session.backend.receipts
+        assert len(receipts) == 5
+        for receipt in receipts:
+            resolutions = receipt.to_payload()["constraint_resolution"]
+            assert {r["requirement"] for r in resolutions} == {"spread", "aseptic"}
+            assert all(r["evidence_scope"] == "symbolic_simulation" for r in resolutions)
+            assert all(r["parameters"]["assumption"] for r in resolutions)
         evidence = app.client.result(source_run).user_result["os"]["registered_material"]
         wells = {step.step_id: arg_string(step.args.get("carrier_position"))
                  for step in fixture.allocations(phase_a.plan)}
@@ -181,6 +189,25 @@ def test_benchmark02_handoff_survives_restart_and_executes_each_stage_once(tmp_p
         assert len(session.backend.receipts) == 8
     finally:
         resumed.close()
+
+
+def test_benchmark_requires_explicit_symbolic_models(tmp_path):
+    import json
+
+    context, phase_a, _, _ = SelectivePlatingFixture().prepare(tmp_path)
+    raw = json.loads(context.config_path.read_text())
+    raw.pop("simulation_requirements")
+    context.config_path.write_text(json.dumps(raw))
+    app = OSApplicationFactory().build(context, external_simulation=True)
+    try:
+        app.client.start()
+        run_id = app.client.submit_run(phase_a)
+        failed = app.client.run_until_settled(run_id)
+        assert failed.status == "failed"
+        assert "TRANSFER_CONSTRAINT_UNSUPPORTED" in str(failed)
+        assert not app.host.gateway.port.session.backend.protocol.commands()
+    finally:
+        app.close()
 
 
 def test_external_fixture_provider_and_opt_in_are_simulation_only(tmp_path):
