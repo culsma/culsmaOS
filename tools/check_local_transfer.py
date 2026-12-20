@@ -37,7 +37,8 @@ def run_transfer(defaults, output):
     result = invoke_cli('resume', run_id, common, [], environment, output)
     if result.get('status') != 'completed':
         raise AssertionError(result.get('error', result))
-    execution = result['result']['execution']
+    report = invoke_cli('status', run_id, common, ['--report'], environment, output)
+    execution = report['result']['execution']
     assert execution['completed_steps'] == execution['total_steps'] == 13, execution
     state = read_simulation_state(output / 'local-model')
     volumes = {well: float(state['vessels'][state['aliases']['DWP96_E4/' + well]]['volume_uL'])
@@ -52,7 +53,7 @@ def invoke_cli(command, target, common, arguments, environment, output):
                              'from culsma_os.cli import CulsmaOSCLI; CulsmaOSCLI.main()',
                              command, target, *common, *arguments],
                             capture_output=True, text=True, env=environment, timeout=120)
-    suffix = arguments[1] if arguments else 'result'
+    suffix = arguments[1] if len(arguments) > 1 else 'result'
     (output / (command + '-' + suffix + '.txt')).write_text(result.stdout + result.stderr)
     if command != 'run' and result.returncode:
         raise AssertionError(result.stdout + result.stderr)

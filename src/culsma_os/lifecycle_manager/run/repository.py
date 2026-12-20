@@ -1,7 +1,8 @@
 from dataclasses import replace
 import json
 from typing import Protocol
-from ..models import RunRecord, RunConflict, RunStateEvent
+from .context import RunRecord, RunStateEvent
+from culsma_os.program_manager.models import RunConflict
 
 
 class TaskRepository(Protocol):

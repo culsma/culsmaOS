@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from importlib.metadata import entry_points
 from typing import Iterator, cast
 from culsma_os.system.layout.ports import MotionDevicePort
-from culsma.driver.base import Driver
+from culsma.driver.interface import Driver
 from culsma.driver.stub import StubDriver
 from .models import DriverBuildContext, DriverFactory, DriverLoadError
 

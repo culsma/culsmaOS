@@ -41,6 +41,8 @@ def run_local_configuration(bundle, output, program='configuration-check.culs'):
     result = invoke_local_cli('resume', run_id, common, [], environment, output)
     if result.get('status') != 'completed':
         raise AssertionError(result)
+    report = invoke_local_cli('status', run_id, common, ['--report'], environment, output)
+    execution = report['result']['execution']
     receipt, = (output / 'local-model').rglob('simulation.json')
     simulation = json.loads(receipt.read_text())
     state = simulation['state']
@@ -54,7 +56,7 @@ def run_local_configuration(bundle, output, program='configuration-check.culs'):
         assert state['hhs_cycle_count'] == 1
         assert Decimal(state['virtual_time_seconds']) == 305
     elif program == 'pm180.culs':
-        assert result['result']['execution']['completed_steps'] == 45
+        assert execution['completed_steps'] == 45
         sample = plan['bindings']['entry.s7::well::F4::alloc']
         sample_location = f"{sample['labware']}/{sample['well']}"
         events = [event for attempt in simulation['attempts'].values() for event in attempt['events']]
@@ -75,7 +77,7 @@ def run_local_configuration(bundle, output, program='configuration-check.culs'):
     assert not state['tip_attached'] and state['magnetic_producer'] is None
     assert all(state['plate_locations'][plate] == 'deck:' + plate for plate in ('DWP96_E2', 'DWP96_E4'))
     summary = {'status': result['status'], 'run_id': run_id, 'hardware_dispatched': False,
-               'execution': result['result']['execution'],
+               'execution': execution,
                'verified_profile_versions': profile_versions,
                'verified_labware_models': len(labware.records),
                'final_volumes_uL': {name: str(amount) for name, amount in volumes.items()},
@@ -88,7 +90,7 @@ def invoke_local_cli(command, target, common, arguments, environment, output):
     result = subprocess.run([sys.executable, '-c',
         'from culsma_os.cli import CulsmaOSCLI; CulsmaOSCLI.main()', command, target, *common, *arguments],
         capture_output=True, text=True, env=environment, timeout=120)
-    suffix = arguments[1] if arguments else 'result'
+    suffix = arguments[1] if len(arguments) > 1 else 'result'
     (output / (command + '-' + suffix + '.txt')).write_text(result.stdout + result.stderr)
     if command != 'run' and result.returncode:
         try:

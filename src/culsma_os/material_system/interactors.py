@@ -71,6 +71,10 @@ class MaterialInteractor:
     def get(self, run_id):
         return self.repository.get(run_id)
 
+    def get_registered_material(self, run_id):
+        mode, state, version = self.get(run_id)
+        return {"mode": mode, "version": version, "state": state}
+
     def registered(self, effect_id):
         return self.repository.receipt(effect_id) is not None
 

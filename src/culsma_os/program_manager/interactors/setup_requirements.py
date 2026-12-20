@@ -2,14 +2,13 @@
 from copy import deepcopy
 from culsma.pipeline.plan_nodes import PlanStepTree
 from culsma.runtime.material.args import arg_string
-from .semantics import HostedRuntimeInteractor
-from .replay import ReplayEffectInteractor
+from .actions import ProgramAdmission
+from .actions import ActionMapping
 from .workflow_simulation import WorkflowSimulationInteractor
 from .processing_preparation import ProcessingIntentInteractor
-from culsma.driver.base import DriverResult
-from culsma.driver.groups import GroupDriverResult
+from culsma.driver.interface import DriverResult, ExecutionStatus, GroupDriverResult
 from culsma.runtime.executor import run
-from culsma_os.driver_framework.adapters.semantic import SemanticReplayDriver
+from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
 
 
 class SetupRequirementsError(ValueError):
@@ -28,16 +27,15 @@ class SetupRequirementsInteractor:
 
     def inspect(self, checkpoint, *, processing_capabilities=None):
         data = self.codec.loads(checkpoint)
-        host = HostedRuntimeInteractor()
+        host = ProgramAdmission()
         if any(d.severity == 'error' for d in host.validate_plan(data['plan'], WorkflowSimulationInteractor.routes(data))):
             raise ValueError('SETUP_PROGRAM_UNSUPPORTED')
-        projection = deepcopy(data['initial_state'])
-        effects = SetupDeclarationProjectionInteractor(data, projection, self.codec, processing_capabilities,
+        effects = SetupDeclarationProjectionInteractor(data, self.codec, processing_capabilities,
                                                         self.processing_devices)
-        result = run(data['plan'], SemanticReplayDriver(effects), projection, max_scheduler_rounds=10000)
+        result = run(data['plan'], LanguageActionAdapter(effects), data['initial_state'], max_scheduler_rounds=10000)
         if not result.ok:
             raise ValueError('SETUP_PROGRAM_UNSUPPORTED')
-        effects.capture_initial_containers()
+        effects.capture_initial_containers(result.state.artifacts.get('material_state', {}))
         unplaced = [output for output in effects.derived_outputs.values()
                     if output['program_kind'] != 'magnetic_program']
         if unplaced:
@@ -78,10 +76,12 @@ class SetupRequirementsInteractor:
         return demands
 
 
-class SetupDeclarationProjectionInteractor(ReplayEffectInteractor):
+class SetupDeclarationProjectionInteractor(ActionMapping):
     """Keep each container's initial declaration, before projected physical effects."""
-    def __init__(self, data, state, codec, processing_capabilities=None, processing_devices=None):
-        super().__init__(data, state, codec)
+    projection_only = True
+
+    def __init__(self, data, codec, processing_capabilities=None, processing_devices=None):
+        super().__init__(data, codec)
         self.containers = {}
         self.derived_outputs = {}
         self.processing_placements = {}
@@ -89,11 +89,12 @@ class SetupDeclarationProjectionInteractor(ReplayEffectInteractor):
         self.processing_devices = processing_devices
         self.processing_intents = ProcessingIntentInteractor()
 
-    def record_processing_placements(self, step):
+    def record_processing_placements(self, request):
+        step = request.driver_step
         if not self.processing_capabilities or step.op not in self.processing_intents.planners:
             return
         try:
-            intent = self.processing_intents.resolve(self.prepare_effect(step))
+            intent = self.processing_intents.resolve(self.prepare_effect(request))
         except ValueError:
             # The execution preflight reports the precise unsupported operation.
             return
@@ -107,36 +108,33 @@ class SetupDeclarationProjectionInteractor(ReplayEffectInteractor):
         for target in intent.targets:
             self.processing_placements.setdefault(target.container_id, set(compatible)).intersection_update(compatible)
 
-    def capture_initial_containers(self):
-        for identity, container in self.state.artifacts.get('material_state', {}).get('containers', {}).items():
+    def capture_initial_containers(self, material):
+        for identity, container in material.get('containers', {}).items():
             if identity not in self.derived_outputs:
                 self.containers.setdefault(identity, deepcopy(container))
 
-    def record_separation_outputs(self, step):
-        runtime_step = self.values.resolve_step_args(self.steps[step.step_id], self.state)
-        material = self.state.artifacts.get('material_state', {'containers': {}})
-        proposal = self.material.apply_step(runtime_step, material)
-        if not proposal.ok:
-            return  # The reference runtime reports its owning material diagnostic.
-        delta = proposal.delta
+    def record_separation_outputs(self, request):
+        step = request.runtime_step
+        delta = request.material_result.delta
         for slot, identity in delta.get('slots', {}).items():
             if identity != delta.get('source'):
                 self.derived_outputs[identity] = {'container_id': identity,
                     'producer_step_id': step.step_id, 'source_container_id': delta['source'],
                     'part': slot, 'program_kind': delta.get('program_kind')}
 
-    def execute(self, step):
-        simulated = WorkflowSimulationInteractor.execute_step(self.data, step)
+    def execute_prepared(self, request):
+        step = request.driver_step
+        simulated = WorkflowSimulationInteractor.execute_step(self.data, step, projection=True)
         if simulated is not None:
             return simulated
         if step.op == 'sep':
-            self.record_separation_outputs(step)
+            self.record_separation_outputs(request)
         if step.op not in self.bootstrap_ops:
-            self.capture_initial_containers()
-            self.record_processing_placements(step)
-        return DriverResult(True, 'SETUP_PRIVATE_PROJECTION', {'projection_only': True})
+            self.capture_initial_containers(request.before_material_state)
+            self.record_processing_placements(request)
+        return DriverResult.from_status(ExecutionStatus.PROJECTED, 'SETUP_PRIVATE_PROJECTION', {'projection_only': True})
 
     def execute_group(self, request):
-        self.capture_initial_containers()
-        return GroupDriverResult(request.source_member_ids, tuple(
-            DriverResult(True, 'SETUP_PRIVATE_PROJECTION', {'projection_only': True}) for _ in request.members))
+        self.capture_initial_containers(request.members[0].before_material_state)
+        return GroupDriverResult(request.member_ids, tuple(
+            DriverResult.from_status(ExecutionStatus.PROJECTED, 'SETUP_PRIVATE_PROJECTION', {'projection_only': True}) for _ in request.members))

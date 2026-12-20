@@ -8,7 +8,7 @@ from culsma_os.device_manager.instruments.pipetting.models import TransferIntent
 from pathlib import Path
 from dataclasses import field
 from typing import ContextManager
-from culsma.driver.base import Driver
+from culsma.driver.interface import Driver
 from culsma.pipeline.plan_nodes import PlanProgram
 from culsma.runtime.state import RuntimeState
 from culsma_os.system.layout.models import ResolvedContainerRef, LabwareMoveIntent, SpaceBinding

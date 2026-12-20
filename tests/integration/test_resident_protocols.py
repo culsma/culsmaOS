@@ -9,7 +9,7 @@ from culsma.runtime.executor import run
 from culsma_opentrons.integrations.culsma_os.providers import OpentronsSessionFactory
 from culsma_os.lifecycle_manager.models import ResidentHostSettings
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
+from culsma_os.lifecycle_manager.run.checkpoint import RunCheckpoint
 from tests.support.integration.resident_docking import ResidentDockingHarness, ObservedMotionFactory, ObservedMotionPort, DeviceFault
 from tests.support.integration.resident_protocols import ROOT, EXAMPLE, ResidentProtocolFactory, ResidentProtocolHarness
 

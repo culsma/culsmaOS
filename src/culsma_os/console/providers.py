@@ -17,7 +17,7 @@ from culsma_os.driver_framework.interactors import DriverProfileInteractor
 from culsma_os.program_manager.interactors.console_program import ConsoleProgramInteractor
 from culsma_os.program_manager.interactors.source import ProgramSourceInteractor
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.repositories.sources import FileProgramSourceRepository
 from culsma_os.lifecycle_manager.settings.configuration_activation import ConsoleConfigurationActivation
 from .adapters.http import ConsoleHTTPServer
@@ -85,7 +85,7 @@ class ConsoleApplicationFactory:
     def installation_source(self,settings):
         return ProgramSourceInteractor(FileProgramSourceRepository(self.installation_root(settings),
             (settings.program_store or Path('run-artifacts/console/programs'))/'installation',selected_only=True),
-            CompilationInteractor(),HostedRuntimeInteractor(),selected_only=True)
+            CompilationInteractor(),LanguageExecution(),selected_only=True)
 
     def build_document_query(self,source):
         from culsma_os.file_system.interactors import DocumentInspectionInteractor
@@ -109,7 +109,7 @@ class ConsoleApplicationFactory:
         repository = SqliteStationConfigurationRepository(settings.drafts_path or Path('run-artifacts/console/drafts.sqlite3'))
         profiles = DeviceProfileInteractor(DriverProfileInteractor())
         source = ProgramSourceInteractor(FileProgramSourceRepository(settings.program_root,
-            settings.program_store or Path('run-artifacts/console/programs'), settings.home_path),CompilationInteractor(),HostedRuntimeInteractor())
+            settings.program_store or Path('run-artifacts/console/programs'), settings.home_path),CompilationInteractor(),LanguageExecution())
         from culsma_os.device_manager.configuration.labware import LabwareConfigurationInteractor
         from culsma_os.system.supply_replacement import SupplyInteractionInteractor
         from culsma_os.system.operator_requests import ConsoleWorkspaceStateInteractor
@@ -147,7 +147,7 @@ class ConsoleApplicationFactory:
             tokens = TokenInteractor(SessionCredentialRepository())
         resident = ResidentClientAdapter(settings.socket_path, timeout=10)
         source = ProgramSourceInteractor(FileProgramSourceRepository(settings.program_root,
-            settings.program_store or Path('run-artifacts/console/programs'), settings.home_path), CompilationInteractor(), HostedRuntimeInteractor())
+            settings.program_store or Path('run-artifacts/console/programs'), settings.home_path), CompilationInteractor(), LanguageExecution())
         view_reads, view_requests, _ = self.build_view_interaction(settings,tokens,ConsoleCommandInteractor(resident),self.build_document_query(source))
         from culsma_os.system.supply_replacement import SupplyInteractionInteractor
         from culsma_os.system.operator_requests import ConsoleWorkspaceStateInteractor

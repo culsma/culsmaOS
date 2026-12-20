@@ -17,18 +17,40 @@ from culsma_os.bootstrap import OSApplicationFactory, HostLeaseFactory
 from culsma_os.lifecycle_manager.models import ResidentHostSettings
 from culsma_os.program_manager.models import HostBuildContext
 from culsma_os.program_manager.adapters.resident import ResidentClientAdapter, ResidentProtocolAdapter
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
 from culsma_os.program_manager.repositories.queue import SqliteRunQueueRepository
-from culsma_os.program_manager.interactors.run_state import RunStateInteractor
-from culsma_os.program_manager.interactors.runs import TaskInteractor
-from culsma_os.program_manager.interactors.preparation import PreparationInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.status import RunTransitions
+from culsma_os.lifecycle_manager.run.submission import RunSubmission
+from culsma_os.lifecycle_manager.run.submission import InitialCheckpoint
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.models import QueueSubmission
 from tests.support.common import FakeSessionFactory, FakeDevicePort, ProgramFixture
 from tests.support.integration.resident_host import ROOT, GatePort, GateSessionFactory, ResidentHarness
 
 
 class TestResidentHost:
+    def test_unreadable_report_preserves_resident_status_and_recorded_progress(self, tmp_path):
+        from culsma_os.run_progress.repository import RunProgressRepository
+        host = ResidentHarness(tmp_path).start()
+        try:
+            run_id = host.submit()["run_id"]
+            host.wait(lambda: host.status(run_id)["status"] == "completed")
+            before = host.client.execute({"action": "run-evidence", "run_id": run_id})
+            assert before["attempts"]
+            with sqlite3.connect(host.context.database_path) as connection:
+                RunProgressRepository(connection).save_latest_observation(run_id, {"completed": 2})
+                connection.execute("UPDATE os_runs SET checkpoint=? WHERE run_id=?", ("truncated", run_id))
+            summary = host.status(run_id)
+            assert summary["status"] == "completed" and summary["ok"]
+            assert summary["result"] == {} and "HOST_CHECKPOINT_INVALID" in summary["report_error"]
+            assert summary["error"] is None
+            evidence = host.client.execute({"action": "run-evidence", "run_id": run_id})
+            assert evidence["progress"]["completed"] == 2
+            assert "HOST_CHECKPOINT_INVALID" in evidence["progress_source_error"]
+            assert evidence["attempts"] == before["attempts"]
+        finally:
+            host.stop()
+
     def test_fifo_keeps_each_program_inputs_in_one_device_session(self, tmp_path):
         sessions = GateSessionFactory()
         host = ResidentHarness(tmp_path, sessions).start()
@@ -91,8 +113,8 @@ class TestResidentHost:
         conn=sqlite3.connect(tmp_path/'os.sqlite3')
         repository=SqliteTaskRepository(conn)
         SqliteRunQueueRepository(conn)
-        host=HostedRuntimeInteractor()
-        tasks=TaskInteractor(repository,PreparationInteractor(host),RunStateInteractor(repository,host,None))
+        host=LanguageExecution()
+        tasks=RunSubmission(repository,InitialCheckpoint(host),RunTransitions(repository,host,None))
         run_id=tasks.submit(ProgramFixture.request(),QueueSubmission('prepare','fingerprint','source'),setup_required=True)
         assert tasks.get(run_id).status=='awaiting_setup'
         assert conn.execute('SELECT startup FROM os_run_queue').fetchone()[0]=='manual'
@@ -102,8 +124,8 @@ class TestResidentHost:
         conn=sqlite3.connect(tmp_path/'os.sqlite3')
         tasks_repo=SqliteTaskRepository(conn)
         queue=SqliteRunQueueRepository(conn)
-        host=HostedRuntimeInteractor()
-        tasks=TaskInteractor(tasks_repo,PreparationInteractor(host),RunStateInteractor(tasks_repo,host,None))
+        host=LanguageExecution()
+        tasks=RunSubmission(tasks_repo,InitialCheckpoint(host),RunTransitions(tasks_repo,host,None))
         submission=QueueSubmission('same','fingerprint','source')
         tasks.submit(ProgramFixture.request(),submission)
         with pytest.raises(sqlite3.IntegrityError):

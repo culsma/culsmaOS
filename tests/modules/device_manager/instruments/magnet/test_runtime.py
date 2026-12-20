@@ -35,7 +35,7 @@ def test_device_entry_rejects_partial_plate_and_missing_module(tmp_path):
         processing = app.client.lifecycle.operations.planners['sep']
         owner = processing.devices.preparers['magnetic_separation']
         intent = processing.resolve_intent(pending)
-        layout = processing.space.preview(identity, pending.before_material_state, app.client.execution.allocations(identity))
+        layout = processing.space.preview(identity, pending.before_material_state, app.client.execution.get_allocations(identity))
         snapshot = processing.device.get(processing.device_id)
         other = replace(layout.bindings[0], reference=type(intent.targets[0])('unselected'),
                         labware=next(b.labware for b in layout.bindings if b.reference in intent.targets), well='A2')

@@ -10,10 +10,10 @@ if TYPE_CHECKING:
     from culsma_os.lifecycle_manager.run.lifecycle import RunLifecycle
     from culsma_os.lifecycle_manager.run.recovery import RunRecovery
     from culsma_os.material_system.interactors import MaterialInteractor
-    from culsma_os.program_manager.interactors.execution import ExecutionHostInteractor
+    from culsma_os.lifecycle_manager.run.host import RunHost
     from culsma_os.program_manager.interactors.external_simulation import ExternalSimulationHandoffInteractor
-    from culsma_os.program_manager.interactors.host import RunReportInteractor
-    from culsma_os.program_manager.interactors.runs import TaskInteractor
+    from culsma_os.program_manager.interactors.report import RunReportBuilder
+    from culsma_os.lifecycle_manager.run.submission import RunSubmission
     from culsma_os.resource_manager.interactors import InventoryUsageInteractor
     from culsma_os.scheduler.interactors import RunSchedulerInteractor
     from .layout.catalogue import SystemLayout
@@ -28,14 +28,14 @@ class System:
     layout: SystemLayout
     state: SystemStateManager
     devices: DeviceInteractor
-    programs: TaskInteractor
+    programs: RunSubmission
     materials: MaterialInteractor
     resources: InventoryUsageInteractor
     scheduler: RunSchedulerInteractor
     journal: EvidenceInteractor
     lifecycle: RunLifecycle
-    execution: ExecutionHostInteractor
-    report: RunReportInteractor
+    execution: RunHost
+    report: RunReportBuilder
     external_simulation: ExternalSimulationHandoffInteractor | None = None
 
     @property

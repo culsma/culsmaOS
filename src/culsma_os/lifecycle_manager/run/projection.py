@@ -1,33 +1,33 @@
 """Collect typed operations in private language state, without execution claims."""
-from copy import deepcopy
 from culsma_os.driver_framework.models import DeviceRounds
-from culsma.driver.base import DriverResult
-from culsma.driver.groups import GroupDriverResult
+from culsma.driver.interface import DriverResult, ExecutionStatus, GroupDriverResult
 from culsma.pipeline.plan_nodes import PlanStepTree
-from culsma.runtime.executor import run
-from culsma_os.driver_framework.adapters.semantic import SemanticReplayDriver
+from culsma.runtime.executor import RuntimeExecutor
+from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
 from culsma_os.driver_framework.models import BatchOperation
-from .preflight import PreflightEffectInteractor
-from .replay import ReplayEffectInteractor
-from .workflow_simulation import WorkflowSimulationInteractor
+from culsma_os.program_manager.interactors.preflight import PreflightEffectInteractor
+from culsma_os.program_manager.interactors.workflow_simulation import WorkflowSimulationInteractor
 
 
-class BatchProjectionInteractor:
+class RunProjection:
     def __init__(self, host):
         self.host = host
 
-    def prepare(self, checkpoint):
-        data, _ = self.host.restore(checkpoint)
+    def project_remaining_actions(self, checkpoint):
+        data = self.host.decode_checkpoint(checkpoint)
         if data['finished']:
             return (), ()
         if self.host.preflight is None:
             raise ValueError('BATCH_PROJECTION_UNAVAILABLE')
-        projection = deepcopy(data['initial_state'])
-        effects = BatchProjectionEffectInteractor(data, projection, self.host.preflight, self.host.codec)
+        effects = ProjectedActions(data, self.host.preflight, self.host.codec)
         motion = self.host.preflight.motion
         effects.motion_projection = motion.positions() if motion is not None else None
-        result = run(data['plan'], SemanticReplayDriver(effects), projection,
-                     max_scheduler_rounds=self.host.preflight.max_rounds)
+        pending = data["pending"]
+        if pending is None:
+            raise ValueError("BATCH_PROJECTION_UNAVAILABLE")
+        receipt = effects.project_pending(pending)
+        result = RuntimeExecutor.resume(data["state"], LanguageActionAdapter(effects),
+                                        step_id=pending.step_id, receipt=receipt)
         if not result.ok or effects.diagnostics:
             raise ValueError('BATCH_PROJECTION_REJECTED')
         if effects.units and self.host.codec.fingerprint(effects.units[0]) != self.host.codec.fingerprint(data['pending']):
@@ -37,15 +37,31 @@ class BatchProjectionInteractor:
         return tuple(effects.units), tuple(effects.operations)
 
 
-class BatchProjectionEffectInteractor(PreflightEffectInteractor):
-    def __init__(self, data, state, preflight, codec):
-        super().__init__(data, state, preflight)
+class ProjectedActions(PreflightEffectInteractor):
+    def __init__(self, data, preflight, codec):
+        super().__init__(data, preflight)
         self.codec = codec
         self.units, self.operations = [], []
         from culsma_os.scheduler.conditions import BatchProcessingConditionInteractor
         self.batch_conditions = (BatchProcessingConditionInteractor(preflight.conditions.processing, preflight.snapshot)
             if preflight.conditions is not None else None)
         self.allocations = tuple(s for p in data['plan'].plans for s in PlanStepTree.leaves(p.steps) if s.op == 'AllocContainer')
+
+    def project_pending(self, pending):
+        """Include the prepared first action and project only its unstarted suffix."""
+        self.continue_after(pending)
+        return self.project_action(pending)
+
+    def project_action(self, pending):
+        from culsma_os.program_manager.models import PendingEffectGroup
+        self.units.append(pending)
+        reply = DriverResult.from_status(ExecutionStatus.PROJECTED, "BATCH_PROJECTED", {"projection_only": True})
+        if isinstance(pending, PendingEffectGroup):
+            for member in pending.members:
+                self.collect(member)
+            return GroupDriverResult(tuple(m.step_id for m in pending.members), (reply,) * len(pending.members))
+        self.collect(pending)
+        return reply
 
     def collect(self, pending):
         preflight = self.preflight
@@ -78,29 +94,18 @@ class BatchProjectionEffectInteractor(PreflightEffectInteractor):
                 expected_material = context.expected_material
             self.operations.append(BatchOperation(pending.effect_id, intent, layout.bindings, description,
                                                   expected_material=expected_material))
-        from .magnetic_intents import MagneticEnvironmentInteractor
+        from culsma_os.program_manager.interactors.magnetic_intents import MagneticEnvironmentInteractor
         if self.batch_conditions is not None and MagneticEnvironmentInteractor.ends_field_scope(pending.prepared.runtime_step):
             self.operations.extend(self.batch_conditions.finish())
 
-    def execute(self, step):
-        simulated = WorkflowSimulationInteractor.execute_step(self.data, step)
+    def execute_prepared(self, request):
+        step = request.driver_step
+        simulated = WorkflowSimulationInteractor.execute_step(self.data, step, projection=True)
         if simulated is not None:
             return simulated
         if step.op in self.bootstrap_ops:
-            return DriverResult(True, 'BATCH_DECLARATION', {'internal': True})
-        if self.cursor < len(self.data['confirmed']):
-            return ReplayEffectInteractor.execute(self, step)
-        pending = self.prepare_effect(step)
-        self.units.append(pending)
-        self.collect(pending)
-        return DriverResult(True, 'BATCH_PROJECTED', {'projection_only': True})
+            return DriverResult.from_status(ExecutionStatus.PROJECTED, 'BATCH_DECLARATION', {'internal': True})
+        return self.project_action(self.prepare_effect(request))
 
     def execute_group(self, request):
-        if self.cursor < len(self.data['confirmed']):
-            return ReplayEffectInteractor.execute_group(self, request)
-        pending = self.prepare_group_effect(request)
-        self.units.append(pending)
-        for member in pending.members:
-            self.collect(member)
-        return GroupDriverResult(request.source_member_ids,
-            tuple(DriverResult(True, 'BATCH_PROJECTED', {'projection_only': True}) for _ in pending.members))
+        return self.project_action(self.prepare_group_effect(request))

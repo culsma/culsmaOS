@@ -230,7 +230,7 @@
     "external:Culsma/src/culsma/pipeline/operation_specs.py",
     "external:Culsma/src/culsma/domains/agitation/contracts.py",
     "external:Culsma/src/culsma/pipeline/validate/environment.py",
-    "src/culsma_os/program_manager/interactors/semantics.py",
+    "src/culsma_os/program_manager/interactors/actions.py",
     "src/culsma_os/program_manager/interactors/processing_preparation.py",
     "src/culsma_os/program_manager/interactors/separation_intents.py",
     "src/culsma_os/device_manager/instruments/execution.py"

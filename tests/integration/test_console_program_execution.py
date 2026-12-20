@@ -32,14 +32,14 @@ def test_console_submit_retries_create_one_run(tmp_path):
 
 
 def test_console_resume_repairs_checkpoint_once(tmp_path, monkeypatch):
-    from culsma_os.program_manager.interactors.run_state import RunStateInteractor
+    from culsma_os.lifecycle_manager.run.status import RunTransitions
 
-    original = RunStateInteractor.mark_ready
+    original = RunTransitions.register_receipt
     def interrupt_once(state, run_id, resolution):
-        monkeypatch.setattr(RunStateInteractor, 'mark_ready', original)
+        monkeypatch.setattr(RunTransitions, 'register_receipt', original)
         raise RuntimeError('interrupted checkpoint write')
 
-    monkeypatch.setattr(RunStateInteractor, 'mark_ready', interrupt_once)
+    monkeypatch.setattr(RunTransitions, 'register_receipt', interrupt_once)
     gates = GateSessionFactory()
     gates.release.set()
     resident = ResidentHarness(tmp_path, gates).start()

@@ -17,6 +17,8 @@ class GroupProjectionInteractor:
                 or set(order) != set(identities)):
             raise ValueError("TRANSFER_REORDER_COVERAGE_INVALID")
         reordered = order != identities
+        # Independently certify the recorded proposals. Only a different
+        # physical order needs a second projection.
         logical = deepcopy(pending.before_material_state)
         for member in members:
             if (member.prepared.runtime_step.op != "Mutation"
@@ -37,10 +39,13 @@ class GroupProjectionInteractor:
         for step_id in order:
             member = by_step[step_id]
             before = deepcopy(physical)
-            result = self.material.apply_step(member.prepared.runtime_step, physical)
-            if not result.ok:
-                raise ValueError("TRANSFER_REORDER_NOT_EQUIVALENT")
-            physical = result.material_state
+            if reordered:
+                result = self.material.apply_step(member.prepared.runtime_step, physical)
+                if not result.ok:
+                    raise ValueError("TRANSFER_REORDER_NOT_EQUIVALENT")
+                physical = result.material_state
+            else:
+                physical = member.prepared.material_result.material_state
             projections.append(ProjectedMaterialEffect(member.effect_id, before, deepcopy(physical),
                 self.codec.fingerprint(member.prepared.material_result.material_state)))
         if physical != logical:

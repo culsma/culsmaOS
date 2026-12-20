@@ -60,8 +60,8 @@ class MagneticFixture:
         app.client.start()
         identity = app.client.submit_run(RunRequest(plan,init_state(plan)))
         lifecycle=app.client.lifecycle
-        lifecycle.runs.advance_ready(identity);lifecycle.operations.dispatch_ready(identity);lifecycle.runs.advance_ready(identity)
-        pending=app.client.execution.pending(identity)
+        lifecycle.runs.prepare_ready_run(identity);lifecycle.operations.dispatch_ready(identity);lifecycle.runs.prepare_ready_run(identity)
+        pending=app.client.execution.get_pending_action(identity)
         assert pending.prepared.runtime_step.op=='sep'
         return identity,pending
 

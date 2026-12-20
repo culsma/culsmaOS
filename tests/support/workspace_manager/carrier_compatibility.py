@@ -9,7 +9,7 @@ import pytest
 from culsma.driver.stub import StubDriver
 from culsma.runtime.executor import run
 from culsma.runtime.state import init_state
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.models import HostContractError
 from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
 from culsma_os.system.state.labware_positions import LabwarePositions

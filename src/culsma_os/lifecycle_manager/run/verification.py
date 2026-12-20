@@ -3,7 +3,7 @@ from collections import OrderedDict
 from hashlib import sha256
 
 
-class CheckpointVerificationInteractor:
+class CheckpointVerification:
     def __init__(self, capacity=8):
         if type(capacity) is not int or capacity < 1:
             raise ValueError("CHECKPOINT_CACHE_CAPACITY_INVALID")

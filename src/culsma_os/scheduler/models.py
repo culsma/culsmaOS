@@ -1,6 +1,15 @@
 from dataclasses import dataclass
 from typing import Protocol
-from culsma_os.program_manager.models import RunRecord
+
+
+class ScheduledRun(Protocol):
+    """Only the identity and status of a run are needed for scheduling."""
+
+    @property
+    def run_id(self) -> str: ...
+
+    @property
+    def status(self) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -18,13 +27,13 @@ class OperationConditionPort(Protocol):
 
 
 class RestartPreparationPort(Protocol):
-    def prepare(self, run_id: str) -> RunRecord | None: ...
+    def prepare(self, run_id: str) -> ScheduledRun | None: ...
 
 
 class RunExecutionPort(Protocol):
-    """Advance a run through OS coordination, including its execution safeguards."""
+    """Execute the scheduled work subject to OS safeguards."""
 
-    def execute(self, run_id: str) -> RunRecord: ...
+    def execute(self, run_id: str) -> ScheduledRun: ...
 
 
 class ExecutionRecoveryPort(Protocol):
@@ -32,6 +41,6 @@ class ExecutionRecoveryPort(Protocol):
 
     interrupted: RestartPreparationPort
 
-    def reconcile(self, run_id: str) -> RunRecord | None: ...
+    def reconcile(self, run_id: str) -> ScheduledRun | None: ...
 
     def record_completion(self, effect_id: str) -> None: ...

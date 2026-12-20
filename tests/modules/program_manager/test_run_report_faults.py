@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from culsma.common.source import Span
 from culsma.pipeline.plan_nodes import PlanProgram, PlanStep, ProtocolPlan
 from culsma_os.event_journal.models import AttemptRecord, ExecutionEvidence
-from culsma_os.program_manager.interactors.host import RunReportInteractor
+from culsma_os.program_manager.interactors.report import RunReportBuilder
 
 
 def test_receipt_faults_requires_matching_attempt_and_noncompleted_receipt():
@@ -19,8 +19,8 @@ def test_receipt_faults_requires_matching_attempt_and_noncompleted_receipt():
         "completed": ExecutionEvidence("e4", "run", "completed", "completed", "simulation", "completed", {"faults": [fault]}, {}),
     }
     evidence = SimpleNamespace(attempts_for_run=lambda _: attempts, find_evidence=receipts.get)
-    report = RunReportInteractor(None, None, None, evidence=evidence)
-    assert report.receipt_faults("run") == [(attempts[0], fault)]
+    report = RunReportBuilder(None, None, evidence=evidence)
+    assert report.get_receipt_faults("run") == [(attempts[0], fault)]
 
 
 def test_completion_diagnostic_uses_motion_parent_and_tolerates_optional_native_details():
@@ -30,8 +30,8 @@ def test_completion_diagnostic_uses_motion_parent_and_tolerates_optional_native_
     attempt = AttemptRecord("a", "r", "e", "simulation", {"step_id": "entry.s0/motion/0"})
     fault = {"reason": "culsma.operation.completion_unconfirmed",
              "context": {"module": "rotor"}, "native_details": {}}
-    report = RunReportInteractor(None, None, None)
-    diagnostic, = report.fault_diagnostics(plan, [(attempt, fault), (attempt, fault)])
+    report = RunReportBuilder(None, None)
+    diagnostic, = report.build_diagnostics(plan, [(attempt, fault), (attempt, fault)])
     assert diagnostic.node_id == "entry.s0"
     assert diagnostic.span == span
     assert diagnostic.message == "Completion is not confirmed for device operation on rotor."
@@ -40,8 +40,8 @@ def test_completion_diagnostic_uses_motion_parent_and_tolerates_optional_native_
 def test_completion_diagnostic_accepts_missing_or_malformed_optional_details():
     plan = PlanProgram(plans=[])
     attempt = AttemptRecord('a', 'r', 'e', 'physical', {'step_id': 'missing'})
-    report = RunReportInteractor(None, None, None)
+    report = RunReportBuilder(None, None)
     for details in ({}, {'context': None, 'native_details': []}, {'context': {'device': 5}}):
         faults = [(attempt, None), (attempt, {'reason': 'culsma.operation.completion_unconfirmed', **details})]
-        diagnostic, = report.fault_diagnostics(plan, faults)
+        diagnostic, = report.build_diagnostics(plan, faults)
         assert diagnostic.message == 'Completion is not confirmed for device operation.'

@@ -9,7 +9,7 @@ from culsma.runtime.state import init_state
 from culsma.driver.stub import StubDriver
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import RunRequest, PendingEffectGroup
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.interactors.preflight import ProgramPreflightInteractor
 from tests.support.processing_engine.processing_centrifuge_separation import SeparationContractFixture, BASE, SEP, SOURCE
 from tests.support.common import FakeSessionFactory, ProgramFixture
@@ -141,7 +141,7 @@ def test_projection_does_not_change_language_state(tmp_path):
         assert result.ok
         assert len(fixture.port.processing) == 1 and len(fixture.port.transfers) == 1
         assert result.state.artifacts["material_state"] == run(plan, StubDriver(), deepcopy(original)).state.artifacts["material_state"]
-        data, _ = host.restore(app.client.get_run(result.user_result["os"]["run_id"]).checkpoint)
+        data = host.decode_checkpoint(app.client.get_run(result.user_result["os"]["run_id"]).checkpoint)
         assert len(data["confirmed"]) == 2
         assert all("PREFLIGHT" not in record.resolution.code for record in data["confirmed"])
     finally:
@@ -153,9 +153,9 @@ def test_device_free_queue_uses_worker_preflight(tmp_path):
     fixture = SeparationContractFixture(profile=None)
     plan, _, app = fixture.open(tmp_path, BASE + "d << [s:10uL];" + SEP)
     try:
-        checkpoint = HostedRuntimeInteractor().create(plan, init_state(plan), "queued")
+        checkpoint = LanguageExecution().create(plan, init_state(plan), "queued")
         worker = app.client.execution.host
-        data, _ = worker.restore(worker.advance(checkpoint))
+        data = worker.decode_checkpoint(worker.prepare_next_action(checkpoint))
         assert data["preflight"]["status"] == "rejected"
         assert data["pending"] is None and not data["confirmed"]
         assert not fixture.port.executions
@@ -185,7 +185,7 @@ def test_group_projection_preserves_envelope(tmp_path):
     try:
         identity, pending = GroupFixture().pending(app, plan)
         assert isinstance(pending, PendingEffectGroup) and len(pending.members) == 8
-        data, _ = app.client.execution.host.restore(app.client.get_run(identity).checkpoint)
+        data = app.client.execution.host.decode_checkpoint(app.client.get_run(identity).checkpoint)
         assert data["preflight"]["checked_effects"] == 8 and not data["confirmed"]
         assert not app.host.gateway.port.session.backend.receipts
         assert app.client.run_until_settled(identity).status == "completed"

@@ -111,7 +111,7 @@ class RunWorkspaceInteractor:
             raise ValueError('WORKSPACE_RUN_NOT_FOUND') from error
         value = self.checkpoints.read(self.codec.loads(record.checkpoint))
         # Admission freezes this metadata once; mutable execution history is
-        # verified by HostedRuntimeInteractor, not re-decoded for every location.
+        # verified by LanguageExecution, not re-decoded for every location.
         self.frozen[run_id] = deepcopy(value)
         if len(self.frozen) > 64:
             self.frozen.popitem(last=False)

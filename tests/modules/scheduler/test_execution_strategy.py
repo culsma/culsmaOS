@@ -24,12 +24,12 @@ class RunProbe(RunExecution):
 @pytest.mark.parametrize('status', ['awaiting_setup','paused','needs_reconciliation','cancel_requested','finalizing','completed','failed','cancelled'])
 def test_non_runnable_run_never_reaches_a_driver(status):
     from unittest.mock import Mock
-    from culsma_os.program_manager.models import RunRecord
+    from culsma_os.lifecycle_manager.run.context import RunRecord
     record = RunRecord("run", status, "checkpoint")
     tasks, runs, operations = Mock(setup=None), Mock(), Mock()
     tasks.get.return_value = record
     assert RunExecution(tasks, runs, operations).execute("run") is record
-    runs.advance_ready.assert_not_called()
+    runs.prepare_ready_run.assert_not_called()
     operations.dispatch_owned.assert_not_called()
     operations.gateway.execute.assert_not_called()
 

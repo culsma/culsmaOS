@@ -172,7 +172,7 @@ class TestFrameworkProtocol:
         def crash(*args, **kwargs):
             raise KeyboardInterrupt("after persisted processing evidence")
         monkeypatch.setattr(ops.material if point == "registration" else ops.state,
-                            "reconcile" if point == "registration" else "mark_ready", crash)
+                            "reconcile" if point == "registration" else "register_receipt", crash)
         try:
             with pytest.raises(KeyboardInterrupt):
                 ops.dispatch_ready(identity)

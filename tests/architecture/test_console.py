@@ -107,7 +107,7 @@ def test_experiment_preview_keeps_driver_and_run_mutations_outside_adapters():
     assert ConsoleProgramInteractor.execute is AuthorizedInteractor.execute
     assert ConsoleProgramInteractor.required_capability == 'programs:execute'
     assert 'execute' in WorkspaceCatalogueReadPort.__dict__
-    tree = ast.parse((ROOT/'src/culsma_os/program_manager/interactors/setup.py').read_text())
+    tree = ast.parse((ROOT/'src/culsma_os/lifecycle_manager/run/setup.py').read_text())
     preview = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name=='RunSetupPreviewInteractor')
     calls = {node.func.attr for node in ast.walk(preview) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
     assert not calls & {'save','submit','acquire','confirm','connect','start','prepare_batch'}

@@ -3,7 +3,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from culsma_os.system.layout.ports import WorkspaceCatalogueReadPort
 from datetime import datetime, timezone
-from .workspace import WorkspaceCheckpointInteractor
+from culsma_os.program_manager.interactors.workspace import WorkspaceCheckpointInteractor
 
 
 class SetupPreflightRejected(ValueError):
@@ -12,7 +12,7 @@ class SetupPreflightRejected(ValueError):
         self.diagnostics = deepcopy(diagnostics)
 
 
-class RunSetupInteractor:
+class RunSetup:
     def __init__(self, repository, tasks, state, host, codec, requirements, planner, catalogue, snapshot, reservations, evidence, workspaces, device,
                  *, resolve_prefix: Callable[[str, dict], tuple] | None = None):
         self.repository, self.tasks, self.state, self.host = repository, tasks, state, host
@@ -85,7 +85,7 @@ class RunSetupInteractor:
             checkpoint = WorkspaceCheckpointInteractor(self.codec).attach(checkpoint, workspace)
             self.state.replace_setup(run_id, checkpoint)
             self.workspaces.invalidate(run_id)
-            projected = self.codec.loads(self.host.advance(checkpoint))
+            projected = self.codec.loads(self.host.prepare_next_action(checkpoint))
             if any(d.severity == 'error' for d in projected['diagnostics']):
                 blocked = self.codec.loads(checkpoint)
                 blocked['preflight'] = projected.get('preflight') or {'status': 'rejected',
@@ -101,7 +101,7 @@ class RunSetupInteractor:
         return self.codec.fingerprint({k: v for k, v in catalogue.items() if k != 'supplies'})
 
     def restart_preflight(self, run_id, restart):
-        data, _ = self.host.restore(self.tasks.get(run_id).checkpoint)
+        data = self.host.decode_checkpoint(self.tasks.get(run_id).checkpoint)
         completed = [item.effect_id for item in data['confirmed']] + restart['unit_ids']
         report, diagnostics = self.host.preflight.inspect(
             data['plan'], data['initial_state'], data['scope_id'], completed=completed,

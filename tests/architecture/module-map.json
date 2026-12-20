@@ -36,48 +36,12 @@
       "directory": "src/culsma_os/program_manager/",
       "components": [
         {
-          "component": "TaskInteractor",
-          "path": "src/culsma_os/program_manager/interactors/runs.py"
-        },
-        {
-          "component": "TaskRepository",
-          "path": "src/culsma_os/program_manager/repositories/runs.py"
-        },
-        {
-          "component": "PreparationInteractor",
-          "path": "src/culsma_os/program_manager/interactors/preparation.py"
-        },
-        {
           "component": "RunRequest",
-          "path": "src/culsma_os/program_manager/models.py"
-        },
-        {
-          "component": "ExecutionHostInteractor",
-          "path": "src/culsma_os/program_manager/interactors/execution.py"
-        },
-        {
-          "component": "RunStateInteractor",
-          "path": "src/culsma_os/program_manager/interactors/run_state.py"
-        },
-        {
-          "component": "RunRecord",
-          "path": "src/culsma_os/program_manager/models.py"
-        },
-        {
-          "component": "SemanticHostPort",
-          "path": "src/culsma_os/program_manager/models.py"
-        },
-        {
-          "component": "RunStateEvent",
           "path": "src/culsma_os/program_manager/models.py"
         },
         {
           "component": "RunConflict",
           "path": "src/culsma_os/program_manager/models.py"
-        },
-        {
-          "component": "SqliteTaskRepository",
-          "path": "src/culsma_os/program_manager/repositories/runs.py"
         },
         {
           "component": "OSRunHostInteractor",
@@ -86,18 +50,6 @@
         {
           "component": "ProgramRunInteractor",
           "path": "src/culsma_os/program_manager/interactors/command.py"
-        },
-        {
-          "component": "HostedRuntimeInteractor",
-          "path": "src/culsma_os/program_manager/interactors/semantics.py"
-        },
-        {
-          "component": "ReplayEffectInteractor",
-          "path": "src/culsma_os/program_manager/interactors/replay.py"
-        },
-        {
-          "component": "RuntimeCheckpointCodecInteractor",
-          "path": "src/culsma_os/program_manager/interactors/codec.py"
         },
         {
           "component": "CommandRequest",
@@ -148,24 +100,16 @@
           "path": "src/culsma_os/program_manager/interactors/safety.py"
         },
         {
-          "component": "RunControlInteractor",
-          "path": "src/culsma_os/program_manager/interactors/control.py"
-        },
-        {
           "component": "RunControlRequest",
           "path": "src/culsma_os/program_manager/models.py"
         },
         {
-          "component": "RunInspectionInteractor",
-          "path": "src/culsma_os/program_manager/interactors/control.py"
+          "component": "RunInspector",
+          "path": "src/culsma_os/program_manager/interactors/inspection.py"
         },
         {
-          "component": "RunReportInteractor",
-          "path": "src/culsma_os/program_manager/interactors/host.py"
-        },
-        {
-          "component": "CheckpointVerificationInteractor",
-          "path": "src/culsma_os/program_manager/interactors/verification.py"
+          "component": "RunReportBuilder",
+          "path": "src/culsma_os/program_manager/interactors/report.py"
         },
         {
           "component": "RunFinalizationProof",
@@ -312,10 +256,6 @@
           "path": "src/culsma_os/bootstrap.py"
         },
         {
-          "component": "RunSetupInteractor",
-          "path": "src/culsma_os/program_manager/interactors/setup.py"
-        },
-        {
           "component": "SetupRequirementsInteractor",
           "path": "src/culsma_os/program_manager/interactors/setup_requirements.py"
         },
@@ -326,10 +266,6 @@
         {
           "component": "SqliteRunSetupRepository",
           "path": "src/culsma_os/program_manager/repositories/setup.py"
-        },
-        {
-          "component": "RunSetupRequestInteractor",
-          "path": "src/culsma_os/program_manager/interactors/setup.py"
         },
         {
           "component": "SetupInteractionInteractor",
@@ -344,20 +280,8 @@
           "path": "src/culsma_os/program_manager/interactors/setup_interaction.py"
         },
         {
-          "component": "RunSetupInspectionInteractor",
-          "path": "src/culsma_os/program_manager/interactors/setup.py"
-        },
-        {
           "component": "SetupInteractionRequest",
           "path": "src/culsma_os/program_manager/models.py"
-        },
-        {
-          "component": "BatchProjectionInteractor",
-          "path": "src/culsma_os/program_manager/interactors/batch.py"
-        },
-        {
-          "component": "BatchProjectionEffectInteractor",
-          "path": "src/culsma_os/program_manager/interactors/batch.py"
         },
         {
           "component": "RunGuidanceInteractor",
@@ -470,6 +394,14 @@
         {
           "component": "SqliteSpaceRepository",
           "path": "src/culsma_os/program_manager/repositories/address_bindings.py"
+        },
+        {
+          "component": "ProgramAdmission",
+          "path": "src/culsma_os/program_manager/interactors/actions.py"
+        },
+        {
+          "component": "ActionMapping",
+          "path": "src/culsma_os/program_manager/interactors/actions.py"
         }
       ]
     },
@@ -1314,6 +1246,82 @@
         {
           "component": "ConsoleStationService",
           "path": "src/culsma_os/lifecycle_manager/console_service.py"
+        },
+        {
+          "component": "RunSubmission",
+          "path": "src/culsma_os/lifecycle_manager/run/submission.py"
+        },
+        {
+          "component": "TaskRepository",
+          "path": "src/culsma_os/lifecycle_manager/run/repository.py"
+        },
+        {
+          "component": "InitialCheckpoint",
+          "path": "src/culsma_os/lifecycle_manager/run/submission.py"
+        },
+        {
+          "component": "RunProjection",
+          "path": "src/culsma_os/lifecycle_manager/run/projection.py"
+        },
+        {
+          "component": "ProjectedActions",
+          "path": "src/culsma_os/lifecycle_manager/run/projection.py"
+        },
+        {
+          "component": "RunHost",
+          "path": "src/culsma_os/lifecycle_manager/run/host.py"
+        },
+        {
+          "component": "RunController",
+          "path": "src/culsma_os/lifecycle_manager/run/control.py"
+        },
+        {
+          "component": "RunTransitions",
+          "path": "src/culsma_os/lifecycle_manager/run/status.py"
+        },
+        {
+          "component": "RunRecord",
+          "path": "src/culsma_os/lifecycle_manager/run/context.py"
+        },
+        {
+          "component": "SemanticHostPort",
+          "path": "src/culsma_os/lifecycle_manager/run/context.py"
+        },
+        {
+          "component": "RunStateEvent",
+          "path": "src/culsma_os/lifecycle_manager/run/context.py"
+        },
+        {
+          "component": "SqliteTaskRepository",
+          "path": "src/culsma_os/lifecycle_manager/run/repository.py"
+        },
+        {
+          "component": "LanguageExecution",
+          "path": "src/culsma_os/lifecycle_manager/run/language.py"
+        },
+        {
+          "component": "RunActions",
+          "path": "src/culsma_os/lifecycle_manager/run/actions.py"
+        },
+        {
+          "component": "RunCheckpoint",
+          "path": "src/culsma_os/lifecycle_manager/run/checkpoint.py"
+        },
+        {
+          "component": "CheckpointVerification",
+          "path": "src/culsma_os/lifecycle_manager/run/verification.py"
+        },
+        {
+          "component": "RunSetup",
+          "path": "src/culsma_os/lifecycle_manager/run/setup.py"
+        },
+        {
+          "component": "RunSetupRequestInteractor",
+          "path": "src/culsma_os/lifecycle_manager/run/setup.py"
+        },
+        {
+          "component": "RunSetupInspectionInteractor",
+          "path": "src/culsma_os/lifecycle_manager/run/setup.py"
         }
       ]
     },

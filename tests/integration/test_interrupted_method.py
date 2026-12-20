@@ -106,6 +106,54 @@ def test_stopped_method_requires_new_loading_and_only_emits_remaining_hsl(fixtur
         app.close()
 
 
+@pytest.mark.parametrize("entry", ["startup", "takeover"])
+def test_missing_context_after_confirmed_prefix_isolated_to_run(fixture, entry):
+    from dataclasses import replace
+
+    app, run, _, backend = interrupted(fixture)
+    try:
+        client = app.client
+        assert client.resume_run(run).status == "awaiting_setup"
+        plan = client.setup_plan(run)
+        client.begin_setup(run, plan["fingerprint"])
+        client.confirm_setup(run, plan["fingerprint"], True)
+        record = client.get_run(run)
+        codec = client.execution.host.codec
+        data = codec.loads(record.checkpoint)
+        assert record.status == "ready" and len(data["confirmed"]) == 1
+        # The old format retained the prefix and pending request but no execution frame.
+        data.pop("context_version")
+        data.pop("boundary_identity")
+        data["state"].continuation = None
+        checkpoint = codec.dumps(data)
+        client.tasks.repository.save(replace(record, checkpoint=checkpoint))
+    finally:
+        app.close()
+
+    restarted = SetupFixture.app(fixture[1], backend)
+    try:
+        client = restarted.client
+        if entry == "startup":
+            client.lifecycle.reservations.take_over(run)
+            decision, = client.start()
+        else:
+            assert client.start() == ()
+            decision = client.take_over_run(run)
+        blocked = client.get_run(run)
+        assert decision.run_id == run and decision.action == "wait"
+        assert "HOST_CHECKPOINT_CONTEXT_VERSION_UNSUPPORTED" in decision.reason
+        assert blocked.status == "needs_reconciliation" and blocked.error == decision.reason
+        assert blocked.checkpoint == checkpoint
+        assert client.lifecycle.reservations.get(run).status == "active"
+        assert client.resume_run(run) == blocked
+        assert client.lifecycle.operations.material.get(run)[2] == 1
+        assert len(backend.calls) == 1
+        assert client.cancel_run(run).status == "cancelled"
+        assert client.lifecycle.reservations.get(run).status == "released"
+    finally:
+        restarted.close()
+
+
 @pytest.mark.parametrize('point', ['stopped', 'review', 'confirmed', 'material', 'registered'])
 def test_reopen_interrupted_run(fixture, point, monkeypatch):
     app, run, original, backend = interrupted(fixture)
@@ -535,7 +583,7 @@ def test_restart_refuses_unconfirmed_shutdown(fixture):
 
 
 def test_insufficient_remaining_stock_does_not_consume_or_confirm(fixture):
-    from culsma_os.program_manager.interactors.setup import SetupPreflightRejected
+    from culsma_os.lifecycle_manager.run.setup import SetupPreflightRejected
     app, run, original, backend = interrupted(fixture, spare=False)
     try:
         for _ in range(2):

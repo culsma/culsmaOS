@@ -148,7 +148,7 @@ class TestPlate96:
         fixture=PlateFixture();plan,context,app=fixture.run_case(tmp_path,PlateFixture.source_text)
         try:
             app.client.start();run_id=app.client.submit_run(RunRequest(plan,init_state(plan)))
-            app.client.lifecycle.runs.advance_ready(run_id)
+            app.client.lifecycle.runs.prepare_ready_run(run_id)
             app.client.lifecycle.operations.dispatch_ready(run_id)
             assert len(app.host.gateway.port.session.backend.receipts)==1
         finally:app.close()

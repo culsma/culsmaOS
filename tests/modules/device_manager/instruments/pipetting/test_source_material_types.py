@@ -2,7 +2,7 @@ from copy import deepcopy
 from types import SimpleNamespace
 from culsma_os.device_manager.instruments.pipetting.material import source_material_types
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.interactors.transfer_preparation import TransferPreparationInteractor
 
 
@@ -19,8 +19,8 @@ def test_actual_culs_blood_transfer_and_mix_carry_types(tmp_path):
     for statement in ('target << [source:40uL];','source << [source:30uL];'):
         path=tmp_path/'blood.culs'
         path.write_text('let source=tube(capacity=2mL,load=[content(kind=ContentKind.BIO_FLUID,type=ContentType.WHOLE_BLOOD,code="anything"):220uL]);let target=tube(capacity=2mL);'+statement)
-        compiled=CompilationInteractor().compile([path]);host=HostedRuntimeInteractor()
-        pending=host.pending(host.advance(host.create(compiled.plan,compiled.state,'test')))
+        compiled=CompilationInteractor().compile([path]);host=LanguageExecution()
+        pending=host.get_pending_action(host.prepare_next_action(host.create(compiled.plan,compiled.state,'test')))
         device=SimpleNamespace(transfer_selection_capabilities=('pipette_mix',))
         owner=TransferPreparationInteractor(None,SimpleNamespace(get=lambda _:device),None,'test',preparation=SimpleNamespace(require_supported=lambda *args:None))
         intent=owner.resolve_execution(pending).intent

@@ -22,15 +22,15 @@ def test_invalid_percentage_fails_before_device_selection(value):
 @pytest.fixture
 def heated_shake_pending(tmp_path):
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-    from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+    from culsma_os.lifecycle_manager.run.language import LanguageExecution
     source = tmp_path / 'heated.culs'
     source.write_text('let sample=tube(capacity=2000uL,load=[content(kind=formulation,type=buffer,code="B"):100uL]);'
         'with env(thermal=37C,duration=30s) {'
         'agit(sample=sample,mode=shake,motion=orbital,duration=30s,rate=500rpm);}')
     compiled = CompilationInteractor().compile([source])
-    host = HostedRuntimeInteractor()
-    checkpoint = host.advance(host.create(compiled.plan, compiled.state, 'heated-shake'))
-    pending = host.pending(checkpoint)
+    host = LanguageExecution()
+    checkpoint = host.prepare_next_action(host.create(compiled.plan, compiled.state, 'heated-shake'))
+    pending = host.get_pending_action(checkpoint)
     assert pending.prepared.runtime_step.op == 'agit'
     return pending
 

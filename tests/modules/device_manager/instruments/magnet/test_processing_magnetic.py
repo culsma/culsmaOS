@@ -112,7 +112,7 @@ class TestMagneticProcessing:
         identity,pending=MagneticFixture().waiting_separation(app,plan)
         ops=app.client.lifecycle.operations
         def crash(*a,**k):raise KeyboardInterrupt('magnetic interruption')
-        obj,method=(ops.material,'reconcile') if point=='registration' else (ops.state,'mark_ready') if point=='checkpoint' else (app.host.gateway,'execute')
+        obj,method=(ops.material,'reconcile') if point=='registration' else (ops.state,'register_receipt') if point=='checkpoint' else (app.host.gateway,'execute')
         monkeypatch.setattr(obj,method,crash)
         try:
             with pytest.raises(KeyboardInterrupt):ops.dispatch_ready(identity)

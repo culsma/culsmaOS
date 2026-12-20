@@ -32,11 +32,11 @@ class TestDeviceBoundary:
             app.client.start()
             run_id = app.client.submit_run(ProgramFixture.request())
             operations = app.client.lifecycle.operations
-            app.client.lifecycle.runs.advance_ready(run_id)
+            app.client.lifecycle.runs.prepare_ready_run(run_id)
             from culsma_os.transfer_engine.models import TransferRequest
 
             prepared = operations.transfer.prepare(
-                TransferRequest(run_id, operations.execution.pending(run_id))
+                TransferRequest(run_id, operations.execution.get_pending_action(run_id))
             )
             requested = replace(
                 prepared, description={"resource_requirements": {"tips": 96}}

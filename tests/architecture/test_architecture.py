@@ -171,8 +171,8 @@ class TestArchitecture:
 
     def test_semantic_adapter_uses_public_language_boundary(self):
         for name in [
-            "program_manager/interactors/semantics.py",
-            "program_manager/interactors/replay.py",
+            "lifecycle_manager/run/language.py",
+            "lifecycle_manager/run/actions.py",
         ]:
             tree = ast.parse((SRC / name).read_text())
             for node in ast.walk(tree):
@@ -224,15 +224,21 @@ class TestArchitecture:
         assert "ProgramExecutionInteractor" in cli
 
     def test_control_plane_does_not_construct_device_sessions(self):
-        source = (SRC / "program_manager/interactors/control.py").read_text()
+        source = (SRC / "program_manager/interactors/inspection.py").read_text()
         tree = ast.parse(source)
-        inspector = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "RunInspectionInteractor")
-        calls = {n.func.attr for n in ast.walk(inspector) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
-        assert not calls & {"build", "register", "prepare", "restore_consumables", "take_over_run"}
+        inspector = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "RunInspector")
+        calls = [node.func for node in ast.walk(inspector)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
+        assert not {call.attr for call in calls} & {"register", "prepare", "restore_consumables", "take_over_run"}
+        assert all(ast.unparse(call.value) == "self.report" for call in calls if call.attr == "build")
+        control = ast.parse((SRC / "lifecycle_manager/run/control.py").read_text())
+        assert not {n.attr for n in ast.walk(control) if isinstance(n, ast.Attribute)} & {
+            "report", "result", "build_run_inspector"}
         factory = ast.parse((SRC / "bootstrap.py").read_text())
         builder = next(n for n in ast.walk(factory) if isinstance(n, ast.FunctionDef) and n.name == "build_run_inspector")
         names = {n.func.id for n in ast.walk(builder) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-        assert not names & {"DeviceInteractor", "DriverGatewayInteractor", "OpentronsSessionFactory"}
+        assert not names & {"DeviceInteractor", "DriverGatewayInteractor", "OpentronsSessionFactory",
+                            "RunSubmission", "InitialCheckpoint"}
         assert ".register(snapshot)" not in (SRC / "bootstrap.py").read_text()
 
     def test_material_registration_has_no_vendor_result_codes(self):

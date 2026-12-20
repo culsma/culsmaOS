@@ -47,8 +47,8 @@ class FrameworkProtocolFixture:
         identity = app.client.submit_run(RunRequest(plan, init_state(plan)))
         lifecycle = app.client.lifecycle
         for _ in range(8):
-            lifecycle.runs.advance_ready(identity)
-            pending = app.client.execution.pending(identity)
+            lifecycle.runs.prepare_ready_run(identity)
+            pending = app.client.execution.get_pending_action(identity)
             assert pending is not None, app.client.get_run(identity)
             if pending.prepared.runtime_step.op == operation:
                 return identity, pending

@@ -10,16 +10,16 @@ from culsma.runtime.executor import run
 from culsma.runtime.state import init_state
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
-from culsma_os.program_manager.interactors.preparation import PreparationInteractor
-from culsma_os.program_manager.interactors.run_state import RunStateInteractor
-from culsma_os.program_manager.interactors.runs import TaskInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.checkpoint import RunCheckpoint
+from culsma_os.lifecycle_manager.run.submission import InitialCheckpoint
+from culsma_os.lifecycle_manager.run.status import RunTransitions
+from culsma_os.lifecycle_manager.run.submission import RunSubmission
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.interactors.workspace import (
     ProgramWorkspaceCatalogInteractor, RunWorkspaceInteractor, WorkspaceCheckpointInteractor,
 )
 from culsma_os.program_manager.models import RunRequest, HostContractError, PendingEffectGroup, HostBuildContext
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
 from culsma_os.program_manager.repositories.workspace import FileWorkspaceCatalogRepository
 from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
 from culsma_os.program_manager.placement.program_profile import WorkspaceProfileInteractor
@@ -66,12 +66,12 @@ class TestProgramWorkspaces:
         saved = repository.get(identity).checkpoint
         with pytest.raises(HostContractError, match='HOST_CHECKPOINT_WORKSPACE_IMMUTABLE'):
             WorkspaceCheckpointInteractor(host.codec).attach(saved, expected)
-        data, _ = host.restore(saved)
+        data = host.decode_checkpoint(saved)
         assert data['schema'] == 4 and data['group_execution'] is False
         assert RunWorkspaceInteractor(repository, host.codec).workspace_for_run(identity) == expected
-        advanced = host.advance(saved)
-        assert host.pending(advanced).prepared.runtime_step.op == 'Mutation'
-        assert host.restore(advanced)[0]['workspace'] == expected
+        advanced = host.prepare_next_action(saved)
+        assert host.get_pending_action(advanced).prepared.runtime_step.op == 'Mutation'
+        assert host.decode_checkpoint(advanced)['workspace'] == expected
 
     @pytest.mark.parametrize('problem', ['missing-binding', 'extra-binding', 'duplicate-address', 'bad-route', 'other-labware', 'unknown-field'])
     def test_invalid_catalog_rejects_before_run_admission(self, tmp_path, problem):
@@ -110,12 +110,12 @@ class TestProgramWorkspaces:
         elif field == 'plan': data['plan'] = replace(data['plan'], plans=[])
         elif field == 'group_execution': data['group_execution'] = 1
         else: data['schema'] = 3
-        with pytest.raises(HostContractError, match='HOST_CHECKPOINT_'): host.restore(host.codec.dumps(data))
+        with pytest.raises(HostContractError, match='HOST_CHECKPOINT_'): host.decode_checkpoint(host.codec.dumps(data))
 
     def test_legacy_run_and_program_checkpoint_remain_readable(self, tmp_path):
         _, compiled, _, _, host, repository, tasks = WorkspaceFixture().build(tmp_path)
-        legacy = PreparationInteractor(host).prepare(RunRequest(compiled[0].plan, compiled[0].state), 'legacy')
-        assert host.restore(legacy)[0]['schema'] == 2
+        legacy = InitialCheckpoint(host).prepare(RunRequest(compiled[0].plan, compiled[0].state), 'legacy')
+        assert host.decode_checkpoint(legacy)['schema'] == 2
         assert WorkspaceCheckpointInteractor(host.codec).read(host.codec.loads(legacy)) is None
         query = RunWorkspaceInteractor(repository, host.codec)
         assert query.workspace_for_run('missing') is None
@@ -136,18 +136,18 @@ class TestProgramWorkspaces:
     def test_group_envelope_is_preserved_under_schema_four(self, tmp_path):
         from tests.support.transfer_engine.group_handoff import SOURCE as GROUP_SOURCE
         source = tmp_path/'group.culs'; source.write_text(GROUP_SOURCE)
-        c = CompilationInteractor().compile([source]); codec = RuntimeCheckpointCodecInteractor()
+        c = CompilationInteractor().compile([source]); codec = RunCheckpoint()
         from culsma.pipeline.plan_nodes import PlanStepTree
         allocations = [s for p in c.plan.plans for s in PlanStepTree.leaves(p.steps) if s.op == 'AllocContainer']
         bindings = {s.step_id: {'labware': 'plate', 'well': f'A{i+1}'} for i, s in enumerate(allocations)}
         workspace = WorkspaceProfileInteractor().validate('group', c.plan, bindings, {})
         workspace['plan_fingerprint'] = codec.fingerprint(c.plan)
-        host = HostedRuntimeInteractor()
+        host = LanguageExecution()
         checkpoint = WorkspaceCheckpointInteractor(codec).attach(host.create(c.plan, c.state, 'group'), workspace)
-        assert host.restore(checkpoint)[0]['group_execution'] is True
-        advanced = host.advance(checkpoint)
-        assert isinstance(host.pending(advanced), PendingEffectGroup)
-        assert len(host.pending(advanced).members) == 8
+        assert host.decode_checkpoint(checkpoint)['group_execution'] is True
+        advanced = host.prepare_next_action(checkpoint)
+        assert isinstance(host.get_pending_action(advanced), PendingEffectGroup)
+        assert len(host.get_pending_action(advanced).members) == 8
 
     @pytest.mark.integration
     def test_one_shot_uses_the_same_catalog_without_changing_legacy_entry(self, tmp_path):

@@ -7,8 +7,8 @@ import sqlite3
 import pytest
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import HostBuildContext, RunControlRequest
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
-from culsma_os.program_manager.interactors.run_state import RunStateInteractor
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
+from culsma_os.lifecycle_manager.run.status import RunTransitions
 from tests.support.common import FakeSessionFactory, ProgramFixture
 
 
@@ -96,7 +96,7 @@ class TestRunFinalization:
     def test_failed_body_cleanup(self, tmp_path, monkeypatch):
         _, app, run_id = self.begin(tmp_path)
         lifecycle = app.client.lifecycle
-        lifecycle.runs.advance_ready(run_id)
+        lifecycle.runs.prepare_ready_run(run_id)
         lifecycle.state.mark_failed(run_id, "ORIGINAL_BODY_FAILURE")
         try:
             with monkeypatch.context() as guard:
@@ -119,7 +119,7 @@ class TestRunFinalization:
     def test_cancelled_body_cleanup(self, tmp_path, monkeypatch):
         _, app, run_id = self.begin(tmp_path)
         lifecycle = app.client.lifecycle
-        lifecycle.runs.advance_ready(run_id)
+        lifecycle.runs.prepare_ready_run(run_id)
         lifecycle.operations.dispatch_ready(run_id)
         try:
             with monkeypatch.context() as guard:
@@ -162,9 +162,9 @@ class TestRunFinalization:
         factory, app, run_id = self.begin(tmp_path)
         lifecycle = app.client.lifecycle
         try:
-            lifecycle.runs.advance_ready(run_id)
+            lifecycle.runs.prepare_ready_run(run_id)
             ops = lifecycle.operations
-            plan = ops.transfer.prepare(TransferRequest(run_id, ops.execution.pending(run_id)))
+            plan = ops.transfer.prepare(TransferRequest(run_id, ops.execution.get_pending_action(run_id)))
             ops.resource.begin(plan, "prepared-without-intent")
             lifecycle.state.mark_failed(run_id, "PREPARATION_INTERRUPTED")
             record = app.client.run_until_settled(run_id)
@@ -234,7 +234,7 @@ class TestRunFinalization:
             connection.execute("CREATE TABLE os_runs(run_id TEXT PRIMARY KEY,status TEXT,checkpoint TEXT,revision INTEGER,error TEXT)")
             connection.execute("INSERT INTO os_runs VALUES(?,?,?,?,?)", ("legacy", status, "checkpoint", 3, None))
             repository = SqliteTaskRepository(connection)
-            state = RunStateInteractor(repository, None, None)
+            state = RunTransitions(repository, None, None)
             assert repository.get("legacy").status == status
             record = state.get("legacy")
             assert record.status == "finalizing" and record.body_outcome == outcome
@@ -248,7 +248,7 @@ class TestRunFinalization:
             repository = SqliteTaskRepository(connection)
             connection.execute("INSERT INTO os_run_outbox VALUES(?,?,?,?,?)", ("old-success", "legacy", "completed", 3, 0))
             events = []
-            state = RunStateInteractor(repository, None, SimpleNamespace(record_run_event=events.append))
+            state = RunTransitions(repository, None, SimpleNamespace(record_run_event=events.append))
             state.publish_pending_events()
             assert events == [] and len(repository.pending_events()) == 1
 

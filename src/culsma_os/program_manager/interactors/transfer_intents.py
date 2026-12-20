@@ -5,7 +5,7 @@ from culsma_os.driver_framework.models import DriverGatewayPort
 from culsma_os.device_manager.instruments.pipetting.models import TransferSelectionPort, TransferIntent, TransferAliquot, TransferRequest, TransferGroupIntent, TransferExecutionDecision
 from culsma_os.driver_framework.models import PreparedTransferGroup
 from culsma_os.system.layout.models import ResolvedContainerRef
-from culsma.domains.constraints.contracts import CONSTRAINT_REQUIREMENTS, ConstraintRequirement
+from culsma.driver.interface import RequirementCapability
 from culsma.runtime.material.refs import MaterialRefResolver
 from culsma.runtime.material.units import VOLUME_TO_UL
 from math import isfinite
@@ -58,26 +58,30 @@ class TransferIntentInteractor:
 
     def resolve_execution(self, pending):
         from dataclasses import replace
+        # Selection owns the raw transfer. Bind the authored requirements and environment here.
         decision = self.resolve_unconditioned_execution(pending)
+        requirements = self.resolve_requirements(pending)
         if decision.intent is None:
             return decision
+        if decision.intent.requirements and decision.intent.requirements != requirements:
+            raise ValueError('TRANSFER_CONSTRAINT_MAPPING_MISMATCH')
         conditions = TransferEnvironmentInteractor().resolve(pending)
-        return TransferExecutionDecision(replace(decision.intent, **conditions)) if conditions else decision
+        if not conditions and decision.intent.requirements == requirements:
+            return decision
+        return TransferExecutionDecision(replace(decision.intent, requirements=requirements, **conditions))
+
+    def resolve_requirements(self, pending):
+        gate = pending.prepared.driver_step.gate or {}
+        return TransferConstraintInteractor().resolve(gate.get('constraint', {}))
 
     def resolve_unconditioned_execution(self, pending):
         for planner in self.selection_planners:
             if planner.handles(pending):
-                decision = planner.resolve_execution(pending)
-                requirements = TransferConstraintInteractor().resolve((pending.prepared.driver_step.gate or {}).get('constraint', {}))
-                if decision.intent is not None and decision.intent.requirements != requirements:
-                    raise ValueError('TRANSFER_CONSTRAINT_MAPPING_MISMATCH')
-                return decision
+                return planner.resolve_execution(pending)
         step = pending.prepared.driver_step
         if step.op != "Mutation":
             raise ValueError("TRANSFER_UNSUPPORTED")
         gate = step.gate or {}
-        constraint = gate.get("constraint", {})
-        requirements = TransferConstraintInteractor().resolve(constraint)
         if (any(k in gate for k in ("env", "env_targets"))
                 or set(step.args) - {"sources", "target", "_runtime_material_resolution"}):
             raise ValueError("TRANSFER_GATE_UNSUPPORTED")
@@ -87,7 +91,7 @@ class TransferIntentInteractor:
             raise ValueError("TRANSFER_TARGET_UNRESOLVED")
         aliquots = self.resolve_aliquots(pending, target)
         return TransferExecutionDecision(TransferIntent(
-            step.step_id, ResolvedContainerRef(pending.exclusive_physical_id(target)), aliquots, step.span, requirements
+            step.step_id, ResolvedContainerRef(pending.exclusive_physical_id(target)), aliquots, step.span
         ) if aliquots else None)
 
     def resolve_aliquots(self, pending, target):
@@ -211,10 +215,8 @@ class PipetteMixSelectionInteractor:
         if not 0 < volume <= available:
             raise ValueError('PIPETTE_MIX_VOLUME_INVALID')
         identity = ResolvedContainerRef(pending.exclusive_physical_id(target))
-        requirements = TransferConstraintInteractor().resolve((step.gate or {}).get('constraint', {}))
-        conditions = TransferEnvironmentInteractor().resolve(pending)
         return TransferExecutionDecision(PipetteMixIntent(step.step_id, identity,
-            (TransferAliquot(identity, volume, source_material_types(pending.before_material_state, pending.before_material_state['containers'][target])),), step.span, requirements, **conditions))
+            (TransferAliquot(identity, volume, source_material_types(pending.before_material_state, pending.before_material_state['containers'][target])),), step.span))
 
 
 class MagneticTransferInteractor:
@@ -252,7 +254,6 @@ class MagneticTransferInteractor:
                 or selection.state_record.get("program_kind") != "magnetic_program"):
             raise ValueError("TRANSFER_MAGNETIC_FLOWTHROUGH_REQUIRED")
         source_ref = ResolvedContainerRef(selection.source_id)
-        requirements = TransferConstraintInteractor().resolve((step.gate or {}).get("constraint", {}))
         MagneticEnvironmentInteractor().validate(step, pending.before_material_state, (source_ref,))
         delta = proposal.delta["sources"][0]
         target = MaterialRefResolver.resolve_target_ref(pending.before_material_state, step.args.get("target"))
@@ -274,7 +275,7 @@ class MagneticTransferInteractor:
         return TransferExecutionDecision(MagneticFlowthroughTransferIntent(step.step_id,
             ResolvedContainerRef(pending.exclusive_physical_id(target)),
             (TransferAliquot(ResolvedContainerRef(pending.physical_id(selection.source_id)), float(volume), source_material_types(pending.before_material_state, selection.part)),), step.span,
-            requirements=requirements, producer_step_id=selection.state_record["step_id"]))
+            producer_step_id=selection.state_record["step_id"]))
 
     def resolve_named_flowthrough(self, pending, reference):
         from .magnetic_intents import MagneticEnvironmentInteractor
@@ -295,11 +296,10 @@ class MagneticTransferInteractor:
         if volume == 0:
             return TransferExecutionDecision(None)
         TransferIntentInteractor().require_liquid_source(state["containers"][identity])
-        requirements = TransferConstraintInteractor().resolve((step.gate or {}).get("constraint", {}))
         return TransferExecutionDecision(MagneticFlowthroughTransferIntent(step.step_id,
             ResolvedContainerRef(pending.exclusive_physical_id(target)),
             (TransferAliquot(ResolvedContainerRef(output[0]), volume, source_material_types(state, state["containers"][identity])),), step.span,
-            requirements=requirements, producer_step_id=output[1]))
+            producer_step_id=output[1]))
 
 class CentrifugeTransferInteractor:
     def select(self, pending, reference):
@@ -366,31 +366,10 @@ class CentrifugeTransferInteractor:
 
 class TransferConstraintInteractor:
     def resolve(self, constraint):
-        if (not isinstance(constraint, dict) or set(constraint) - {'requirements','options','requirement_types'}
-                or constraint.get('options')):
-            raise ValueError('TRANSFER_CONSTRAINT_INVALID')
-        requirements = constraint.get('requirements', [])
-        types = constraint.get('requirement_types', {})
-        if not isinstance(requirements, (tuple,list)) or not isinstance(types, dict):
-            raise ValueError('TRANSFER_CONSTRAINT_INVALID')
-        result = []
         try:
-            for requirement in requirements:
-                if isinstance(requirement, ConstraintRequirement):
-                    member = CONSTRAINT_REQUIREMENTS.validate(requirement)
-                elif type(requirement) is str:
-                    member = CONSTRAINT_REQUIREMENTS.decode(requirement)
-                else:
-                    raise ValueError('Nonstandard transfer requirement identity')
-                if member.value not in result:
-                    result.append(member.value)
-            for wire,payload in types.items():
-                member = CONSTRAINT_REQUIREMENTS.current.decode(payload)
-                if type(member) is not ConstraintRequirement or member.value != wire or wire not in result:
-                    raise ValueError('Nonstandard or mismatched transfer requirement identity')
-        except (TypeError,ValueError,KeyError) as error:
+            return RequirementCapability.resolve_standard(constraint)
+        except (TypeError, ValueError, KeyError) as error:
             raise ValueError('TRANSFER_CONSTRAINT_INVALID') from error
-        return tuple(result)
 
     def require_supported(self, requirements, device):
         from culsma_os.device_manager.instruments.pipetting.interactors import PipettingCapabilityInteractor

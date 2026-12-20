@@ -6,9 +6,9 @@ from dataclasses import replace
 import pytest
 
 from culsma_os.bootstrap import OSApplicationFactory
-from culsma_os.program_manager.interactors.runs import TaskInteractor
-from culsma_os.program_manager.models import RunRecord
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
+from culsma_os.lifecycle_manager.run.submission import RunSubmission
+from culsma_os.lifecycle_manager.run.context import RunRecord
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
 from tests.support.common import FakeSessionFactory, ProgramFixture
 
 
@@ -47,13 +47,13 @@ class TestPublicContracts:
             repository = SqliteTaskRepository(connection)
             first = repository.save(RunRecord('run', 'ready', 'checkpoint'))
             repository.save(replace(first, status='paused'))
-            tasks = TaskInteractor(repository, None, None)
+            tasks = RunSubmission(repository, None, None)
             events = tasks.pending_events()
             assert [(e.run_id, e.status, e.revision) for e in events] == [
                 ('run', 'ready', 1), ('run', 'paused', 2)]
             tasks.mark_published(events[0].event_id)
         with sqlite3.connect(path) as connection:
-            tasks = TaskInteractor(SqliteTaskRepository(connection), None, None)
+            tasks = RunSubmission(SqliteTaskRepository(connection), None, None)
             assert [(e.status, e.revision) for e in tasks.pending_events()] == [('paused', 2)]
             tasks.mark_published(events[0].event_id)
             assert len(tasks.pending_events()) == 1
@@ -64,7 +64,7 @@ class TestPublicContracts:
         try:
             app.client.start()
             run_id = app.client.submit_run(ProgramFixture.request())
-            app.client.lifecycle.runs.advance_ready(run_id)
+            app.client.lifecycle.runs.prepare_ready_run(run_id)
             assert not app.client.lifecycle.reservations.released_safely(run_id)
             app.client.close()
             with pytest.raises(ValueError, match='OS_NOT_STARTED'):

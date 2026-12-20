@@ -6,9 +6,9 @@ import pytest
 from culsma.driver.stub import StubDriver
 from culsma.runtime.executor import run
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.interactors.setup_requirements import SetupRequirementsInteractor
-from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
+from culsma_os.lifecycle_manager.run.checkpoint import RunCheckpoint
 from culsma_os.program_manager.models import EffectResolution, HostContractError
 from culsma_os.material_system.interactors import MaterialInteractor
 from culsma_os.material_system.repositories.local import LocalMaterialRepository
@@ -25,18 +25,18 @@ def compile_source(tmp_path,source=SOURCE):
 
 
 def test_loading_projection_preserves_initial_not_projected_amounts(tmp_path):
-    c=compile_source(tmp_path);h=HostedRuntimeInteractor();initial=h.create(c.plan,c.state,'run')
+    c=compile_source(tmp_path);h=LanguageExecution();initial=h.create(c.plan,c.state,'run')
     before=h.codec.dumps(c.state)
     rows=SetupRequirementsInteractor(h.codec).inspect(initial)
     assert {r['name']:r['initial_volume_uL'] for r in rows}=={'s':100,'d':0,'later':90}
     assert h.codec.dumps(c.state)==before
-    assert h.restore(initial)[0]['confirmed']==[]
+    assert h.decode_checkpoint(initial)['confirmed']==[]
 
 
 def test_replay_keeps_declarations_at_their_execution_point_and_restores(tmp_path):
     c=compile_source(tmp_path);reference=run(c.plan,StubDriver(),deepcopy(c.state))
-    h=HostedRuntimeInteractor();checkpoint=h.advance(h.create(c.plan,c.state,'run'))
-    first=h.pending(checkpoint)
+    h=LanguageExecution();checkpoint=h.prepare_next_action(h.create(c.plan,c.state,'run'))
+    first=h.get_pending_action(checkpoint)
     assert len(first.before_material_state['containers'])==2
     assert first.declaration_base_fingerprint is None
     ledger_path=tmp_path/'material.sqlite3'
@@ -45,7 +45,7 @@ def test_replay_keeps_declarations_at_their_execution_point_and_restores(tmp_pat
         ledger.connection.close()
         ledger=LocalMaterialRepository(sqlite3.connect(ledger_path))
         material=MaterialInteractor(ledger,h.codec)
-        h=HostedRuntimeInteractor();pending=h.pending(checkpoint)
+        h=LanguageExecution();pending=h.get_pending_action(checkpoint)
         material.bind('run',pending,'simulation')
         version=ledger.get('run')[2]
         assert material.bind('run',pending,'simulation')==version
@@ -56,19 +56,19 @@ def test_replay_keeps_declarations_at_their_execution_point_and_restores(tmp_pat
             receipt.proposed_state_fingerprint,'simulation','OS_MATERIAL_REGISTERED',{})
         checkpoint=h.resume(checkpoint,resolution)
         if ordinal==0:
-            second=h.pending(checkpoint)
+            second=h.get_pending_action(checkpoint)
             assert len(second.before_material_state['containers'])==3
             assert second.declaration_base_fingerprint==receipt.proposed_state_fingerprint
-    assert h.result(checkpoint).ok
-    assert h.result(checkpoint).state.artifacts['material_state']==reference.state.artifacts['material_state']
+    assert h.get_result(checkpoint).ok
+    assert h.get_result(checkpoint).state.artifacts['material_state']==reference.state.artifacts['material_state']
     assert ledger.get('run')[1]==reference.state.artifacts['material_state']
     assert ledger.connection.execute('SELECT count(*) FROM os_material_declarations').fetchone()[0]==1
     ledger.connection.close()
 
 
 def test_invalid_or_unknown_base_cannot_be_adopted(tmp_path):
-    c=compile_source(tmp_path);h=HostedRuntimeInteractor();checkpoint=h.advance(h.create(c.plan,c.state,'run'))
-    pending=h.pending(checkpoint);repo=LocalMaterialRepository(sqlite3.connect(':memory:'));material=MaterialInteractor(repo,h.codec)
+    c=compile_source(tmp_path);h=LanguageExecution();checkpoint=h.prepare_next_action(h.create(c.plan,c.state,'run'))
+    pending=h.get_pending_action(checkpoint);repo=LocalMaterialRepository(sqlite3.connect(':memory:'));material=MaterialInteractor(repo,h.codec)
     material.bind('run',pending,'simulation');before=deepcopy(repo.get('run'))
     changed=deepcopy(pending.before_material_state);next(iter(changed['containers'].values()))['volume_uL']=1
     with pytest.raises(ValueError,match='MATERIAL_DECLARATION_BASE_MISMATCH'):
@@ -80,14 +80,14 @@ def test_invalid_or_unknown_base_cannot_be_adopted(tmp_path):
 
 
 def test_checkpoint_cannot_forge_local_boundary(tmp_path):
-    c=compile_source(tmp_path);h=HostedRuntimeInteractor();checkpoint=h.advance(h.create(c.plan,c.state,'run'))
+    c=compile_source(tmp_path);h=LanguageExecution();checkpoint=h.prepare_next_action(h.create(c.plan,c.state,'run'))
     data=h.codec.loads(checkpoint);data['pending']=replace(data['pending'],declaration_base_fingerprint='forged')
     with pytest.raises(HostContractError,match='HOST_CHECKPOINT_REPLAY_MISMATCH'):
-        HostedRuntimeInteractor().restore(h.codec.dumps(data))
+        LanguageExecution().decode_checkpoint(h.codec.dumps(data))
 
 
 def test_legacy_pending_fingerprint_omits_absent_extension(tmp_path):
-    c=compile_source(tmp_path);h=HostedRuntimeInteractor();pending=h.pending(h.advance(h.create(c.plan,c.state,'run')))
+    c=compile_source(tmp_path);h=LanguageExecution();pending=h.get_pending_action(h.prepare_next_action(h.create(c.plan,c.state,'run')))
     encoded=h.codec.encode(pending)
     assert 'declaration_base_fingerprint' not in encoded['v']
     assert h.codec.dumps(h.codec.decode(encoded))==h.codec.dumps(pending)
@@ -95,14 +95,14 @@ def test_legacy_pending_fingerprint_omits_absent_extension(tmp_path):
 
 def test_unsupported_or_unprojectable_program_is_rejected(tmp_path):
     c=compile_source(tmp_path,SOURCE.replace('return d;', 'img(sample=d,mode="image"); return d;'))
-    h=HostedRuntimeInteractor()
+    h=LanguageExecution()
     with pytest.raises(ValueError,match='SETUP_PROGRAM_UNSUPPORTED'):
         SetupRequirementsInteractor(h.codec).inspect(h.create(c.plan,c.state,'run'))
 
 
 def test_projection_keeps_each_statically_bounded_loop_declaration(tmp_path):
     source = SOURCE.replace('return d;', 'repeat i in schedule(start=1,end=2,step=1) { let wash=tube(capacity=200uL,load=[content(kind=formulation,type=buffer,code="W"):10uL]); d << [wash:10uL]; } return d;')
-    c=compile_source(tmp_path,source);h=HostedRuntimeInteractor()
+    c=compile_source(tmp_path,source);h=LanguageExecution()
     reference=run(c.plan,StubDriver(),deepcopy(c.state))
     assert reference.ok,[d.to_dict() for d in reference.diagnostics]
     rows=SetupRequirementsInteractor(h.codec).inspect(h.create(c.plan,c.state,'loop'))
@@ -132,7 +132,7 @@ def test_opentrons_official_simulator_accepts_late_source(tmp_path):
 def test_declaration_projection_and_material_boundaries_preserve_module_ownership():
     import ast
     root=__import__('pathlib').Path(__file__).resolve().parents[3]/'src/culsma_os'
-    for path in ['program_manager/interactors/setup_requirements.py','program_manager/interactors/replay.py']:
+    for path in ['program_manager/interactors/setup_requirements.py','lifecycle_manager/run/actions.py']:
         tree=ast.parse((root/path).read_text())
         imports=[n.module or '' for n in ast.walk(tree) if isinstance(n,ast.ImportFrom)]
         assert not any('repositories' in name or name.startswith(('culsma_driver_hamilton','opentrons')) for name in imports)

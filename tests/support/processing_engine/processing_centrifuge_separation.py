@@ -84,7 +84,7 @@ class SeparationContractFixture:
     def waiting(self,app,plan):
         app.client.start()
         identity=app.client.submit_run(RunRequest(plan,init_state(plan)))
-        app.client.lifecycle.runs.advance_ready(identity)
-        pending=app.client.execution.pending(identity)
+        app.client.lifecycle.runs.prepare_ready_run(identity)
+        pending=app.client.execution.get_pending_action(identity)
         assert pending.prepared.runtime_step.op=='sep'
         return identity,pending

@@ -5,9 +5,10 @@ import sqlite3
 
 import pytest
 
-from culsma_os.program_manager.models import QueueSubmission, RunRecord
+from culsma_os.program_manager.models import QueueSubmission
+from culsma_os.lifecycle_manager.run.context import RunRecord
 from culsma_os.program_manager.repositories.queue import SqliteRunQueueRepository
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
 
 
 @pytest.fixture

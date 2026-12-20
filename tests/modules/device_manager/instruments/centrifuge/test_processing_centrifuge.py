@@ -3,7 +3,7 @@ from pathlib import Path
 import ast
 import pytest
 from culsma.runtime.state import init_state
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.processing_engine.interactors import AgitationPreparationInteractor, CentrifugePreparationInteractor
 from culsma_os.processing_engine.models import CentrifugeIntent
 from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture

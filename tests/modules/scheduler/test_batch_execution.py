@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from culsma_os.device_manager.models import ExecutionFeedbackCapabilities
-from culsma_os.program_manager.models import RunRecord
+from culsma_os.lifecycle_manager.run.context import RunRecord
 from tests.support.common import FakeSessionFactory, ProgramFixture
 from tests.support.scheduler.batch_device import BatchDevicePort
 
@@ -29,7 +29,7 @@ class TestBatchExecution:
         factory, app, run_id = self.begin(tmp_path)
         try:
             lifecycle = app.client.lifecycle
-            lifecycle.runs.advance_ready(run_id)
+            lifecycle.runs.prepare_ready_run(run_id)
             before = app.client.get_run(run_id)
             units, operations = app.client.execution.project_batch(run_id)
             assert len(units) == len(operations) == 2
@@ -37,7 +37,7 @@ class TestBatchExecution:
             assert lifecycle.operations.evidence.attempts_for_run(run_id) == ()
             assert factory.ports[0].remaining == 96 and factory.ports[0].executions == []
             with pytest.raises(KeyError): lifecycle.operations.material.get(run_id)
-            assert app.client.execution.host.restore(before.checkpoint)[0]['confirmed'] == []
+            assert app.client.execution.host.decode_checkpoint(before.checkpoint)['confirmed'] == []
         finally:
             app.close()
 
@@ -212,7 +212,7 @@ class TestBatchExecution:
     def test_changed_recipe_and_snapshot_are_rejected_without_registration(self, tmp_path):
         factory, app, run_id = self.begin(tmp_path)
         try:
-            app.client.lifecycle.runs.advance_ready(run_id)
+            app.client.lifecycle.runs.prepare_ready_run(run_id)
             units, _ = app.client.execution.project_batch(run_id)
             manifest = app.client.execution.describe_batch(units)
             with pytest.raises(ValueError, match='BATCH_REPLAY_MISMATCH'):

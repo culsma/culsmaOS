@@ -1,10 +1,11 @@
 """Single run-state writer; device and resource facts stay with their owners."""
 from dataclasses import replace
-from ..models import RunRecord, RunFinalizationProof, SemanticHostPort
+from .context import RunRecord, SemanticHostPort
+from culsma_os.program_manager.models import RunFinalizationProof
 from culsma_os.scheduler.access.reservations import RunReleaseConfirmation
 
 
-class RunStateInteractor:
+class RunTransitions:
     terminal_outcomes = {"completed": "succeeded", "failed": "failed", "cancelled": "cancelled"}
 
     def __init__(self, repository, host: SemanticHostPort, evidence):
@@ -17,6 +18,9 @@ class RunStateInteractor:
         if record.body_outcome is None and record.status in self.terminal_outcomes:
             return replace(record, status="finalizing", body_outcome=self.terminal_outcomes[record.status], body_error=record.error)
         return record
+
+    def record_setup_error(self, run_id, error):
+        return self.repository.save(replace(self.get(run_id), error=str(error)))
 
     def create_run(self, run_id, checkpoint, queue_submission=None, setup_required=False, *, simulation_station=None):
         record = RunRecord(run_id, "awaiting_setup" if setup_required else "ready", checkpoint,
@@ -69,11 +73,11 @@ class RunStateInteractor:
         return self.repository.save(replace(record, status='finalizing', body_outcome='cancelled',
             body_error=record.body_error or record.error))
 
-    def mark_ready(self, run_id, resolution):
+    def register_receipt(self, run_id, resolution):
         record = self.get(run_id)
         if record.body_outcome is not None:
             raise ValueError("RUN_TRANSITION_INVALID")
-        pending = self.host.pending(record.checkpoint)
+        pending = self.host.get_pending_action(record.checkpoint)
         if pending is None:
             return record
         checkpoint = self.host.resume(record.checkpoint, resolution)
@@ -101,7 +105,7 @@ class RunStateInteractor:
     def restore_motion_waiting(self, run_id):
         record = self.get(run_id)
         if (record.status == "needs_reconciliation" and record.body_outcome is None
-                and (record.error or "").startswith("MOTION_") and self.host.pending(record.checkpoint) is not None):
+                and (record.error or "").startswith("MOTION_") and self.host.get_pending_action(record.checkpoint) is not None):
             return self.repository.save(replace(record, status="waiting", error=None))
         return record
 
@@ -117,7 +121,7 @@ class RunStateInteractor:
         """An interrupted batch with a verified boundary still needs an explicit resume."""
         record = self.get(run_id)
         if (record.status == "needs_reconciliation" and record.body_outcome is None
-                and self.host.pending(record.checkpoint) is not None
+                and self.host.get_pending_action(record.checkpoint) is not None
                 and not self.evidence.cancellation_requested(run_id)):
             return self.repository.save(replace(record, status="paused", error=None))
         return record
@@ -143,7 +147,7 @@ class RunStateInteractor:
         record = self.get(run_id)
         if record.status == "paused" and record.body_outcome is None:
             return self.repository.save(replace(record,
-                status="waiting" if self.host.pending(record.checkpoint) else "ready", error=None))
+                status="waiting" if self.host.get_pending_action(record.checkpoint) else "ready", error=None))
         return record
 
     def request_cancel(self, run_id):

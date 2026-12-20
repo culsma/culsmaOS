@@ -4,8 +4,8 @@
     "simulator": [
       {
         "name": "culsma",
-        "version": "1.0.12rc1",
-        "sha256": "830cd184176f5ecb644edbab33ab0c0497aa0ddbfd15b9cf990542f92fdfcc7e"
+        "version": "1.0.13.dev0",
+        "sha256": "aeb93733eeb635b0fddb6200bca96219594eb7d522b5ca7eef3f279194cd2d67"
       },
       {
         "name": "culsma-opentrons-simulator",
@@ -121,8 +121,8 @@
     "mcp": [
       {
         "name": "culsma",
-        "version": "1.0.12rc1",
-        "sha256": "830cd184176f5ecb644edbab33ab0c0497aa0ddbfd15b9cf990542f92fdfcc7e"
+        "version": "1.0.13.dev0",
+        "sha256": "aeb93733eeb635b0fddb6200bca96219594eb7d522b5ca7eef3f279194cd2d67"
       },
       {
         "name": "mcp",

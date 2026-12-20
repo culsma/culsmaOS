@@ -7,7 +7,7 @@ from culsma.driver.stub import StubDriver
 from culsma.runtime.executor import run
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import RunRequest, PendingEffectGroup
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from tests.support.transfer_engine.plate96 import PlateFixture, BUFFER
 from tests.support.program_manager.hosted_semantics import HostedRuntimeFixture as HostedTestFixture
 
@@ -22,7 +22,7 @@ class GroupFixture:
     def pending(self,app,plan):
         app.client.start()
         run_id=app.client.submit_run(RunRequest(plan,init_state(plan)))
-        app.client.lifecycle.runs.advance_ready(run_id)
-        pending=app.client.execution.pending(run_id)
+        app.client.lifecycle.runs.prepare_ready_run(run_id)
+        pending=app.client.execution.get_pending_action(run_id)
         assert isinstance(pending,PendingEffectGroup) and len(pending.members)==8
         return run_id,pending

@@ -1,20 +1,22 @@
 """Composition only: select factories and inject all concrete implementations."""
 
+from contextlib import closing, contextmanager
 from importlib.metadata import entry_points
 import os
-from .program_manager.interactors.semantics import HostedRuntimeInteractor
-from .program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
+from .lifecycle_manager.run.language import LanguageExecution
+from .lifecycle_manager.run.checkpoint import RunCheckpoint
 from .driver_framework.models import DriverLoadError
 from .storage import DatabaseConnection
 from .api import CulsmaOSClient, OSApplication
 from .system import System
-from .program_manager.repositories.runs import SqliteTaskRepository
-from .program_manager.interactors.preparation import PreparationInteractor
+from .lifecycle_manager.run.repository import SqliteTaskRepository
+from .lifecycle_manager.run.submission import InitialCheckpoint
 from .program_manager.interactors.projection import GroupProjectionInteractor
-from .program_manager.interactors.runs import TaskInteractor
-from .program_manager.interactors.execution import ExecutionHostInteractor
-from .program_manager.interactors.run_state import RunStateInteractor
-from .program_manager.interactors.host import OSRunHostInteractor, RunReportInteractor
+from .lifecycle_manager.run.submission import RunSubmission
+from .lifecycle_manager.run.host import RunHost
+from .lifecycle_manager.run.status import RunTransitions
+from .program_manager.interactors.host import OSRunHostInteractor
+from .program_manager.interactors.report import RunReportBuilder
 from .device_manager.repository import SqliteDeviceRepository
 from .device_manager.interactors import DeviceInteractor
 from culsma_os.program_manager.repositories.address_bindings import SqliteSpaceRepository
@@ -103,7 +105,7 @@ class OSApplicationFactory:
             port.close()
             raise
         connections = [store.open() for _ in range(8)]
-        codec = RuntimeCheckpointCodecInteractor()
+        codec = RunCheckpoint()
         task_repository = SqliteTaskRepository(connections[0])
         environment = connections[4]
         device = DeviceInteractor(SqliteDeviceRepository(environment), port, snapshot)
@@ -158,15 +160,15 @@ class OSApplicationFactory:
         preflight = ProgramPreflightInteractor(space, snapshot,
             {"Mutation": transfer, "env_hold": processing, "agit": processing, "sep": processing, "frac": processing},
             motion=motion, conditions=condition_projection, read_state=system_state.projection_snapshot)
-        host = HostedRuntimeInteractor(processing_capabilities=snapshot.processing_capabilities, preflight=preflight, execution_mode=snapshot.mode)
-        preparation = PreparationInteractor(host, self.build_workspace_catalog(context), WorkspaceCheckpointInteractor(codec))
+        host = LanguageExecution(processing_capabilities=snapshot.processing_capabilities, preflight=preflight, execution_mode=snapshot.mode)
+        preparation = InitialCheckpoint(host, self.build_workspace_catalog(context), WorkspaceCheckpointInteractor(codec))
         resource = ResourceOccupancy(SqliteOccupancyRepository(connections[3]), system_state)
-        state = RunStateInteractor(task_repository, host, evidence)
-        tasks = TaskInteractor(task_repository, preparation, state)
+        state = RunTransitions(task_repository, host, evidence)
+        tasks = RunSubmission(task_repository, preparation, state)
         from .device_manager.instruments.sqlite_repository import LegacyRunMethodCheck
         gateway.legacy_method_selections = LegacyRunMethodCheck(context.database_path)
         material = MaterialInteractor(LocalMaterialRepository(connections[5]), codec)
-        execution = ExecutionHostInteractor(tasks, host, state, material=material)
+        execution = RunHost(tasks, host, state, material=material)
         operation_repository = SqliteOperationRepository(connections[6])
         from .scheduler.conditions import ProcessingConditionInteractor
         from .scheduler.interactors import MotionSchedulerInteractor
@@ -201,14 +203,14 @@ class OSApplicationFactory:
             conditions=conditions,
         )
         from .program_manager.repositories.setup import SqliteRunSetupRepository
-        from .program_manager.interactors.setup import RunSetupInteractor
+        from .lifecycle_manager.run.setup import RunSetup
         from .program_manager.interactors.setup_requirements import SetupRequirementsInteractor
         from .program_manager.placement.loading_plan import WorkspacePlanningInteractor
         space.setup_addresses = ({(p.address.labware, p.address.well) for p in layout.describe()}
                                  if catalogue is not None else {(a.labware, a.well) for a in positions.values()})
         runs = RunSchedulerInteractor(tasks, execution, reservations, device, evidence)
         run_execution = self.run_execution_factory(tasks, runs, operations)
-        setup = RunSetupInteractor(SqliteRunSetupRepository(connections[0]), tasks, state, host, codec,
+        setup = RunSetup(SqliteRunSetupRepository(connections[0]), tasks, state, host, codec,
             SetupRequirementsInteractor(codec, device_processing), WorkspacePlanningInteractor(layout), catalogue, snapshot,
             reservations, evidence, space.workspaces, device,
             resolve_prefix=run_execution.interrupted.resolve_confirmed_prefix)
@@ -232,13 +234,13 @@ class OSApplicationFactory:
             finalization,
             run_execution=run_execution, external_simulation=external_simulation,
         )
-        report = RunReportInteractor(tasks, execution, material, setup, evidence=evidence)
+        report = RunReportBuilder(host, material, setup, evidence=evidence)
         handoff = None
         if external_simulation:
             from .program_manager.interactors.external_simulation import ExternalSimulationHandoffInteractor
             from .program_manager.repositories.external_simulation import SqliteExternalSimulationRepository
             handoff = ExternalSimulationHandoffInteractor(
-                SqliteExternalSimulationRepository(connections[0]), tasks, report, host, snapshot, station_id, space)
+                SqliteExternalSimulationRepository(connections[0]), tasks, material, host, snapshot, station_id, space)
         system = System(
             station_id=station_id, layout=layout, state=system_state, devices=device, programs=tasks,
             materials=material, resources=resources, scheduler=runs, journal=evidence,
@@ -332,24 +334,31 @@ class OSApplicationFactory:
             EvidenceInspectionInteractor(SqliteEvidenceInspectionRepository(store.local)))
         return SystemStateManager(state, device=device, consumables=consumables, positions=positions, evidence=evidence, usage=usage)
 
+    @staticmethod
+    def saved_run_context(context):
+        from .system.state.storage import StationPathInteractor
+        bound = StationPathInteractor().bind(context)
+        if not bound.database_path.is_file():
+            raise ValueError("RUN_DATABASE_NOT_FOUND")
+        return bound
+
+    @contextmanager
+    def open_run_transitions(self, context):
+        with closing(DatabaseConnection(context.database_path).open()) as connection:
+            yield RunTransitions(SqliteTaskRepository(connection), LanguageExecution(), None)
+
     def build_run_inspector(self, context):
-        from .program_manager.interactors.control import RunInspectionInteractor
-        from .program_manager.interactors.host import RunReportInteractor
+        from .program_manager.interactors.inspection import RunInspector
         from .system.state.storage import StationPathInteractor
         context = StationPathInteractor().bind(context)
         connections = [DatabaseConnection(context.database_path).open() for _ in range(2)]
-        host = HostedRuntimeInteractor()
+        host = LanguageExecution()
         repository = SqliteTaskRepository(connections[0])
-        state = RunStateInteractor(repository, host, None)
-        from .program_manager.interactors.workspace import WorkspaceCheckpointInteractor
-        tasks = TaskInteractor(repository, PreparationInteractor(host, self.build_workspace_catalog(context),
-            WorkspaceCheckpointInteractor(RuntimeCheckpointCodecInteractor())), state)
-        execution = ExecutionHostInteractor(tasks, host, state)
-        material = MaterialInteractor(LocalMaterialRepository(connections[1]), RuntimeCheckpointCodecInteractor())
+        tasks = RunTransitions(repository, host, None)
+        material = MaterialInteractor(LocalMaterialRepository(connections[1]), RunCheckpoint())
         from .program_manager.repositories.setup import SqliteRunSetupRepository
-        from .program_manager.interactors.setup import RunSetupInspectionInteractor
-        report = RunReportInteractor(tasks, execution, material,
-            RunSetupInspectionInteractor(SqliteRunSetupRepository(connections[0])))
+        from .lifecycle_manager.run.setup import RunSetupInspectionInteractor
+        setup = RunSetupInspectionInteractor(SqliteRunSetupRepository(connections[0]))
         from .storage import ReadOnlyDatabaseSnapshot
         from .program_manager.interactors.run_evidence import RunEvidenceInteractor
         from .event_journal.interactors.inspection import EvidenceInspectionInteractor
@@ -360,8 +369,8 @@ class OSApplicationFactory:
         evidence = RunEvidenceInteractor(snapshot,
             EvidenceInspectionInteractor(SqliteEvidenceInspectionRepository(snapshot)),
             MaterialInspectionInteractor(SqliteMaterialInspectionRepository(snapshot)))
-        report.fault_reader = evidence.receipt_faults
-        return RunInspectionInteractor(tasks, report, connections, evidence)
+        report = RunReportBuilder(host, material, setup, fault_reader=evidence.receipt_faults)
+        return RunInspector(tasks, report, connections, host, evidence)
 
     def build_workspace_catalog(self, context):
         if context.workspace_config_path is None:
@@ -371,11 +380,11 @@ class OSApplicationFactory:
         from .program_manager.interactors.compilation import CompilationInteractor
         from .program_manager.placement.program_profile import WorkspaceProfileInteractor
         return ProgramWorkspaceCatalogInteractor(FileWorkspaceCatalogRepository(context.workspace_config_path),
-            CompilationInteractor(), WorkspaceProfileInteractor(), RuntimeCheckpointCodecInteractor())
+            CompilationInteractor(), WorkspaceProfileInteractor(), RunCheckpoint())
 
     def build_run_controller(self):
-        from .program_manager.interactors.control import RunControlInteractor
-        return RunControlInteractor(self, HostOwnership(HostLeaseFactory()))
+        from .lifecycle_manager.run.control import RunController
+        return RunController(self, HostOwnership(HostLeaseFactory()))
 
     def build_setup_commands(self):
         from .program_manager.interactors.setup_command import RunSetupCommandInteractor
@@ -427,11 +436,17 @@ class ResidentCommandFactory:
         from .program_manager.repositories.queue import SqliteRunQueueRepository
         from .program_manager.interactors.compilation import CompilationInteractor
         from .program_manager.interactors.resident import ResidentCommandInteractor
+        from .program_manager.interactors.workspace import WorkspaceCheckpointInteractor
         inspector = self.applications.build_run_inspector(context)
-        queue = SqliteRunQueueRepository(inspector.tasks.repository.connection)
+        runs = inspector.tasks
+        catalog = self.applications.build_workspace_catalog(context)
+        language, codec = LanguageExecution(), RunCheckpoint()
+        preparation = InitialCheckpoint(language, catalog, WorkspaceCheckpointInteractor(codec))
+        tasks = RunSubmission(runs.repository, preparation, runs)
+        queue = SqliteRunQueueRepository(runs.repository.connection)
         from .program_manager.repositories.setup import SqliteRunSetupRepository
-        from .program_manager.interactors.setup import RunSetupRequestInteractor
-        setup_requests = RunSetupRequestInteractor(SqliteRunSetupRepository(inspector.tasks.repository.connection), inspector.tasks)
+        from .lifecycle_manager.run.setup import RunSetupRequestInteractor
+        setup_requests = RunSetupRequestInteractor(SqliteRunSetupRepository(runs.repository.connection), tasks)
         from .system.layout.configured_layout import ConfiguredLayoutInteractor
         factory = self.applications.device_factory(context)
         driver_context = self.applications.execution_context(context, factory)
@@ -440,7 +455,7 @@ class ResidentCommandFactory:
         from .system.layout.labware_editor import ResidentLabwareInteractor
         labware_editor = getattr(factory, 'build_labware_editor', lambda: None)()
         labware = ResidentLabwareInteractor(labware_editor, configuration, context) if labware_editor else None
-        from .program_manager.interactors.setup import RunSetupPreviewInteractor
+        from .lifecycle_manager.run.setup import RunSetupPreviewInteractor
         from .program_manager.interactors.setup_requirements import SetupRequirementsInteractor
         from .program_manager.placement.loading_plan import WorkspacePlanningInteractor
         workspace_reader = getattr(factory, 'build_workspace_reader', lambda: None)()
@@ -452,9 +467,9 @@ class ResidentCommandFactory:
         snapshot_reader = getattr(factory, 'build_configuration_snapshot_reader', lambda: None)()
         program_check = SetupProgramPreflightInteractor(devices, ProgramPreviewScopeFactory(), snapshot_reader, context.config_path)
         preview = RunSetupPreviewInteractor(workspace_reader,
-            configuration, context, SetupRequirementsInteractor(RuntimeCheckpointCodecInteractor(), InstrumentPreparationFactory.build_processing()),
-            WorkspacePlanningInteractor(), HostedRuntimeInteractor(), program_check,
-            program_catalog=inspector.tasks.preparation.catalog)
+            configuration, context, SetupRequirementsInteractor(RunCheckpoint(), InstrumentPreparationFactory.build_processing()),
+            WorkspacePlanningInteractor(), LanguageExecution(), program_check,
+            program_catalog=catalog)
         from culsma_os.system.supply_replacement import SupplyReplacement
         from .resource_manager.repository import SqliteSupplyLoadRepository
         supply_connection = store.open()
@@ -505,8 +520,8 @@ class ResidentCommandFactory:
         from functools import partial
         state_for_configuration = partial(self.applications.configuration_state, driver_context, factory)
         from .system.operator_requests import ResidentWorkspaceStateInteractor
-        return ResidentCommandInteractor(CompilationInteractor(),inspector.tasks,queue,inspector,
-            HostedRuntimeInteractor(),RuntimeCheckpointCodecInteractor(),status,context,
+        return ResidentCommandInteractor(CompilationInteractor(),tasks,queue,inspector,
+            language,codec,status,context,
             devices,configuration,setup_requests,layout,labware,preview,supplies,fault_tests,profile_queries,capabilities,workflow,workflow_planner,
             floor_plan=floor_plan, instrument_settings=instrument_settings, station_service=station_service,
             configuration_preparation=ConfigurationStockCheck(snapshot_reader, state_for_configuration),

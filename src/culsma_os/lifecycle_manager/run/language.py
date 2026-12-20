@@ -1,82 +1,35 @@
-"""Hosted execution over the unchanged public Culsma run/Driver boundary."""
+"""Start new programs and continue only the suspended language request."""
 
 from copy import deepcopy
-from culsma.common.diagnostics import Diagnostic
-from culsma.runtime.executor import run
-from culsma.pipeline.plan_nodes import PlanStepTree
+from culsma.pipeline.plan_nodes import PlanProgram
+from culsma_os.program_manager.interactors.actions import ProgramAdmission
+from culsma.runtime.executor import run, RuntimeExecutor
+from culsma.driver.interface import GroupDriverResult
 from culsma.runtime.user_result import build_unexecuted_report
-from culsma_os.driver_framework.adapters.semantic import SemanticReplayDriver
-from ..models import (
+from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
+from culsma_os.program_manager.models import (
     HostedRunResult,
     RecordedEffect,
     HostContractError,
-    HostedEffectPending,
     PendingEffectGroup, GroupEffectResolution, RecordedEffectGroup, ProgramPreflightPort,
 )
-from .codec import RuntimeCheckpointCodecInteractor
-from .replay import ReplayEffectInteractor
-from .workflow_simulation import WorkflowSimulationInteractor
-from .verification import CheckpointVerificationInteractor
-from .workspace import WorkspaceCheckpointInteractor
+from .checkpoint import RunCheckpoint
+from culsma_os.lifecycle_manager.run.actions import RunActions
+from culsma_os.program_manager.interactors.workflow_simulation import WorkflowSimulationInteractor
+from .verification import CheckpointVerification
+from culsma_os.program_manager.interactors.workspace import WorkspaceCheckpointInteractor
 
 
-class HostedRuntimeInteractor:
+class LanguageExecution:
     def __init__(self, codec=None, processing_capabilities=None, preflight: ProgramPreflightPort | None = None, execution_mode=None):
-        self.codec = codec or RuntimeCheckpointCodecInteractor()
+        self.codec = codec or RunCheckpoint()
         self.preflight = preflight
         self.execution_mode = execution_mode
         self.processing_capabilities = deepcopy(processing_capabilities)
-        self.verification = CheckpointVerificationInteractor()
+        self.verification = CheckpointVerification()
 
     def validate_plan(self, plan, routes=None):
-        declarations = ReplayEffectInteractor.bootstrap_ops | {
-            "FinalizeContainerContents", "replace"
-        }
-        allowed = declarations | {
-            "Mutation",
-            "env_hold",
-            "agit",
-            "sep",
-            "frac",
-            # Culsma validates protocol arguments locally before entering the body.
-            "check_protocol_inputs",
-            "assign_local",
-            "assign_member",
-            "append",
-            "control_break",
-            "control_continue",
-        }
-        diagnostics = []
-        for protocol in plan.plans:
-            for step in PlanStepTree.leaves(protocol.steps):
-                program = step.args.get("program", {})
-                unsupported_separation = (step.op == "sep" and (
-                    not isinstance(program, dict) or program.get("kind") != "IRCall"
-                    or program.get("name") not in {"magnetic_program", "centrifuge_program"}
-                    or (program.get("name") == "centrifuge_program"
-                        # When a station preflight is wired, it owns capability checks
-                        # and can explain all reachable failures against the same layout.
-                        and self.preflight is None
-                        and self.processing_capabilities is not None
-                        and not self.processing_capabilities.get("centrifuge"))))
-                if step.op == "frac":
-                    unsupported_separation = (
-                        not isinstance(program, dict) or program.get("name") != "density_gradient_program"
-                        or not any(field.get("name") == "drive" for field in program.get("args", ()))
-                        or (self.preflight is None and self.processing_capabilities is not None
-                            and not self.processing_capabilities.get("centrifuge")))
-                if step.op == "img" and step.step_id in (routes or {}) and routes[step.step_id]["operation"] == "img":
-                    continue
-                if step.op not in allowed or unsupported_separation:
-                    diagnostics.append(
-                        Diagnostic(
-                            "HOST_OPERATION_UNSUPPORTED",
-                            f"Hosted profile supports declarations throughout execution, liquid Transfer, explicit thermal hold, orbital agitation, centrifugation and in-place magnetic/centrifugal separation; unsupported {step.op}",
-                            step.span,
-                            node_id=step.step_id,
-                        )
-                    )
-        return diagnostics
+        return ProgramAdmission(self.processing_capabilities, self.preflight).validate_plan(plan, routes)
 
     def create(self, plan, state, scope_id, *, workflow_simulation=None):
         if any(status != 'pending' for status in state.step_status.values()) or state.locks or state.history:
@@ -85,7 +38,7 @@ class HostedRuntimeInteractor:
         data = {
             "schema": 3 if any(step.op == "MutationGroup" for p in plan.plans for step in p.steps) else 2,
             "scope_id": scope_id,
-            "carrier_contract": 1,
+            "carrier_contract": 1, "context_version": 1,
             "plan": deepcopy(plan),
             "plan_fingerprint": self.codec.fingerprint(plan),
             "initial_state": initial,
@@ -105,7 +58,8 @@ class HostedRuntimeInteractor:
             data["workflow_fingerprint"] = self.codec.fingerprint(workflow_simulation)
         return self.codec.dumps(data)
 
-    def restore(self, checkpoint):
+    def decode_checkpoint(self, checkpoint):
+        """Decode and validate a saved execution without advancing the program."""
         data = self.codec.loads(checkpoint)
         if type(data.get("schema")) is not int or data.get("schema") not in {2, 3, 4, 5}:
             raise HostContractError(
@@ -135,9 +89,8 @@ class HostedRuntimeInteractor:
             if waiting:
                 raise HostContractError("HOST_CHECKPOINT_PENDING_MISSING")
         else:
-            expected_step = pending.step_id if isinstance(pending, PendingEffectGroup) else pending.prepared.runtime_step.step_id
-            if (waiting != [expected_step]
-                or pending.effect_id != f'{data["scope_id"]}:{expected_step}'
+            if (pending.step_id not in waiting
+                or pending.effect_id != f'{data["scope_id"]}:{pending.step_id}'
                 or data["finished"]
                 or (isinstance(pending, PendingEffectGroup) and not WorkspaceCheckpointInteractor.groups_enabled(data))):
                 raise HostContractError("HOST_CHECKPOINT_EFFECT_MISMATCH")
@@ -145,31 +98,42 @@ class HostedRuntimeInteractor:
                 "material_state"
             ):
                 raise HostContractError("HOST_CHECKPOINT_MATERIAL_MISMATCH")
-        if pending is not None and not self.verification.is_verified(checkpoint):
-            self.verify_pending(data)
+            if "context_version" not in data:
+                raise HostContractError(
+                    "HOST_CHECKPOINT_CONTEXT_VERSION_UNSUPPORTED: pending action has no saved execution context"
+                )
+            if not self.verification.is_verified(checkpoint):
+                if (data["state"].continuation is None or data["state"].awaiting_host != pending.step_id or
+                        self.codec.boundary_identity(data) != data.get("boundary_identity")):
+                    raise HostContractError("HOST_CHECKPOINT_REPLAY_MISMATCH")
+                self.verification.remember(checkpoint)
+        return data
+
+    @staticmethod
+    def record_result(data, result, pending):
+        if pending is not None:
+            if result.awaiting_host != pending.step_id:
+                raise HostContractError("HOST_CHECKPOINT_EFFECT_MISMATCH")
+            data.update(state=result.state, pending=pending, finished=False, result=None)
+        else:
+            if "waiting" in result.state.step_status.values():
+                raise HostContractError("HOST_CHECKPOINT_PENDING_UNREACHABLE")
+            data.update(state=result.state, pending=None, finished=True, result=result)
+
+    def encode_checkpoint(self, data):
+        data["context_version"] = 1
+        if data["pending"] is None:
+            data.pop("boundary_identity", None)
+        else:
+            data["boundary_identity"] = self.codec.boundary_identity(data)
+        checkpoint = self.codec.dumps(data)
+        if data["pending"] is not None:
             self.verification.remember(checkpoint)
-        return data, None
+        return checkpoint
 
-    def verify_pending(self, data):
+    def start_program(self, data):
         state = deepcopy(data["initial_state"])
-        effects = ReplayEffectInteractor(data, state, self.codec)
-        try:
-            run(data["plan"], SemanticReplayDriver(effects), state)
-        except HostedEffectPending:
-            if (
-                effects.cursor != len(data["confirmed"])
-                or self.codec.fingerprint(effects.pending)
-                != self.codec.fingerprint(data["pending"])
-                or self.codec.fingerprint(state)
-                != self.codec.fingerprint(data["state"])
-            ):
-                raise HostContractError("HOST_CHECKPOINT_REPLAY_MISMATCH")
-            return
-        raise HostContractError("HOST_CHECKPOINT_PENDING_UNREACHABLE")
-
-    def recompute(self, data):
-        state = deepcopy(data["initial_state"])
-        effects = ReplayEffectInteractor(data, state, self.codec)
+        effects = RunActions(data, self.codec)
         if any(d.severity == "error" for d in data["diagnostics"]):
             report = build_unexecuted_report(
                 ok=False,
@@ -182,24 +146,15 @@ class HostedRuntimeInteractor:
                 state, diagnostics=data["diagnostics"], user_result=report, settled=True
             )
         else:
-            try:
-                result = run(data["plan"], SemanticReplayDriver(effects), state)
-            except HostedEffectPending:
-                if effects.cursor != len(data["confirmed"]):
-                    raise HostContractError("HOST_REPLAY_JOURNAL_INCOMPLETE")
-                data.update(
-                    state=state, pending=effects.pending, finished=False, result=None
-                )
-                checkpoint = self.codec.dumps(data)
-                # This exact pending state was just produced by semantic replay,
-                # including validation of every confirmed effect. Do not replay
-                # it again on its first read; changed or cold bytes still verify.
-                self.verification.remember(checkpoint)
-                return checkpoint
-            if effects.cursor != len(data["confirmed"]):
-                raise HostContractError("HOST_REPLAY_JOURNAL_INCOMPLETE")
-        data.update(state=result.state, pending=None, finished=True, result=result)
-        return self.codec.dumps(data)
+            result = run(data["plan"], LanguageActionAdapter(effects), state)
+        self.record_result(data, result, effects.pending)
+
+    def apply_receipt(self, data, pending, receipt):
+        effects = RunActions(data, self.codec)
+        effects.continue_after(pending)
+        result = RuntimeExecutor.resume(data["state"], LanguageActionAdapter(effects),
+                                        step_id=pending.step_id, receipt=receipt)
+        self.record_result(data, result, effects.pending)
 
     def validate_admission(self, data):
         # Queued programs can be created by the device-free resident command channel.
@@ -225,16 +180,17 @@ class HostedRuntimeInteractor:
         if data["schema"] == 5 and self.execution_mode != "simulation":
             raise HostContractError("RUN_SIMULATION_MODE_REQUIRED")
 
-    def advance(self, checkpoint):
-        data, _ = self.restore(checkpoint)
+    def prepare_next_action(self, checkpoint):
+        data = self.decode_checkpoint(checkpoint)
         self.require_workflow_mode(data)
         if data["pending"] is not None or data["finished"]:
             return checkpoint
         self.validate_admission(data)
-        return self.recompute(data)
+        self.start_program(data)
+        return self.encode_checkpoint(data)
 
-    def pending(self, checkpoint):
-        return self.restore(checkpoint)[0]["pending"]
+    def get_pending_action(self, checkpoint):
+        return self.decode_checkpoint(checkpoint)["pending"]
 
     def require_resolution_mode(self, resolution):
         members = resolution.members if isinstance(resolution, GroupEffectResolution) else (resolution,)
@@ -242,7 +198,11 @@ class HostedRuntimeInteractor:
             raise HostContractError('HOST_RESOLUTION_MODE_MISMATCH')
 
     def resume(self, checkpoint, resolution):
-        data, _ = self.restore(checkpoint)
+        data = self.decode_checkpoint(checkpoint)
+        self.confirm_action(data, resolution)
+        return self.encode_checkpoint(data)
+
+    def confirm_action(self, data, resolution):
         self.require_workflow_mode(data)
         self.require_resolution_mode(resolution)
         pending = data["pending"]
@@ -255,8 +215,11 @@ class HostedRuntimeInteractor:
                            for m, value in zip(pending.members, resolution.members))):
                 raise HostContractError("HOST_GROUP_RESOLUTION_MISMATCH")
             data["confirmed"].append(RecordedEffectGroup(pending.effect_id, self.codec.fingerprint(pending), resolution))
-            data["pending"] = None
-            return self.recompute(data)
+            receipt = GroupDriverResult(
+                tuple(member.step_id for member in pending.members),
+                tuple(RunActions.confirmed(value, member.step_id)
+                      for member, value in zip(pending.members, resolution.members, strict=True)))
+            return self.apply_receipt(data, pending, receipt)
         if (
             self.codec.fingerprint(pending.prepared.material_result.material_state)
             != resolution.proposed_state_fingerprint
@@ -270,24 +233,42 @@ class HostedRuntimeInteractor:
                 resolution,
             )
         )
-        data["pending"] = None
-        return self.recompute(data)
+        receipt = RunActions.confirmed(resolution, pending.step_id)
+        return self.apply_receipt(data, pending, receipt)
 
     def resume_batch(self, checkpoint, confirmations):
+        # A device batch has one durable commit. Keep intermediate language
+        # states private so a mismatch cannot publish a partially applied batch.
+        if not confirmations:
+            return checkpoint
+        data = self.decode_checkpoint(checkpoint)
         for expected, resolution in confirmations:
-            current = self.pending(checkpoint)
-            if self.codec.fingerprint(current) != self.codec.fingerprint(expected):
+            if self.codec.fingerprint(data["pending"]) != self.codec.fingerprint(expected):
                 raise HostContractError('BATCH_REPLAY_MISMATCH')
-            checkpoint = self.resume(checkpoint, resolution)
-        return checkpoint
+            self.confirm_action(data, resolution)
+        return self.encode_checkpoint(data)
 
     def batch_applied(self, checkpoint, effect_ids):
-        data, _ = self.restore(checkpoint)
+        data = self.decode_checkpoint(checkpoint)
         recorded = tuple(record.effect_id for record in data['confirmed'])
         return bool(effect_ids) and recorded[-len(effect_ids):] == tuple(effect_ids)
 
-    def result(self, checkpoint):
-        data, _ = self.restore(checkpoint)
+    def get_progress_source(self, checkpoint):
+        data = self.decode_checkpoint(checkpoint)
+        return data["plan"], data["initial_state"].artifacts.get("program_statements", {})
+
+    def get_report_inputs(self, checkpoint) -> tuple[HostedRunResult, PlanProgram, dict | None, dict | None]:
+        """Read one revision. Keep checkpoint fields and runtime artifacts inside the adapter."""
+        data = self.decode_checkpoint(checkpoint)
+        workflow = WorkflowSimulationInteractor.build_report(
+            data.get("workflow_simulation"), data["state"].artifacts.get("data_objects", {}))
+        return self.build_result(data), data["plan"], data.get("preflight"), workflow
+
+    def get_result(self, checkpoint):
+        return self.build_result(self.decode_checkpoint(checkpoint))
+
+    @staticmethod
+    def build_result(data) -> HostedRunResult:
         if data["finished"]:
             result = data["result"]
             return HostedRunResult(

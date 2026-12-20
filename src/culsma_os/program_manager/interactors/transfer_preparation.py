@@ -1,6 +1,6 @@
 """Map program transfer requests to resolved pipetting preparation."""
 from math import isfinite
-from .transfer_intents import TransferIntentInteractor, TransferConstraintInteractor
+from .transfer_intents import TransferIntentInteractor, PipetteMixSelectionInteractor
 from culsma_os.driver_framework.models import MaterialExpectation, TransferAssessmentPort
 from culsma_os.device_manager.instruments.pipetting.interactors import PipettingExecutionPreparationInteractor
 
@@ -13,17 +13,18 @@ class TransferPreparationInteractor(TransferIntentInteractor):
         self.transfer_assessor = transfer_assessor
         self.preparation = preparation or PipettingExecutionPreparationInteractor(gateway)
 
-    def resolve_execution(self, pending):
-        from .transfer_intents import PipetteMixSelectionInteractor
+    def resolve_unconditioned_execution(self, pending):
         device = self.device.get(self.device_id)
         mixing = PipetteMixSelectionInteractor()
         if 'pipette_mix' in device.transfer_selection_capabilities and mixing.handles(pending):
-            decision = mixing.resolve_execution(pending)
-        else:
-            decision = super().resolve_execution(pending)
-        requirements = TransferConstraintInteractor().resolve((pending.prepared.driver_step.gate or {}).get('constraint', {}))
-        self.preparation.require_supported(requirements, self.device.get(self.device_id))
-        return decision
+            return mixing.resolve_execution(pending)
+        return super().resolve_unconditioned_execution(pending)
+
+    def resolve_requirements(self, pending):
+        requirements = super().resolve_requirements(pending)
+        if requirements:
+            self.preparation.require_supported(requirements, self.device.get(self.device_id))
+        return requirements
 
     def prepare_context(self, run_id, layout, device, material_state=None):
         expectations = []

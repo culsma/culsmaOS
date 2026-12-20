@@ -66,7 +66,9 @@ def test_language_cli_resumes_confirmed_processing_on_persistent_virtual_station
     result = module.invoke_local_cli('resume', run_id, common, [], env, tmp_path)
     assert result['run_id'] == run_id
     assert result['status'] == 'completed'
-    assert result['result']['execution']['completed_steps'] == 13
+    report = module.invoke_local_cli('status', run_id, common, ['--report'], env, tmp_path)
+    assert report['run_id'] == run_id
+    assert report['result']['execution']['completed_steps'] == 13
     ledger, = model.rglob('simulation.json')
     station = json.loads(ledger.read_text())
     assert 'simulation_loadout' not in station

@@ -286,7 +286,7 @@ class TestTransferMatrix:
                 # Admission restores the station inventory. Induce the device-side
                 # shortage after admission, before the first external operation.
                 identity=app.client.submit_run(RunRequest(plan,init_state(plan)))
-                app.client.lifecycle.runs.advance_ready(identity)
+                app.client.lifecycle.runs.prepare_ready_run(identity)
                 backend.restore_consumables({'tips':95})
                 app.client.run_until_settled(identity)
                 result=app.client.result(identity)

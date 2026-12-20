@@ -127,7 +127,7 @@ def test_run_evidence_owner_boundaries():
 
 
 def test_report_faults_use_only_matching_failed_receipts_without_writes(records):
-    from culsma_os.program_manager.interactors.host import RunReportInteractor
+    from culsma_os.program_manager.interactors.report import RunReportBuilder
     fault = {'reason':'culsma.operation.completion_unconfirmed'}
     records.attempt(); records.receipt(outcome='unknown',payload={'faults':[fault]})
     records.attempt(effect='wrong',attempt='second')
@@ -137,6 +137,6 @@ def test_report_faults_use_only_matching_failed_receipts_without_writes(records)
     before = tuple(records.writer.iterdump())
     observed = records.reader.receipt_faults('run-1')
     assert len(observed) == 1 and observed[0][0].attempt_id == 'attempt-z' and observed[0][1] == fault
-    report = RunReportInteractor(None,None,None,fault_reader=records.reader.receipt_faults)
-    assert report.receipt_faults('run-1') == observed
+    report = RunReportBuilder(None,None,fault_reader=records.reader.receipt_faults)
+    assert report.get_receipt_faults('run-1') == observed
     assert tuple(records.writer.iterdump()) == before

@@ -3,10 +3,10 @@ from pathlib import Path
 import pytest
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import HostBuildContext, RunControlRequest, HostContractError
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
-from culsma_os.program_manager.interactors.verification import CheckpointVerificationInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
+from culsma_os.lifecycle_manager.run.verification import CheckpointVerification
 from tests.support.common import FakeSessionFactory, ProgramFixture
-import culsma_os.program_manager.interactors.semantics as semantics
+import culsma_os.lifecycle_manager.run.language as semantics
 
 
 class ChangedSessionFactory(FakeSessionFactory):

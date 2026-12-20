@@ -19,12 +19,12 @@ from culsma_os.bootstrap import OSApplicationFactory, HostLeaseFactory
 from culsma_os.lifecycle_manager.models import ResidentHostSettings
 from culsma_os.program_manager.models import HostBuildContext
 from culsma_os.program_manager.adapters.resident import ResidentClientAdapter, ResidentProtocolAdapter
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
 from culsma_os.program_manager.repositories.queue import SqliteRunQueueRepository
-from culsma_os.program_manager.interactors.run_state import RunStateInteractor
-from culsma_os.program_manager.interactors.runs import TaskInteractor
-from culsma_os.program_manager.interactors.preparation import PreparationInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.status import RunTransitions
+from culsma_os.lifecycle_manager.run.submission import RunSubmission
+from culsma_os.lifecycle_manager.run.submission import InitialCheckpoint
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.models import QueueSubmission
 from tests.support.common import FakeSessionFactory, FakeDevicePort, ProgramFixture
 

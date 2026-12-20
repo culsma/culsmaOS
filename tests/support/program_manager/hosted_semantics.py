@@ -10,9 +10,9 @@ from culsma.pipeline.plan import lower_ir_to_plan
 from culsma.pipeline.entrypoints import resolve_entry
 from culsma.runtime.state import init_state
 from culsma.runtime.executor import run
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
-from culsma_os.program_manager.interactors.replay import (
-    ReplayEffectInteractor as SemanticBoundaryDriver,
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
+from culsma_os.lifecycle_manager.run.actions import (
+    RunActions as SemanticBoundaryDriver,
 )
 from culsma_os.program_manager.models import EffectResolution, HostContractError
 from culsma.driver.base import DriverResult

@@ -7,8 +7,8 @@ from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.device_manager.instruments.providers import InstrumentPreparationFactory
 from culsma_os.program_manager.models import HostBuildContext
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.checkpoint import RunCheckpoint
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.interactors.setup_requirements import SetupRequirementsInteractor
 from culsma_os.program_manager.interactors.setup_preflight import SetupProgramPreflightInteractor, PreparationIssueInteractor
 from culsma_os.program_manager.providers import ProgramPreviewScopeFactory
@@ -33,8 +33,8 @@ def prepare(tmp_path, suffix='', *, tip_limit=None):
     compiled = CompilationInteractor().compile([source])
     factory = pytest.importorskip('culsma_driver_hamilton.integrations.culsma_os.providers').HamiltonOSDeviceFactory()
     catalogue = factory.build_workspace_reader().execute(config)
-    checkpoint = HostedRuntimeInteractor().create(compiled.plan, compiled.state, 'preview')
-    requirements = SetupRequirementsInteractor(RuntimeCheckpointCodecInteractor()).inspect(checkpoint)
+    checkpoint = LanguageExecution().create(compiled.plan, compiled.state, 'preview')
+    requirements = SetupRequirementsInteractor(RunCheckpoint()).inspect(checkpoint)
     loading = WorkspacePlanningInteractor().plan(requirements, catalogue)
     context = HostBuildContext(tmp_path/'os.sqlite3', 'hamilton-agent', config, tmp_path/'artifacts', station_root=tmp_path/'stations')
     devices = OSApplicationFactory().build_device_inspector(context)
@@ -45,13 +45,13 @@ def prepare(tmp_path, suffix='', *, tip_limit=None):
 def test_fresh_station_preview_projects_real_transfer_without_creating_persistent_state(tmp_path):
     check, compiled, catalogue, loading, config = prepare(tmp_path)
     before = {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
-    state = RuntimeCheckpointCodecInteractor().dumps(compiled.state)
+    state = RunCheckpoint().dumps(compiled.state)
     result = check.inspect(compiled, catalogue, loading)
     assert result['status'] == 'passed', result
     assert result['checked_effects'] == 2
     assert result['consumables']['tips']['required'] == 2
     assert result['projected_path_complete']
-    assert RuntimeCheckpointCodecInteractor().dumps(compiled.state) == state
+    assert RunCheckpoint().dumps(compiled.state) == state
     assert {p:p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()} == before
 
 
@@ -120,8 +120,8 @@ def test_hamilton_loading_accepts_same_model_plate_and_checks_advertised_drive(t
     compiled = CompilationInteractor().compile([source])
     factory = pytest.importorskip('culsma_driver_hamilton.integrations.culsma_os.providers').HamiltonOSDeviceFactory()
     catalogue = factory.build_workspace_reader().execute(config)
-    checkpoint = HostedRuntimeInteractor().create(compiled.plan, compiled.state, 'preview')
-    requirements = SetupRequirementsInteractor(RuntimeCheckpointCodecInteractor(), InstrumentPreparationFactory.build_processing())
+    checkpoint = LanguageExecution().create(compiled.plan, compiled.state, 'preview')
+    requirements = SetupRequirementsInteractor(RunCheckpoint(), InstrumentPreparationFactory.build_processing())
     planner = WorkspacePlanningInteractor()
     plain = requirements.inspect(checkpoint)
     preferences = {'preferred': {plain[0]['allocation_id']: {'labware': 'another_plate', 'well': 'A1'}}}

@@ -1,13 +1,12 @@
 """Read-only model projection before a new program's first external effect."""
 from copy import copy, deepcopy
 from culsma.common.diagnostics import Diagnostic
-from culsma.driver.base import DriverResult
-from culsma.driver.groups import GroupDriverResult
+from culsma.driver.interface import DriverResult, ExecutionStatus, GroupDriverResult
 from culsma.pipeline.plan_nodes import PlanStepTree
 from culsma.runtime.executor import run
-from culsma_os.driver_framework.adapters.semantic import SemanticReplayDriver
+from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
 from ..models import OperationPreflightPort, ConditionPreflightPort
-from .replay import ReplayEffectInteractor
+from .actions import ActionMapping
 from .workflow_simulation import WorkflowSimulationInteractor
 
 
@@ -74,13 +73,12 @@ class ProgramPreflightInteractor:
         if hasattr(transfer, 'transfer_assessor'):
             local.planners['Mutation'] = copy(transfer)
             local.planners['Mutation'].transfer_assessor = inventory
-        projection = deepcopy(state)
         data = {"plan": plan, "scope_id": scope_id, "confirmed": [], "schema": 3}
         if counterbalance is not None:
             data['workspace'] = {'counterbalance': counterbalance}
         if workflow is not None:
             data["workflow_simulation"] = workflow
-        effects = PreflightEffectInteractor(data, projection, local)
+        effects = PreflightEffectInteractor(data, local)
         effects.completed = tuple(completed)
         effects.inventory = inventory
         effects.motion_projection = None
@@ -96,7 +94,7 @@ class ProgramPreflightInteractor:
                     effects.motion_projection = positions['revision'], deepcopy(positions['current'] or {})
             except ValueError as error:
                 effects.diagnostics.append(Diagnostic("PREFLIGHT_MOTION_REJECTED", str(error), plan.span))
-        result = run(plan, SemanticReplayDriver(effects), projection, max_scheduler_rounds=self.max_rounds)
+        result = run(plan, LanguageActionAdapter(effects), state, max_scheduler_rounds=self.max_rounds)
         if result.ok and not effects.diagnostics and self.conditions is not None and effects.motion_projection is not None:
             try:
                 effects.retained_conditions, effects.motion_projection = self.conditions.release(
@@ -140,10 +138,12 @@ class ProgramPreflightInteractor:
         return ()
 
 
-class PreflightEffectInteractor(ReplayEffectInteractor):
+class PreflightEffectInteractor(ActionMapping):
     """Project success in a private state; never create an execution resolution."""
-    def __init__(self, data, state, preflight):
-        super().__init__(data, state, None)
+    projection_only = True
+
+    def __init__(self, data, preflight):
+        super().__init__(data, None)
         self.preflight = preflight
         self.diagnostics = []
         from culsma_os.device_manager.instruments.centrifuge.preparation.state import CounterbalanceLedger
@@ -153,6 +153,7 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
         self.checked_effects = 0
         self.inventory = None
         self.completed = ()
+        self.cursor = 0
         self.transfer_checks = []
         self.centrifuge_balance_estimates = []
         self.retained_conditions = ()
@@ -211,23 +212,24 @@ class PreflightEffectInteractor(ReplayEffectInteractor):
             message = f'{code}: {error}' if code and not str(error).startswith(str(code)) else str(error)
             self.diagnostics.append(Diagnostic("PREFLIGHT_OPERATION_REJECTED", message, step.span, node_id=step.step_id))
 
-    def execute(self, step):
-        simulated = WorkflowSimulationInteractor.execute_step(self.data, step)
+    def execute_prepared(self, request):
+        step = request.driver_step
+        simulated = WorkflowSimulationInteractor.execute_step(self.data, step, projection=True)
         if simulated is not None:
             if self.inventory:
                 self.inventory.break_sequence()
             return simulated
         if step.op in self.bootstrap_ops:
-            return DriverResult(True, "PREFLIGHT_DECLARATION", {"internal": True})
-        pending = self.prepare_effect(step)
+            return DriverResult.from_status(ExecutionStatus.PROJECTED, "PREFLIGHT_DECLARATION", {"internal": True})
+        pending = self.prepare_effect(request)
         if not self.already_completed(pending):
             self.validate(pending)
-        return DriverResult(True, "PREFLIGHT_PROJECTED", {"projection_only": True})
+        return DriverResult.from_status(ExecutionStatus.PROJECTED, "PREFLIGHT_PROJECTED", {"projection_only": True})
 
     def execute_group(self, request):
         pending = self.prepare_group_effect(request)
         if not self.already_completed(pending):
             for member in pending.members:
                 self.validate(member)
-        return GroupDriverResult(request.source_member_ids,
-            tuple(DriverResult(True, "PREFLIGHT_PROJECTED", {"projection_only": True}) for member in pending.members))
+        return GroupDriverResult(request.member_ids,
+            tuple(DriverResult.from_status(ExecutionStatus.PROJECTED, "PREFLIGHT_PROJECTED", {"projection_only": True}) for member in pending.members))

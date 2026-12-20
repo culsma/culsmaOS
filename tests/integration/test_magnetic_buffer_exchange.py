@@ -118,7 +118,7 @@ class TestBufferExchange:
         plan,context,app=BufferExchangeFixture().build(tmp_path)
         identity,_=MagneticFixture().waiting_separation(app,plan)
         app.client.lifecycle.operations.dispatch_ready(identity)
-        app.client.lifecycle.runs.advance_ready(identity)
+        app.client.lifecycle.runs.prepare_ready_run(identity)
         app.close()
         restarted=OSApplicationFactory().build(context)
         try:

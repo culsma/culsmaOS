@@ -11,7 +11,7 @@ from culsma.runtime.executor import run
 from culsma_opentrons.integrations.culsma_os.providers import OpentronsSessionFactory
 from culsma_os.lifecycle_manager.models import ResidentHostSettings
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
+from culsma_os.lifecycle_manager.run.checkpoint import RunCheckpoint
 from tests.support.integration.resident_docking import ResidentDockingHarness, ObservedMotionFactory, ObservedMotionPort, DeviceFault
 
 
@@ -72,7 +72,7 @@ class ResidentProtocolHarness(ResidentDockingHarness):
     def checkpoint(self, run_id):
         with sqlite3.connect(f'file:{self.context.database_path}?mode=ro', uri=True) as connection:
             saved, = connection.execute('SELECT checkpoint FROM os_runs WHERE run_id=?', (run_id,)).fetchone()
-        return RuntimeCheckpointCodecInteractor().loads(saved)
+        return RunCheckpoint().loads(saved)
 
     def settled(self, run_id):
         self.wait(lambda: self.status(run_id)['status'] in {

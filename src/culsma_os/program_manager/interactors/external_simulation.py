@@ -11,10 +11,10 @@ from .workspace import WorkspaceCheckpointInteractor
 
 
 class ExternalSimulationHandoffInteractor:
-    def __init__(self, repository, tasks, report, host, snapshot, station_id, space):
+    def __init__(self, repository, tasks, material, host, snapshot, station_id, space):
         self.repository = repository
         self.tasks = tasks
-        self.report = report
+        self.material = material
         self.host = host
         self.codec = host.codec
         self.snapshot = snapshot
@@ -29,18 +29,21 @@ class ExternalSimulationHandoffInteractor:
     def continuation_id(self, handoff_id):
         return str(uuid5(NAMESPACE_URL, "culsma:simulation-continuation:" + handoff_id))
 
-    def source_material(self, run_id):
+    def get_source_material(self, run_id):
         record = self.tasks.get(run_id)
         if record.status != "completed":
             raise ValueError("EXTERNAL_SOURCE_NOT_COMPLETED")
-        material = self.report.result(run_id).user_result["os"].get("registered_material")
-        if material is None or material["mode"] != "simulation":
+        try:
+            material = self.material.get_registered_material(run_id)
+        except KeyError as error:
+            raise ValueError("EXTERNAL_SOURCE_SIMULATION_EVIDENCE_REQUIRED") from error
+        if material["mode"] != "simulation":
             raise ValueError("EXTERNAL_SOURCE_SIMULATION_EVIDENCE_REQUIRED")
         return record, material
 
     def begin(self, source_run_id, continuation, operation, sample_ids, return_bindings, observation_fields):
         station = self.station()
-        source, material = self.source_material(source_run_id)
+        source, material = self.get_source_material(source_run_id)
         if not isinstance(continuation, RunRequest) or continuation.setup_preferences is not None:
             raise ValueError("EXTERNAL_CONTINUATION_REQUEST_INVALID")
         if (not isinstance(operation, str) or not operation.strip()
@@ -117,7 +120,7 @@ class ExternalSimulationHandoffInteractor:
     def validate_source(self, request):
         if request["station"] != self.station():
             raise ValueError("EXTERNAL_STATION_CHANGED")
-        source, material = self.source_material(request["source_run_id"])
+        source, material = self.get_source_material(request["source_run_id"])
         if (source.revision != request["source_revision"]
                 or self.codec.fingerprint(material) != request["source_material_fingerprint"]):
             raise ValueError("EXTERNAL_SOURCE_CHANGED")
@@ -170,7 +173,7 @@ class ExternalSimulationHandoffInteractor:
         try:
             existing = self.tasks.get(run_id)
         except KeyError:
-            data, _ = self.host.restore(sealed)
+            data = self.host.decode_checkpoint(sealed)
             if data["scope_id"] != run_id:
                 raise ValueError("EXTERNAL_CONTINUATION_CHANGED")
             try:

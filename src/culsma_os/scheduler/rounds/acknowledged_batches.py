@@ -7,13 +7,13 @@ from culsma_os.device_manager.instruments import execution_models as instruments
 from culsma_os.device_manager.instruments.pipetting import models as pipetting
 from culsma_os.driver_framework.models import BatchOperation, ExecutionBatchIntent, MaterialExpectation, PlanContext, PreparedDevicePlan
 from culsma_os.event_journal.models import ExecutionEvidence
-from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
+from culsma.runtime.serialization import RuntimeCodec
 from culsma_os.system.layout.models import LabwareMoveIntent, ResolvedContainerRef, SpaceBinding
 
 
-class BatchStageCodec(RuntimeCheckpointCodecInteractor):
+class BatchStageCodec(RuntimeCodec):
     """Only these station action types may be restored from a recorded run."""
-    types = {**RuntimeCheckpointCodecInteractor.types, **{cls.__name__: cls for cls in (
+    types = {**RuntimeCodec.types, **{cls.__name__: cls for cls in (
         BatchOperation, ExecutionBatchIntent, MaterialExpectation, PlanContext,
         SpaceBinding, ResolvedContainerRef, LabwareMoveIntent,
         instruments.ProcessingMaterialVolume, instruments.EnvironmentCondition, instruments.ProcessingWaveIntent,

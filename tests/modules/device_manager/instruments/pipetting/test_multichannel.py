@@ -89,7 +89,7 @@ class TestMultichannelOS:
                 if len(calls)==4:raise KeyboardInterrupt('inside wave material transaction')
                 return original(*args)
             monkeypatch.setattr(repository,'commit_in_transaction',fail_after_three)
-        if crash_point=='resume': monkeypatch.setattr(app.client.lifecycle.operations.state,'mark_ready',crash)
+        if crash_point=='resume': monkeypatch.setattr(app.client.lifecycle.operations.state,'register_receipt',crash)
         try:
             with pytest.raises(KeyboardInterrupt):app.client.lifecycle.operations.dispatch_ready(run_id)
             assert app.client.lifecycle.evidence.find_evidence(pending.effect_id).outcome=='completed'

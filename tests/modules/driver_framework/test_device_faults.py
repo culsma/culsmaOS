@@ -4,8 +4,8 @@ import sqlite3
 import pytest
 from culsma_os.driver_framework.models import PlanContext, PreparedDevicePlan, ExecutionBatchIntent
 from culsma_os.driver_framework.interactors import NormalizedReceiptInteractor, DeviceFaultInteractor
-from culsma_os.program_manager.models import RunRecord
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
+from culsma_os.lifecycle_manager.run.context import RunRecord
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
 from culsma_os.program_manager.interactors.guidance import RunGuidanceInteractor
 HamiltonFaultMappingInteractor = pytest.importorskip('culsma_driver_hamilton.interactors.fault_interactor').HamiltonFaultMappingInteractor
 from culsma_driver_hamilton.simulation.models import SimulationError

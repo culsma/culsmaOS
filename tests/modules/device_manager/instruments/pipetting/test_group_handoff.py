@@ -5,7 +5,7 @@ from culsma.driver.stub import StubDriver
 from culsma.runtime.executor import run
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.models import RunRequest, PendingEffectGroup
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from tests.support.transfer_engine.plate96 import PlateFixture, BUFFER
 from tests.support.program_manager.hosted_semantics import HostedRuntimeFixture as HostedTestFixture
 from tests.support.transfer_engine.group_handoff import SOURCE, GroupFixture
@@ -72,7 +72,7 @@ def test_group_recovery_registers_saved_evidence(tmp_path,monkeypatch):
     plan,context,app=GroupFixture().build(tmp_path)
     run_id,pending=GroupFixture().pending(app,plan)
     def crash(*args):raise KeyboardInterrupt('after group facts before semantic resume')
-    monkeypatch.setattr(app.client.lifecycle.operations.state,'mark_ready',crash)
+    monkeypatch.setattr(app.client.lifecycle.operations.state,'register_receipt',crash)
     with pytest.raises(KeyboardInterrupt):app.client.lifecycle.operations.dispatch_ready(run_id)
     assert len(app.host.gateway.port.session.backend.receipts)==8
     app.close()
@@ -91,14 +91,14 @@ def test_group_recovery_registers_saved_evidence(tmp_path,monkeypatch):
 
 def test_legacy_group_checkpoint_stays_scalar(tmp_path):
     fixture=PlateFixture();plan=fixture.compile(SOURCE,tmp_path)
-    host=HostedRuntimeInteractor();data=host.codec.loads(host.create(plan,init_state(plan),'legacy'))
+    host=LanguageExecution();data=host.codec.loads(host.create(plan,init_state(plan),'legacy'))
     data['schema']=2;checkpoint=host.codec.dumps(data);seen=[];helper=HostedTestFixture()
     for _ in range(9):
-        checkpoint=host.advance(checkpoint);pending=host.pending(checkpoint)
+        checkpoint=host.prepare_next_action(checkpoint);pending=host.get_pending_action(checkpoint)
         if pending is None:break
         assert not isinstance(pending,PendingEffectGroup)
         seen.append(pending.effect_id);checkpoint=host.resume(checkpoint,helper.resolution(host,pending))
-    assert len(seen)==8 and host.result(checkpoint).ok
+    assert len(seen)==8 and host.get_result(checkpoint).ok
 
 
 @pytest.mark.integration

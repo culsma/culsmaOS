@@ -93,10 +93,10 @@ def test_saved_changes_do_not_mutate_execution_snapshot(workspace,tmp_path):
     from culsma_os.program_manager.repositories.sources import FileProgramSourceRepository
     from culsma_os.program_manager.interactors.source import ProgramSourceInteractor
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-    from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+    from culsma_os.lifecycle_manager.run.language import LanguageExecution
     _,owner,token=workspace
     old=owner.execute(token,FileWorkspaceRequest('create','protocol.culs',SOURCE))
-    source=ProgramSourceInteractor(FileProgramSourceRepository(owner.repository.root,tmp_path/'snapshots'),CompilationInteractor(),HostedRuntimeInteractor())
+    source=ProgramSourceInteractor(FileProgramSourceRepository(owner.repository.root,tmp_path/'snapshots'),CompilationInteractor(),LanguageExecution())
     first=source.capture_program('protocol.culs')
     assert source.inspect_snapshot(first,'protocol.culs')['valid']
     owner.execute(token,FileWorkspaceRequest('save','protocol.culs',SOURCE.replace('200uL','300uL'),old['revision']))
@@ -109,10 +109,10 @@ def test_language_syntax_errors_retain_parser_source_position(workspace,tmp_path
     from culsma_os.program_manager.repositories.sources import FileProgramSourceRepository
     from culsma_os.program_manager.interactors.source import ProgramSourceInteractor
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-    from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+    from culsma_os.lifecycle_manager.run.language import LanguageExecution
     _,owner,token=workspace
     owner.execute(token,FileWorkspaceRequest('create','bad.culs','let sample = ;'))
-    source=ProgramSourceInteractor(FileProgramSourceRepository(owner.repository.root,tmp_path/'snapshots'),CompilationInteractor(),HostedRuntimeInteractor())
+    source=ProgramSourceInteractor(FileProgramSourceRepository(owner.repository.root,tmp_path/'snapshots'),CompilationInteractor(),LanguageExecution())
     result=source.inspect_snapshot(source.capture_program('bad.culs'),'bad.culs')
     assert result['valid'] is False
     assert result['diagnostics'][0]['span']=={'line':1,'col':14}

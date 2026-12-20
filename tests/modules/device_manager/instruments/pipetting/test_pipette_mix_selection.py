@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.interactors.transfer_preparation import TransferPreparationInteractor
 
 
@@ -14,8 +14,8 @@ def test_driver_opt_in_executes_quantified_self_mix_without_changing_material(tm
     source.write_text('let s=tube(capacity=2mL,load=['
         f'content(kind=formulation,type=buffer,code="B"):200uL]); s << [s:{volume}uL];')
     compiled = CompilationInteractor().compile([source])
-    host = HostedRuntimeInteractor()
-    pending = host.pending(host.advance(host.create(compiled.plan, compiled.state, 'mix')))
+    host = LanguageExecution()
+    pending = host.get_pending_action(host.prepare_next_action(host.create(compiled.plan, compiled.state, 'mix')))
     device = SimpleNamespace(transfer_selection_capabilities=('pipette_mix',) if supported else ())
     preparation = SimpleNamespace(require_supported=lambda requirements, device: None)
     interactor = TransferPreparationInteractor(None, SimpleNamespace(get=lambda _: device),

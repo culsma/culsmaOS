@@ -47,6 +47,9 @@ class CulsmaOSCLI:
         for action in ("resume", "pause", "cancel", "status"):
             control = commands.add_parser(action, help=f"{action.title()} a saved OS run")
             control.add_argument("run_id")
+            if action == "status":
+                control.add_argument("--report", action="store_true",
+                                     help="Include the detailed run report (already included with --socket)")
             target = control.add_mutually_exclusive_group(required=True)
             target.add_argument("--host-db", type=Path)
             target.add_argument("--socket", type=Path)
@@ -309,7 +312,14 @@ class CulsmaOSCLI:
                                  args.artifacts_dir / "driver", args.station_id,
                                  workspace_config_path=args.workspace_config))
             try:
-                result = OSApplicationFactory().build_run_controller().execute(request)
+                applications = OSApplicationFactory()
+                if args.command == "status" and args.report:
+                    from contextlib import closing
+                    context = applications.saved_run_context(request.context)
+                    with closing(applications.build_run_inspector(context)) as inspector:
+                        result = inspector.execute(request)
+                else:
+                    result = applications.build_run_controller().execute(request)
             except (DriverLoadError, ValueError, OSError, KeyError) as error:
                 parser.exit(2, f"{error}\n")
             print(json.dumps(result, ensure_ascii=False, default=str))

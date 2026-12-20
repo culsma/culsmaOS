@@ -11,16 +11,16 @@ from culsma.runtime.executor import run
 from culsma.runtime.state import init_state
 from culsma_os.bootstrap import OSApplicationFactory
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
-from culsma_os.program_manager.interactors.preparation import PreparationInteractor
-from culsma_os.program_manager.interactors.run_state import RunStateInteractor
-from culsma_os.program_manager.interactors.runs import TaskInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.checkpoint import RunCheckpoint
+from culsma_os.lifecycle_manager.run.submission import InitialCheckpoint
+from culsma_os.lifecycle_manager.run.status import RunTransitions
+from culsma_os.lifecycle_manager.run.submission import RunSubmission
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.interactors.workspace import (
     ProgramWorkspaceCatalogInteractor, RunWorkspaceInteractor, WorkspaceCheckpointInteractor,
 )
 from culsma_os.program_manager.models import RunRequest, HostContractError, PendingEffectGroup, HostBuildContext
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
 from culsma_os.program_manager.repositories.workspace import FileWorkspaceCatalogRepository
 from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
 from culsma_os.program_manager.placement.program_profile import WorkspaceProfileInteractor
@@ -46,14 +46,14 @@ class WorkspaceFixture:
             profiles.append({'id': path.stem, 'program': path.name, 'bindings': bindings, 'routes': {}})
         path = directory/'workspaces.json'
         path.write_text(json.dumps({'schema': 'culsma_program_workspaces_v1', 'profiles': profiles}))
-        codec = RuntimeCheckpointCodecInteractor()
+        codec = RunCheckpoint()
         catalog = ProgramWorkspaceCatalogInteractor(FileWorkspaceCatalogRepository(path),
             CompilationInteractor(), WorkspaceProfileInteractor(), codec)
-        host = HostedRuntimeInteractor()
+        host = LanguageExecution()
         connection = sqlite3.connect(':memory:')
         repository = SqliteTaskRepository(connection)
-        tasks = TaskInteractor(repository, PreparationInteractor(host, catalog, WorkspaceCheckpointInteractor(codec)),
-            RunStateInteractor(repository, host, None))
+        tasks = RunSubmission(repository, InitialCheckpoint(host, catalog, WorkspaceCheckpointInteractor(codec)),
+            RunTransitions(repository, host, None))
         return paths, compiled, path, catalog, host, repository, tasks
 
 

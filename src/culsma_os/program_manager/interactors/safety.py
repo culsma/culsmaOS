@@ -22,7 +22,7 @@ class RunSafetyInteractor:
             return None
         if self.material.uncertainties(run_id):
             return None
-        if record.body_outcome == "succeeded" and (self.execution.pending(run_id) is not None or not self.execution.result(run_id).ok):
+        if record.body_outcome == "succeeded" and (self.execution.get_pending_action(run_id) is not None or not self.execution.get_result(run_id).ok):
             return None
         release_ids = ({self.conditions.release_id(activation) for activation in self.conditions.activations(run_id)}
                        if self.conditions is not None else set())

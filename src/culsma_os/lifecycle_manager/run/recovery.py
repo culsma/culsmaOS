@@ -1,7 +1,7 @@
 from dataclasses import dataclass, replace
 
 from culsma_os.scheduler.models import ExecutionRecoveryPort
-from culsma_os.program_manager.models import PendingEffectGroup
+from culsma_os.program_manager.models import HostContractError, PendingEffectGroup
 from culsma_os.event_journal.models import LogicalCompletion
 
 
@@ -50,18 +50,31 @@ class RunRecovery:
         self.settle_registered_attempts()
         return tuple(decisions)
 
-    def reconcile(self, run_id: str) -> RecoveryDecision:
+    def reconcile(self, run_id: str, *, prepare_restart: bool = False) -> RecoveryDecision:
+        """Isolate a failed host contract to this run, regardless of which action reads it."""
         if (self.finalization is not None and self.finalization.cancellation is not None
                 and self.finalization.cancellation.stopped_fault_requires_cancellation(run_id)):
             self.evidence.request_cancellation(run_id)
         if self.finalization is not None and self.evidence.cancellation_requested(run_id):
             return self.reconcile_finalization(run_id)
+        try:
+            if prepare_restart and self.scheduler is not None and not self.evidence.cancellation_requested(run_id):
+                review = self.scheduler.interrupted.prepare(run_id)
+                if review is not None:
+                    return RecoveryDecision(run_id, "wait", review.status)
+            return self.reconcile_execution(run_id)
+        except HostContractError as error:
+            return self.mark_reconciliation_required(run_id, str(error))
+
+    def reconcile_execution(self, run_id: str) -> RecoveryDecision:
         record = self.tasks.get(run_id)
         if record.status == 'awaiting_setup':
             setup = self.tasks.setup
             if setup is not None and setup.enabled():
                 try:
                     record = setup.recover_confirmation(run_id)
+                except HostContractError:
+                    raise
                 except (ValueError, RuntimeError, KeyError) as error:
                     self.state.note_blocked(run_id, str(error))
                     return RecoveryDecision(run_id, 'wait', str(error))
@@ -83,11 +96,7 @@ class RunRecovery:
     def resume(self, run_id, device_id):
         """Only explicit resume can request a new preparation or release a pause."""
         self.resources.system_state.restore_consumption(device_id, run_id=run_id)
-        if self.scheduler is not None and not self.evidence.cancellation_requested(run_id):
-            review = self.scheduler.interrupted.prepare(run_id)
-            if review is not None:
-                return review
-        self.reconcile(run_id)
+        self.reconcile(run_id, prepare_restart=True)
         record = self.tasks.get(run_id)
         return self.tasks.resume_dispatch(run_id) if record.status == "paused" else record
 
@@ -99,7 +108,7 @@ class RunRecovery:
     def reconcile_owned(self, run_id: str) -> RecoveryDecision:
         if self.motions is not None and not self.motions.reconcile(run_id):
             return RecoveryDecision(run_id, "wait", "MOTION_RECONCILIATION_REQUIRED")
-        pending = self.execution.pending(run_id)
+        pending = self.execution.get_pending_action(run_id)
         if pending is None or self.evidence.find_attempt(pending.effect_id) is None:
             settlement = self.reconcile_settlement(run_id)
             if settlement is not None:
@@ -139,7 +148,7 @@ class RunRecovery:
             completion = self.evidence.find_logical_completion(pending.effect_id)
             if completion is not None and self.logical is not None:
                 resolution = self.logical.complete(run_id, pending, completion.mode)
-                self.state.mark_ready(run_id, resolution)
+                self.state.register_receipt(run_id, resolution)
                 self.record_completion(pending.effect_id)
                 return RecoveryDecision(run_id, "continue", "LOGICAL_COMPLETION_REGISTERED")
             return RecoveryDecision(run_id, "queued", "NO_EXECUTION_INTENT")
@@ -151,7 +160,7 @@ class RunRecovery:
         self.material.bind(run_id, pending, evidence.mode)
         result = self.material.reconcile(pending, evidence)
         if result.ready:
-            return self.mark_ready_and_settle(run_id, result.resolution, attempt, evidence, "REGISTERED_EVIDENCE")
+            return self.register_receipt_and_settle(run_id, result.resolution, attempt, evidence, "REGISTERED_EVIDENCE")
         return self.mark_reconciliation_required(run_id, result.reason or "UNKNOWN")
 
     def reconcile_group(self, run_id: str, pending) -> RecoveryDecision:
@@ -160,7 +169,7 @@ class RunRecovery:
             if self.logical is not None and all(self.logical.is_no_action(m) for m in pending.members):
                 mode = getattr(self.execution.host, 'execution_mode', None) or 'simulation'
                 resolution = self.logical.complete_group(run_id, pending, mode)
-                self.state.mark_ready(run_id, resolution)
+                self.state.register_receipt(run_id, resolution)
                 self.record_completion(pending.effect_id)
                 return RecoveryDecision(run_id, "continue", "LOGICAL_GROUP_REGISTERED")
             return RecoveryDecision(run_id, "queued", "NO_EXECUTION_INTENT")
@@ -186,7 +195,7 @@ class RunRecovery:
         if not result.ready:
             return self.mark_reconciliation_required(run_id, result.reason or "GROUP_INCOMPLETE")
         aggregate = self.evidence.complete_group(attempt)
-        return self.mark_ready_and_settle(run_id, result.resolution, attempt, aggregate, "GROUP_REGISTERED_EVIDENCE")
+        return self.register_receipt_and_settle(run_id, result.resolution, attempt, aggregate, "GROUP_REGISTERED_EVIDENCE")
 
     def reconcile_collective_group(self, run_id: str, pending, attempt) -> RecoveryDecision:
         shared = self.evidence.find_evidence(pending.effect_id)
@@ -197,7 +206,7 @@ class RunRecovery:
         result = self.material.reconcile_collective_group(pending, evidences)
         if not result.ready:
             return self.mark_reconciliation_required(run_id, result.reason)
-        return self.mark_ready_and_settle(run_id, result.resolution, attempt, shared, "COLLECTIVE_REGISTERED_EVIDENCE")
+        return self.register_receipt_and_settle(run_id, result.resolution, attempt, shared, "COLLECTIVE_REGISTERED_EVIDENCE")
 
     def reconcile_wave_group(self, run_id: str, pending, attempt) -> RecoveryDecision:
         description = attempt.context["description"]
@@ -235,7 +244,7 @@ class RunRecovery:
         if not result.ready:
             return self.mark_reconciliation_required(run_id, result.reason)
         aggregate = self.evidence.complete_group(attempt)
-        return self.mark_ready_and_settle(run_id, result.resolution, attempt, aggregate, "WAVES_REGISTERED_EVIDENCE")
+        return self.register_receipt_and_settle(run_id, result.resolution, attempt, aggregate, "WAVES_REGISTERED_EVIDENCE")
 
     def mark_reconciliation_required(self, run_id, reason) -> RecoveryDecision:
         self.state.mark_reconciliation_required(run_id, reason)
@@ -245,8 +254,8 @@ class RunRecovery:
         if self.scheduler is not None:
             self.scheduler.record_completion(effect_id)
 
-    def mark_ready_and_settle(self, run_id, resolution, attempt, evidence, reason) -> RecoveryDecision:
-        self.state.mark_ready(run_id, resolution)
+    def register_receipt_and_settle(self, run_id, resolution, attempt, evidence, reason) -> RecoveryDecision:
+        self.state.register_receipt(run_id, resolution)
         self.record_completion(attempt.effect_id)
         self.resources.settle(attempt.attempt_id, evidence)
         return RecoveryDecision(run_id, "continue", reason)

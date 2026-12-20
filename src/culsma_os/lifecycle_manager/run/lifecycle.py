@@ -44,7 +44,7 @@ class RunLifecycle:
         if snapshot.execution_identity(self.reservations.station_id) != record.simulation_station:
             raise ValueError('EXTERNAL_STATION_CHANGED')
 
-    def advance_once(self, run_id):
+    def schedule_once(self, run_id):
         if not self.ready:
             raise ValueError("OS_NOT_STARTED")
         self.state.publish_pending_events()
@@ -61,7 +61,7 @@ class RunLifecycle:
             raise ValueError("OS_NOT_STARTED")
         for _ in range(10000):
             before = self.tasks.get(run_id)
-            record = self.advance_once(run_id)
+            record = self.schedule_once(run_id)
             if record.status not in {"ready", "waiting"} or record.revision == before.revision:
                 return record
         raise RuntimeError("OS_LIFECYCLE_GUARD")

@@ -118,7 +118,7 @@ class TestSeparation:
         ops=app.client.lifecycle.operations
         def crash(*args,**kwargs):raise KeyboardInterrupt('after saved separation receipt')
         monkeypatch.setattr(ops.material if point=='registration' else ops.state,
-            'reconcile' if point=='registration' else 'mark_ready',crash)
+            'reconcile' if point=='registration' else 'register_receipt',crash)
         try:
             with pytest.raises(KeyboardInterrupt):ops.dispatch_ready(identity)
             assert ops.evidence.find_evidence(pending.effect_id).outcome=='completed'
@@ -157,28 +157,28 @@ class TestSeparation:
         assert CentrifugeMethodBindingInteractor().bind(replace(intent,method_profile=None),{})==replace(intent,method_profile=None)
 
     def test_static_admission_without_centrifuge(self,tmp_path):
-        from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+        from culsma_os.lifecycle_manager.run.language import LanguageExecution
         plan=TransferMatrixFixture().compile(SOURCE,tmp_path)
-        diagnostics=HostedRuntimeInteractor(processing_capabilities={}).validate_plan(plan)
+        diagnostics=LanguageExecution(processing_capabilities={}).validate_plan(plan)
         assert any(d.code=='HOST_OPERATION_UNSUPPORTED' for d in diagnostics)
-        assert not HostedRuntimeInteractor(processing_capabilities={'centrifuge':{'rotor':{'labware':['loaded']}}}).validate_plan(plan)
+        assert not LanguageExecution(processing_capabilities={'centrifuge':{'rotor':{'labware':['loaded']}}}).validate_plan(plan)
 
     def test_device_free_queued_checkpoint_rechecked(self,tmp_path):
-        from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+        from culsma_os.lifecycle_manager.run.language import LanguageExecution
         plan=TransferMatrixFixture().compile(SOURCE,tmp_path)
-        submitted=HostedRuntimeInteractor().create(plan,init_state(plan),'queued')
-        worker=HostedRuntimeInteractor(processing_capabilities={})
-        rejected=worker.advance(submitted)
-        assert worker.pending(rejected) is None
-        result=worker.result(rejected)
+        submitted=LanguageExecution().create(plan,init_state(plan),'queued')
+        worker=LanguageExecution(processing_capabilities={})
+        rejected=worker.prepare_next_action(submitted)
+        assert worker.get_pending_action(rejected) is None
+        result=worker.get_result(rejected)
         assert not result.ok and any(d.code=='HOST_OPERATION_UNSUPPORTED' for d in result.diagnostics)
         assert not result.state.artifacts.get('material_state',{}).get('contents_states')
 
     def test_checkpoint_enum(self):
         from culsma.domains.separation import CentrifugeProgramOutput
-        from culsma_os.program_manager.interactors.codec import RuntimeCheckpointCodecInteractor
+        from culsma_os.lifecycle_manager.run.checkpoint import RunCheckpoint
         from culsma_os.program_manager.models import HostContractError
-        codec=RuntimeCheckpointCodecInteractor()
+        codec=RunCheckpoint()
         for value in CentrifugeProgramOutput:
             assert codec.loads(codec.dumps(value)) is value
         with pytest.raises(HostContractError):codec.decode({'t':'enum','c':'untrusted.module.Type','v':'PELLET'})

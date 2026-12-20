@@ -226,7 +226,7 @@ def test_dispatch_guard_rejects_a_confirmation_removed_after_runtime_preparation
         app.client.begin_setup(run_id, plan['fingerprint'])
         app.client.confirm_setup(run_id, plan['fingerprint'], True, 'simulation_fixture')
         # Reach the first hardware boundary without invoking the operation scheduler.
-        app.client.lifecycle.runs.advance_ready(run_id)
+        app.client.lifecycle.runs.prepare_ready_run(run_id)
         assert app.client.get_run(run_id).status=='waiting'
         setup = app.client.tasks.setup
         record = setup.get(run_id)

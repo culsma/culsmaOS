@@ -148,7 +148,7 @@ def test_position_registration_does_not_change_material(tmp_path):
         before = deepcopy(pending.before_material_state)
         motions = app.client.lifecycle.operations.motions
         assert motions.before_effect(identity, pending)
-        assert app.client.execution.pending(identity).before_material_state == before
+        assert app.client.execution.get_pending_action(identity).before_material_state == before
         with pytest.raises(KeyError): app.host.material.get(identity)
         assert motions.motion.positions()[0] == 1
         app.client.run_until_settled(identity)

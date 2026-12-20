@@ -84,8 +84,7 @@ class InterruptedBatch:
         if not stop or not stop.get('restart_candidate'):
             return False
         # The checkpoint is the commit boundary, even after a later dispatch.
-        data, _ = self.scheduler.execution.host.restore(self.scheduler.tasks.get(attempt.run_id).checkpoint)
-        confirmed = {r.effect_id for r in data['confirmed']}
+        confirmed = self.scheduler.execution.get_confirmed_ids(attempt.run_id)
         if not confirmed:
             return False
         manifest = attempt.context['description']['execution_batch']

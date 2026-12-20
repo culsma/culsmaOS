@@ -3,7 +3,7 @@ from culsma_os.auth.repository import SessionCredentialRepository
 from culsma_os.program_manager.interactors.console_program import ConsoleProgramInteractor
 from culsma_os.program_manager.interactors.source import ProgramSourceInteractor
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.repositories.sources import FileProgramSourceRepository
 from tests.support.paths import ROOT
 
@@ -19,7 +19,7 @@ class ProgramCommandFixture:
         self.calls = []
         self.failure = None
         self.resident = resident or self
-        self.source_interactor = ProgramSourceInteractor(self.sources,CompilationInteractor(),HostedRuntimeInteractor())
+        self.source_interactor = ProgramSourceInteractor(self.sources,CompilationInteractor(),LanguageExecution())
         self.interactor = ConsoleProgramInteractor(self.tokens,self.source_interactor,self.resident)
 
     def execute(self,payload):

@@ -23,7 +23,7 @@ from tests.support.transfer_engine.transfer_no_action import NoActionFixture
 
 def test_whole_surface_transfer_is_not_an_empty_liquid_movement(tmp_path):
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-    from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+    from culsma_os.lifecycle_manager.run.language import LanguageExecution
     from culsma_os.program_manager.interactors.transfer_intents import TransferIntentInteractor
 
     source = tmp_path / 'pick.culs'
@@ -32,8 +32,8 @@ def test_whole_surface_transfer_is_not_an_empty_liquid_movement(tmp_path):
         'let culture=tube(capacity=5mL); culture << [colony];'
     )
     program = CompilationInteractor().compile((source,))
-    host = HostedRuntimeInteractor()
-    pending = host.pending(host.advance(host.create(program.plan, program.state, 'colony-pick')))
+    host = LanguageExecution()
+    pending = host.get_pending_action(host.prepare_next_action(host.create(program.plan, program.state, 'colony-pick')))
 
     with pytest.raises(ValueError, match='^TRANSFER_SURFACE_PICKING_UNSUPPORTED$'):
         TransferIntentInteractor().resolve_execution(pending)
@@ -107,7 +107,7 @@ class TestTransferNoAction:
         ops=app.client.lifecycle.operations
         def crash(*args,**kwargs):raise KeyboardInterrupt('injected logical completion crash')
         if point=='logical_record':monkeypatch.setattr(ops.material,'reconcile_logical',crash)
-        elif point=='material_registration':monkeypatch.setattr(ops.state,'mark_ready',crash)
+        elif point=='material_registration':monkeypatch.setattr(ops.state,'register_receipt',crash)
         else:
             original=app.client.execution.host.resume
             def after_resume(*args,**kwargs):original(*args,**kwargs);crash()
@@ -140,7 +140,7 @@ class TestTransferNoAction:
                 if member.effect_id==pending.members[-1].effect_id:crash()
                 return original(identity,member,mode)
             monkeypatch.setattr(ops.logical,'complete',on_last)
-        elif point=='group_checkpoint':monkeypatch.setattr(ops.state,'mark_ready',crash)
+        elif point=='group_checkpoint':monkeypatch.setattr(ops.state,'register_receipt',crash)
         elif point=='missing_physical':
             # Crash after first physical receipt has been saved and registered.
             original_reconcile=ops.material.reconcile
@@ -184,7 +184,7 @@ class TestTransferNoAction:
                 if member.effect_id==pending.members[2].effect_id:crash()
                 return original(identity,member,mode)
             monkeypatch.setattr(ops.logical,'complete',after_two)
-        else:monkeypatch.setattr(ops.state,'mark_ready',crash)
+        else:monkeypatch.setattr(ops.state,'register_receipt',crash)
         try:
             with pytest.raises(KeyboardInterrupt):ops.dispatch_ready(run_id)
         finally:app.close()

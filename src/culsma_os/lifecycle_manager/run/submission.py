@@ -1,10 +1,10 @@
 from uuid import uuid4
-from dataclasses import replace
-from ..models import RunRequest
-from ..repositories.runs import TaskRepository
+from culsma_os.program_manager.models import RunRequest
+from .context import SemanticHostPort
+from culsma_os.lifecycle_manager.run.repository import TaskRepository
 
 
-class TaskInteractor:
+class RunSubmission:
     def __init__(self, repository: TaskRepository, preparation, state):
         self.repository, self.preparation, self.state = repository, preparation, state
         self.setup = None
@@ -31,7 +31,7 @@ class TaskInteractor:
                 self.setup.plan(run_id, setup_preferences)
             except ValueError as error:
                 # Persist a blocked preparation, never a ready run without a valid plan.
-                self.repository.save(replace(self.state.get(run_id), error=str(error)))
+                self.state.record_setup_error(run_id, error)
         return run_id
 
     def get(self, run_id):
@@ -57,3 +57,21 @@ class TaskInteractor:
 
     def mark_published(self, event_id):
         self.repository.mark_published(event_id)
+
+
+class InitialCheckpoint:
+
+    def __init__(self, host: SemanticHostPort, catalog=None, checkpoints=None):
+        self.host, self.catalog, self.checkpoints = host, catalog, checkpoints
+
+    def prepare(self, request: RunRequest, run_id: str) -> str:
+        errors = [d for d in request.plan.diagnostics if d.severity == "error"]
+        if errors:
+            raise ValueError("PROGRAM_DIAGNOSTICS_REJECTED")
+        workspace = self.catalog.resolve(request.plan) if self.catalog is not None else None
+        if request.workflow_simulation is None:
+            checkpoint = self.host.create(request.plan, request.state, run_id)
+        else:
+            checkpoint = self.host.create(request.plan, request.state, run_id,
+                                          workflow_simulation=request.workflow_simulation)
+        return self.checkpoints.attach(checkpoint, workspace) if workspace is not None else checkpoint

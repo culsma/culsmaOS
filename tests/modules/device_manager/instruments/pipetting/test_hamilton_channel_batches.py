@@ -104,8 +104,8 @@ with env(field=magnetic_rack) {
     try:
         compiled=CompilationInteractor().compile([source])
         assert not [d for d in [*compiled.semantic.diagnostics,*compiled.typed.diagnostics,*compiled.plan.diagnostics] if d.severity=='error'], [d.to_dict() for d in [*compiled.semantic.diagnostics,*compiled.typed.diagnostics,*compiled.plan.diagnostics]]
-        from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
-        assert not HostedRuntimeInteractor().validate_plan(compiled.plan),[d.to_dict() for d in HostedRuntimeInteractor().validate_plan(compiled.plan)]
+        from culsma_os.lifecycle_manager.run.language import LanguageExecution
+        assert not LanguageExecution().validate_plan(compiled.plan),[d.to_dict() for d in LanguageExecution().validate_plan(compiled.plan)]
         from culsma_os.program_manager.models import RunRequest
         app.client.start()
         run_id=app.client.submit_run(RunRequest(compiled.plan,compiled.state))

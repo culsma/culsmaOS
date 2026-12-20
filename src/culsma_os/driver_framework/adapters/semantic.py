@@ -1,19 +1,23 @@
-"""Adapt the existing language Driver interface to OS-owned execution records."""
+"""Expose OS effect handling through the public language contracts."""
+from culsma.driver.interface import (
+    DriverCapabilities, DriverCapabilityResult, DriverResult, DriverStepProposal,
+    GroupDriverResult, PreparedDriverStep, PreparedExecutionGroup,
+)
 
 
-class SemanticReplayDriver:
+class LanguageActionAdapter:
     def __init__(self, effects):
         self.effects = effects
 
-    def check(self, step):
-        return self.effects.check(step)
-
-    def execute(self, step):
-        return self.effects.execute(step)
-
     @property
-    def supports_group_execution(self):
-        return self.effects.supports_group_execution
+    def driver_capabilities(self) -> DriverCapabilities:
+        return self.effects.driver_capabilities
 
-    def execute_group(self, group):
+    def check_prepared(self, proposal: DriverStepProposal) -> DriverCapabilityResult:
+        return self.effects.check(proposal.driver_step)
+
+    def execute_prepared(self, prepared: PreparedDriverStep) -> DriverResult:
+        return self.effects.execute_prepared(prepared)
+
+    def execute_group(self, group: PreparedExecutionGroup) -> GroupDriverResult:
         return self.effects.execute_group(group)

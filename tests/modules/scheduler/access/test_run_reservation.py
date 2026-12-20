@@ -15,7 +15,7 @@ class TestRunReservation:
     def begin(self, app):
         app.client.start()
         run_id = app.client.submit_run(ProgramFixture.request())
-        app.client.lifecycle.runs.advance_ready(run_id)
+        app.client.lifecycle.runs.prepare_ready_run(run_id)
         return run_id
 
     def step(self, app, run_id):
@@ -104,7 +104,7 @@ try:
     app.client.start()
     run_id = app.client.submit_run(ProgramFixture.request())
     if sys.argv[2] == 'hold':
-        app.client.lifecycle.runs.advance_ready(run_id)
+        app.client.lifecycle.runs.prepare_ready_run(run_id)
         app.client.pause_run(run_id)
     else:
         app.client.run_until_settled(run_id)
@@ -284,7 +284,7 @@ class TestRunControl:
         app = factory.open(tmp_path)
         app.client.start()
         run_id = app.client.submit_run(ProgramFixture.request())
-        app.client.lifecycle.runs.advance_ready(run_id)
+        app.client.lifecycle.runs.prepare_ready_run(run_id)
         app.client.lifecycle.operations.dispatch_ready(run_id)
         app.client.pause_run(run_id)
         app.close()
@@ -342,7 +342,7 @@ cli.CulsmaOSCLI.main(sys.argv[1:])
         app = OSApplicationFactory().build(context)
         app.client.start()
         run_id = app.client.submit_run(ProgramFixture.request())
-        app.client.lifecycle.runs.advance_ready(run_id)
+        app.client.lifecycle.runs.prepare_ready_run(run_id)
         app.client.lifecycle.operations.dispatch_ready(run_id)
         app.client.pause_run(run_id)
         app.close()
@@ -412,7 +412,7 @@ class TestTerminalReservationRecovery:
         app = factory.open(tmp_path)
         app.client.start()
         run_id = app.client.submit_run(ProgramFixture.request())
-        app.client.lifecycle.runs.advance_ready(run_id)
+        app.client.lifecycle.runs.prepare_ready_run(run_id)
         app.client.lifecycle.operations.dispatch_ready(run_id)
         def crash(*args):
             raise KeyboardInterrupt('parent released, cancellation not checkpointed')

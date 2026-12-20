@@ -21,7 +21,7 @@ class TestMainChain:
                     raise RuntimeError("interrupted checkpoint write")
 
                 if point == "checkpoint":
-                    patch.setattr(operations.state, "mark_ready", interrupt)
+                    patch.setattr(operations.state, "register_receipt", interrupt)
                 else:
                     patch.setattr(operations.resource, "settle", interrupt)
                 interrupted = app.client.run_until_settled(run_id)
@@ -32,7 +32,7 @@ class TestMainChain:
             resumed = app.client.resume_run(run_id)
             assert resumed.run_id == run_id
             assert resumed.status == ("ready" if point == "checkpoint" else "waiting")
-            assert len(app.client.execution.host.restore(resumed.checkpoint)[0]["confirmed"]) == 1
+            assert len(app.client.execution.host.decode_checkpoint(resumed.checkpoint)["confirmed"]) == 1
             assert not operations.resource.occupied()
             assert operations.repository.connection.execute(
                 "SELECT status FROM os_operations WHERE run_id=?", (run_id,)
@@ -94,8 +94,8 @@ class TestMainChain:
             app.client.start()
             run_id = app.client.submit_run(ProgramFixture.request())
             lifecycle = app.client.lifecycle
-            record = lifecycle.runs.advance_ready(run_id)
-            pending = lifecycle.operations.execution.pending(run_id)
+            record = lifecycle.runs.prepare_ready_run(run_id)
+            pending = lifecycle.operations.execution.get_pending_action(run_id)
             lifecycle.operations.dispatch_ready(run_id)
             evidence = lifecycle.operations.evidence.find_evidence(pending.effect_id)
             lifecycle.operations.evidence.ingest(evidence)
@@ -116,7 +116,7 @@ class TestMainChain:
         app.client.start()
         run_id = app.client.submit_run(ProgramFixture.request())
         lifecycle = app.client.lifecycle
-        lifecycle.runs.advance_ready(run_id)
+        lifecycle.runs.prepare_ready_run(run_id)
 
         def crash(*args):
             raise KeyboardInterrupt("process crash after intent")
@@ -146,12 +146,12 @@ class TestMainChain:
         app.client.start()
         run_id = app.client.submit_run(ProgramFixture.request())
         lifecycle = app.client.lifecycle
-        lifecycle.runs.advance_ready(run_id)
+        lifecycle.runs.prepare_ready_run(run_id)
 
         def crash(*args):
             raise KeyboardInterrupt("checkpoint save crash")
 
-        monkeypatch.setattr(lifecycle.operations.state, "mark_ready", crash)
+        monkeypatch.setattr(lifecycle.operations.state, "register_receipt", crash)
         with pytest.raises(KeyboardInterrupt):
             lifecycle.operations.dispatch_ready(run_id)
         assert len(factory.ports[0].executions) == 1
@@ -177,7 +177,7 @@ class TestMainChain:
         try:
             run_id = app.client.submit_run(ProgramFixture.request())
             lifecycle = app.client.lifecycle
-            lifecycle.runs.advance_ready(run_id)
+            lifecycle.runs.prepare_ready_run(run_id)
             monkeypatch.setattr(
                 lifecycle.operations.space,
                 "validate_snapshot",
@@ -209,7 +209,7 @@ class TestMainChain:
         try:
             run_id = app.client.submit_run(ProgramFixture.request())
             lifecycle = app.client.lifecycle
-            lifecycle.runs.advance_ready(run_id)
+            lifecycle.runs.prepare_ready_run(run_id)
             execute = app.host.gateway.port.execute
 
             def wrong(plan, attempt_id):

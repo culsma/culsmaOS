@@ -7,7 +7,7 @@ import pytest
 from culsma.driver.stub import StubDriver
 from culsma.runtime.executor import run
 from culsma.runtime.state import init_state
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from culsma_os.program_manager.models import HostContractError
 from culsma_os.program_manager.placement.address_bindings import WorkspaceAddressBindings
 from culsma_os.program_manager.repositories.address_bindings import SqliteSpaceRepository
@@ -57,7 +57,7 @@ class TestCarrierCompatibility:
     @pytest.mark.parametrize('status',['completed','skipped','waiting'])
     def test_initial_state_and_checkpoint_contract(self,tmp_path,status):
         plan,_,_,_=CarrierCompatibilityFixture().build(tmp_path)
-        host=HostedRuntimeInteractor();state=init_state(plan)
+        host=LanguageExecution();state=init_state(plan)
         state.step_status[next(iter(state.step_status))]=status
         with pytest.raises(HostContractError,match='HOST_INITIAL_STATE_NOT_FRESH'):host.create(plan,state,'new-run')
         for field in ('locks','history'):
@@ -68,11 +68,11 @@ class TestCarrierCompatibility:
         assert data['carrier_contract']==1
         for invalid in (999,True,{},None):
             data['carrier_contract']=invalid
-            with pytest.raises(HostContractError,match='HOST_CHECKPOINT_LANGUAGE_CONTRACT_UNSUPPORTED'):host.restore(host.codec.dumps(data))
+            with pytest.raises(HostContractError,match='HOST_CHECKPOINT_LANGUAGE_CONTRACT_UNSUPPORTED'):host.decode_checkpoint(host.codec.dumps(data))
         data.pop('carrier_contract')
-        assert host.restore(host.codec.dumps(data))[0]['plan']==plan
+        assert host.decode_checkpoint(host.codec.dumps(data))['plan']==plan
         data['plan']=replace(plan,plans=[])
-        with pytest.raises(HostContractError,match='HOST_CHECKPOINT_PLAN_MISMATCH'):host.restore(host.codec.dumps(data))
+        with pytest.raises(HostContractError,match='HOST_CHECKPOINT_PLAN_MISMATCH'):host.decode_checkpoint(host.codec.dumps(data))
 
     def test_new_binding_changes_revision_when_only_instance_changes(self,tmp_path):
         _,state,steps,space=CarrierCompatibilityFixture().build(tmp_path,

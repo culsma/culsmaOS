@@ -24,8 +24,8 @@ class WholePlateFixture:
     def pending(self, app, plan):
         app.client.start()
         run_id=app.client.submit_run(RunRequest(plan,init_state(plan)))
-        app.client.lifecycle.runs.advance_ready(run_id)
-        return run_id,app.client.execution.pending(run_id)
+        app.client.lifecycle.runs.prepare_ready_run(run_id)
+        return run_id,app.client.execution.get_pending_action(run_id)
 
     def volumes(self, app, run_id):
         state=app.client.lifecycle.operations.material.get(run_id)[1]

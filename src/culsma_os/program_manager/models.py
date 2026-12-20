@@ -20,50 +20,6 @@ class RunRequest:
     workflow_simulation: dict | None = field(default=None, kw_only=True)
 
 
-@dataclass(frozen=True)
-class RunRecord:
-    run_id: str
-    status: str
-    checkpoint: str
-    revision: int = 0
-    error: str | None = None
-    body_outcome: str | None = None
-    body_error: str | None = None
-    faults: tuple[dict, ...] = ()
-    simulation_station: dict[str, str] | None = None
-
-    @property
-    def simulation_only(self) -> bool:
-        return self.simulation_station is not None
-
-
-class SemanticHostPort(Protocol):
-
-    def create(self, plan, state, scope_id, *, workflow_simulation=None) -> str: ...
-
-    def advance(self, checkpoint: str) -> str: ...
-
-    def resume(self, checkpoint: str, resolution) -> str: ...
-
-    def pending(self, checkpoint: str): ...
-
-    def restore(self, checkpoint: str): ...
-
-    def result(self, checkpoint: str): ...
-
-    def resume_batch(self, checkpoint: str, confirmations): ...
-
-    def batch_applied(self, checkpoint: str, effect_ids: tuple[str, ...]) -> bool: ...
-
-
-@dataclass(frozen=True)
-class RunStateEvent:
-    event_id: str
-    run_id: str
-    status: str
-    revision: int
-
-
 class OperationPreflightPort(Protocol):
     def preflight(self, pending, space, device, scope_id, allocation_steps, physical_positions=None): ...
 
@@ -98,6 +54,10 @@ class PendingEffect:
     before_material_state: dict[str, Any]
     declaration_base_fingerprint: str | None = None
     in_place_outputs: dict[str, tuple[str, str, str]] | None = None
+
+    @property
+    def step_id(self) -> str:
+        return self.prepared.runtime_step.step_id
 
     def physical_id(self, logical_id):
         output = (self.in_place_outputs or {}).get(logical_id)
@@ -194,10 +154,6 @@ class HostedRunResult(RunResult):
     @property
     def ok(self):
         return self.settled and super().ok
-
-
-class HostedEffectPending(Exception):
-    pass
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ from tests.support.paths import ROOT
 
 def test_setup_planning_and_persistence_stay_in_existing_owning_modules():
     paths = {
-        'program_manager/interactors/setup.py': 'RunSetupInteractor',
+        'lifecycle_manager/run/setup.py': 'RunSetup',
         'program_manager/interactors/setup_requirements.py': 'SetupRequirementsInteractor',
         'program_manager/interactors/setup_command.py': 'RunSetupCommandInteractor',
         'program_manager/repositories/setup.py': 'SqliteRunSetupRepository',
@@ -34,7 +34,7 @@ def test_runtime_and_all_device_dispatch_paths_share_the_setup_gate():
                    for n in ast.walk(method)), name
     guard=next(n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name=='dispatch_guard')
     assert any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='require_dispatch' for n in ast.walk(guard))
-    assert 'require_dispatch(run_id)' in (source/'program_manager/interactors/execution.py').read_text()
+    assert 'require_dispatch(run_id)' in (source/'lifecycle_manager/run/host.py').read_text()
 
 
 def test_shared_setup_uses_fixed_authorization_and_thin_transport_adapters():
@@ -66,8 +66,8 @@ def test_simulation_initial_loading_is_a_generic_optional_device_port():
     request = next(n for n in models.body if isinstance(n, ast.ClassDef) and n.name == 'SimulationLoadingRequest')
     fields = {n.target.id for n in request.body if isinstance(n, ast.AnnAssign)}
     assert fields == {'run_id', 'configuration_revision', 'plan_fingerprint', 'loadout', 'supplies'}
-    setup = ast.parse((source/'program_manager/interactors/setup.py').read_text())
-    cls = next(n for n in setup.body if isinstance(n, ast.ClassDef) and n.name == 'RunSetupInteractor')
+    setup = ast.parse((source/'lifecycle_manager/run/setup.py').read_text())
+    cls = next(n for n in setup.body if isinstance(n, ast.ClassDef) and n.name == 'RunSetup')
     calls = {method.name: {ast.unparse(n.func) for n in ast.walk(method) if isinstance(n, ast.Call)}
              for method in cls.body if isinstance(method, ast.FunctionDef)}
     for name in ('plan', 'plan_restart'):
@@ -75,7 +75,7 @@ def test_simulation_initial_loading_is_a_generic_optional_device_port():
         assert 'self.device.prepare_simulation_loading' not in calls[name]
     for name in ('save_plan', 'require_dispatch'):
         assert 'self.device.prepare_simulation_loading' in calls[name]
-    for path in ('device_manager/interactors.py', 'device_manager/models.py', 'program_manager/interactors/setup.py'):
+    for path in ('device_manager/interactors.py', 'device_manager/models.py', 'lifecycle_manager/run/setup.py'):
         tree = ast.parse((source/path).read_text())
         imports = [n.module or '' for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
         assert not any(i.startswith(('culsma_driver_hamilton', 'culsma_opentrons')) for i in imports)

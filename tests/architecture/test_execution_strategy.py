@@ -31,9 +31,9 @@ class TestRunExecutionArchitecture:
     def test_lifecycle_delegates_advancement_without_selecting_a_mode(self):
         tree = ast.parse((SRC / "lifecycle_manager/run/lifecycle.py").read_text())
         lifecycle = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "RunLifecycle")
-        advance = next(node for node in lifecycle.body if isinstance(node, ast.FunctionDef) and node.name == "advance_once")
+        advance = next(node for node in lifecycle.body if isinstance(node, ast.FunctionDef) and node.name == "schedule_once")
         calls = [node.func for node in ast.walk(advance) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
-        assert not any(call.attr in {"dispatch_ready", "advance_ready", "prepare_batch"} for call in calls)
+        assert not any(call.attr in {"dispatch_ready", "prepare_ready_run", "prepare_batch"} for call in calls)
         assert sum(call.attr == "execute" and isinstance(call.value, ast.Attribute)
                    and call.value.attr == "run_execution" for call in calls) == 1
 

@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 import culsma
 from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.program_manager.interactors.actions import ProgramAdmission
 from culsma.pipeline.plan_nodes import PlanStepTree
 
 
@@ -33,7 +33,7 @@ def summarize_requirements(steps):
 def compile_case(source):
     compiled = CompilationInteractor().compile([source])
     steps = [s for p in compiled.plan.plans for s in PlanStepTree.leaves(p.steps)]
-    diagnostics = HostedRuntimeInteractor().validate_plan(compiled.plan)
+    diagnostics = ProgramAdmission().validate_plan(compiled.plan)
     by_id = {s.step_id:s for s in steps}
     return {
         'operations': dict(Counter(s.op for s in steps)),

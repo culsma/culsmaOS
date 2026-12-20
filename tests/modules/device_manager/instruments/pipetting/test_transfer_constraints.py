@@ -42,10 +42,10 @@ class TestTransferConstraints:
         plan,_,app=PCRFixture().build(tmp_path)
         try:
             app.client.start();identity=app.client.submit_run(RunRequest(plan,init_state(plan)))
-            app.client.lifecycle.runs.advance_ready(identity)
-            pending=app.client.execution.pending(identity)
+            app.client.lifecycle.runs.prepare_ready_run(identity)
+            pending=app.client.execution.get_pending_action(identity)
             from culsma_os.transfer_engine.models import TransferRequest
-            prepared=app.client.lifecycle.operations.transfer.prepare(TransferRequest(identity,pending,app.client.execution.allocations(identity)))
+            prepared=app.client.lifecycle.operations.transfer.prepare(TransferRequest(identity,pending,app.client.execution.get_allocations(identity)))
             assert prepared.intent.requirements==('high_precision','low_carryover')
             methods=prepared.description['constraint_resolution']
             assert [m['requirement'] for m in methods]==list(prepared.intent.requirements)
@@ -90,3 +90,48 @@ class TestTransferConstraints:
             assert not restarted.host.gateway.port.session.backend.protocol.commands()
         finally:restarted.close()
 
+
+
+@pytest.mark.parametrize("target", ["source", "target"])
+def test_standard_requirements_bound_once_to_selected_intent(tmp_path, target, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from culsma.driver.interface import RequirementCapability
+    from culsma_os.lifecycle_manager.run.language import LanguageExecution
+    from culsma_os.program_manager.interactors.compilation import CompilationInteractor
+    from culsma_os.program_manager.interactors.transfer_preparation import TransferPreparationInteractor
+    from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
+
+    source = tmp_path / "input.culs"
+    source.write_text(TransferMatrixFixture().source(
+        f"{target} << [source:50uL] with constraint(ConstraintRequirement.LOW_CARRYOVER);"))
+    compiled = CompilationInteractor().compile([source])
+    host = LanguageExecution()
+    pending = host.get_pending_action(host.prepare_next_action(host.create(compiled.plan, compiled.state, "test")))
+    device = SimpleNamespace(transfer_selection_capabilities=("pipette_mix",), transfer_requirements=("low_carryover",))
+    preparation = TransferPreparationInteractor(None, SimpleNamespace(get=lambda _: device), None, "test")
+    decode = Mock(wraps=RequirementCapability.resolve_standard)
+    monkeypatch.setattr(RequirementCapability, "resolve_standard", decode)
+    decision = preparation.resolve_execution(pending)
+    assert decision.intent.requirements == ("low_carryover",)
+    assert (getattr(decision.intent, "selection_kind", None) == "pipette_mix") == (target == "source")
+    decode.assert_called_once()
+    device.transfer_requirements = ()
+    with pytest.raises(ValueError, match="TRANSFER_CONSTRAINT_UNSUPPORTED"):
+        preparation.resolve_execution(pending)
+
+
+@pytest.mark.integration
+def test_partial_method_is_not_advertised_as_supported(tmp_path):
+    from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
+    fixture = TransferMatrixFixture()
+    plan = fixture.compile(fixture.source(
+        "target << [source:50uL] with constraint(ConstraintRequirement.ASEPTIC);"), tmp_path)
+    app = OSApplicationFactory().build(fixture.context(tmp_path, plan))
+    try:
+        result = app.execute(plan, init_state(plan))
+        assert not result.ok
+        assert 'TRANSFER_CONSTRAINT_UNSUPPORTED' in ' '.join(d.message for d in result.diagnostics)
+        assert not app.host.gateway.port.session.backend.protocol.commands()
+    finally:
+        app.close()

@@ -1,9 +1,10 @@
 import sqlite3
 import pytest
-from culsma_os.program_manager.interactors.setup import RunSetupRequestInteractor
+from culsma_os.lifecycle_manager.run.setup import RunSetupRequestInteractor
 from culsma_os.program_manager.repositories.setup import SqliteRunSetupRepository
-from culsma_os.program_manager.repositories.runs import SqliteTaskRepository
-from culsma_os.program_manager.models import ResidentCommand, RunRecord
+from culsma_os.lifecycle_manager.run.repository import SqliteTaskRepository
+from culsma_os.program_manager.models import ResidentCommand
+from culsma_os.lifecycle_manager.run.context import RunRecord
 
 
 def test_missing_plan_has_an_explicit_availability_with_real_persistence(tmp_path):

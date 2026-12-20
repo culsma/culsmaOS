@@ -1,7 +1,8 @@
 from uuid import uuid4
 from dataclasses import replace
 from culsma_os.device_manager.instruments.plate_transport.receipts import MovementReceipt
-from culsma_os.program_manager.models import PendingEffectGroup, RunRecord
+from culsma_os.program_manager.models import PendingEffectGroup
+from .models import ScheduledRun
 from culsma_os.driver_framework.models import GroupGatewayPort
 from culsma_os.device_manager.instruments.pipetting.models import TransferRequest
 from .models import OperationRequest, OperationConditionPort
@@ -22,10 +23,10 @@ class RunSchedulerInteractor:
         self.device, self.evidence = device, evidence
         self.session_runs = set()
 
-    def advance_ready(self, run_id):
+    def prepare_ready_run(self, run_id):
         record = self.tasks.get(run_id)
         if record.status != "ready" or self.reservations is None:
-            return self.execution.advance(run_id)
+            return self.execution.prepare_dispatch(run_id)
         try:
             self.reservations.acquire(run_id)
             with self.reservations.run_guard(run_id):
@@ -37,7 +38,7 @@ class RunSchedulerInteractor:
                     except ValueError as error:
                         return self.execution.state.mark_failed(run_id, f"SESSION_CONSUMPTION_STALE: {error}")
                     self.session_runs.add(run_id)
-                return self.execution.advance(run_id)
+                return self.execution.prepare_dispatch(run_id)
         except ResourceConflict as error:
             return self.tasks.note_blocked(run_id, str(error))
 
@@ -85,7 +86,7 @@ class OperationSchedulerInteractor:
         self.repository.set_status(effect_id, "completed")
 
     def dispatch_ready(self, run_id):
-        if self.execution.status(run_id) != "waiting":
+        if self.execution.get_status(run_id) != "waiting":
             return
         reservations = self.resource.reservations
         if reservations is None:
@@ -93,13 +94,13 @@ class OperationSchedulerInteractor:
         try:
             reservations.acquire(run_id)
             with reservations.run_guard(run_id):
-                if self.execution.status(run_id) == "waiting":
+                if self.execution.get_status(run_id) == "waiting":
                     return self.dispatch_owned(run_id)
         except ResourceConflict:
             return
 
     def dispatch_owned(self, run_id):
-        pending = self.execution.pending(run_id)
+        pending = self.execution.get_pending_action(run_id)
         if pending is None:
             return
         try:
@@ -127,7 +128,7 @@ class OperationSchedulerInteractor:
             planner = self.planners.get(operation)
             if planner is None:
                 raise ValueError("OS_OPERATION_PLANNER_UNAVAILABLE")
-            plan = planner.prepare(OperationPreparationRequest(run_id, pending, self.execution.allocations(run_id)))
+            plan = planner.prepare(OperationPreparationRequest(run_id, pending, self.execution.get_allocations(run_id)))
             self.material.bind(run_id, pending, plan.context.mode)
             attempt_id = str(uuid4())
             permit = self.resource.begin(plan, attempt_id)
@@ -151,7 +152,7 @@ class OperationSchedulerInteractor:
                 evidence = self.resource.system_state.apply(self.evidence.normalize(attempt, payload))
             result = self.material.reconcile(pending, evidence)
             if result.ready:
-                self.state.mark_ready(run_id, result.resolution)
+                self.state.register_receipt(run_id, result.resolution)
                 self.record_completion(pending.effect_id)
             elif evidence.outcome == "rejected":
                 self.state.mark_failed(run_id, "DEVICE_REJECTED")
@@ -175,7 +176,7 @@ class OperationSchedulerInteractor:
     def dispatch_no_action(self, run_id, pending):
         try:
             resolution = self.logical.complete(run_id, pending, self.device.get(self.transfer.device_id).mode)
-            self.state.mark_ready(run_id, resolution)
+            self.state.register_receipt(run_id, resolution)
             self.record_completion(pending.effect_id)
         except Exception as error:
             self.state.mark_reconciliation_required(run_id, f"LOGICAL_COMPLETION_PENDING: {error}")
@@ -198,7 +199,7 @@ class GroupOperationInteractor:
         try:
             reservations.acquire(run_id)
             with reservations.run_guard(run_id):
-                if self.execution.status(run_id) == "waiting":
+                if self.execution.get_status(run_id) == "waiting":
                     return self.dispatch_owned(run_id, pending)
         except ResourceConflict:
             return
@@ -214,7 +215,7 @@ class GroupOperationInteractor:
                 return self.dispatch_no_action(run_id, pending)
             physical_pending = replace(pending, members=physical,
                 source_member_ids=tuple(m.prepared.runtime_step.step_id for m in physical))
-            plan = self.transfer.prepare_group(TransferRequest(run_id, physical_pending, self.execution.allocations(run_id),
+            plan = self.transfer.prepare_group(TransferRequest(run_id, physical_pending, self.execution.get_allocations(run_id),
                 contains_logical_members=len(physical) != len(pending.members)))
             if len(physical) != len(pending.members) and (plan.waves or plan.vendor_plan is not None):
                 raise ValueError("TRANSFER_MIXED_COLLECTIVE_PROFILE_UNSUPPORTED")
@@ -270,7 +271,7 @@ class GroupOperationInteractor:
             if not result.ready:
                 self.state.mark_reconciliation_required(run_id, result.reason)
                 return
-            self.state.mark_ready(run_id, result.resolution)
+            self.state.register_receipt(run_id, result.resolution)
             self.repository.set_status(pending.effect_id, "completed")
             self.resource.settle(attempt_id, aggregate)
         except Exception as error:
@@ -295,7 +296,7 @@ class GroupOperationInteractor:
         if not result.ready:
             self.state.mark_reconciliation_required(run_id, result.reason or "COLLECTIVE_UNKNOWN")
             return
-        self.state.mark_ready(run_id, result.resolution)
+        self.state.register_receipt(run_id, result.resolution)
         self.repository.set_status(pending.effect_id, "completed")
         self.resource.settle(attempt.attempt_id, shared)
 
@@ -331,7 +332,7 @@ class GroupOperationInteractor:
             self.state.mark_reconciliation_required(run_id, result.reason)
             return
         aggregate = self.evidence.complete_group(attempt)
-        self.state.mark_ready(run_id, result.resolution)
+        self.state.register_receipt(run_id, result.resolution)
         self.repository.set_status(pending.effect_id, "completed")
         self.resource.settle(attempt.attempt_id, aggregate)
 
@@ -339,7 +340,7 @@ class GroupOperationInteractor:
     def dispatch_no_action(self, run_id, pending):
         try:
             resolution = self.logical.complete_group(run_id, pending, self.device.get(self.transfer.device_id).mode)
-            self.state.mark_ready(run_id, resolution)
+            self.state.register_receipt(run_id, resolution)
             self.repository.set_status(pending.effect_id, "completed")
         except Exception as error:
             self.state.mark_reconciliation_required(run_id, f"LOGICAL_GROUP_COMPLETION_PENDING: {error}")
@@ -396,7 +397,7 @@ class MotionSchedulerInteractor:
                 continue
             try:
                 revision, positions = self.motion.positions()
-                allocations = self.execution.allocations(run_id)
+                allocations = self.execution.get_allocations(run_id)
                 intents, _ = self.motion.project_routes(pending, allocations, positions, revision, routes, start=ordinal)
                 layout = self.space.bind(run_id, pending.physical_material_state(), allocations)
             except Exception as error:
@@ -541,7 +542,7 @@ class RunExecution:
     def execute(self, run_id):
         record = self.tasks.get(run_id)
         if record.status == 'ready':
-            record = self.runs.advance_ready(run_id)
+            record = self.runs.prepare_ready_run(run_id)
         if record.status != 'waiting':
             return record
         reservations = self.resource.reservations
@@ -568,8 +569,8 @@ class RunExecution:
         members = tuple(m for unit in units for m in (unit.members if isinstance(unit, PendingEffectGroup) else (unit,)))
         first = members[0]
         ops = self.operations
-        allocations = self.execution.allocations(run_id)
-        initial_material = self.execution.batch_initial_material(members)
+        allocations = self.execution.get_allocations(run_id)
+        initial_material = self.execution.build_initial_material(members)
         layout = ops.space.bind(run_id, initial_material, allocations)
         snapshot = ops.device.get(ops.transfer.device_id)
         base = ops.transfer.prepare_context(run_id, layout, snapshot,
@@ -642,7 +643,7 @@ class RunExecution:
                 self.resource.abandon_preparation(permit)
             return self.state.mark_preparation_failed(run_id, error, 'BATCH_PREPARATION_REJECTED')
 
-    def reconcile(self, run_id: str) -> RunRecord | None:
+    def reconcile(self, run_id: str) -> ScheduledRun | None:
         attempt = self.root_attempt(run_id)
         if attempt is None:
             return None
@@ -724,7 +725,7 @@ class RunExecution:
     def register_units(self, run_id, units, facts):
         resolutions = self.resolve_units(run_id, units, facts)
         record = self.state.register_batch(run_id, units, resolutions)
-        return self.execution.advance(run_id) if record.status == 'ready' else record
+        return self.execution.prepare_dispatch(run_id) if record.status == 'ready' else record
 
     def resolve_units(self, run_id, units, facts):
         """Apply each confirmed result once without advancing the runner."""

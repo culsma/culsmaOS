@@ -162,8 +162,8 @@ def test_processing_inside_context_reaches_intent_validation(tmp_path, body, exp
     """Scope metadata must not reject otherwise valid processing operations."""
     from culsma.driver.base import DriverResult
     from culsma.runtime.executor import run
-    from culsma_os.driver_framework.adapters.semantic import SemanticReplayDriver
-    from culsma_os.program_manager.interactors.replay import ReplayEffectInteractor
+    from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
+    from culsma_os.lifecycle_manager.run.actions import RunActions
     from culsma_os.program_manager.interactors.processing_intents import ThermalHoldPreparationInteractor
     from culsma_os.program_manager.interactors.separation_intents import AgitationPreparationInteractor
     from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
@@ -171,10 +171,11 @@ def test_processing_inside_context_reaches_intent_validation(tmp_path, body, exp
 
     intents = []
 
-    class IntentCollector(ReplayEffectInteractor):
-        def execute(self, step):
+    class IntentCollector(RunActions):
+        def execute_prepared(self, request):
+            step = request.driver_step
             if step.op in {'env_hold', 'agit'}:
-                pending = self.prepare_effect(step)
+                pending = self.prepare_effect(request)
                 assert pending.prepared.runtime_step.gate['separation_scopes']
                 planner = ThermalHoldPreparationInteractor() if step.op == 'env_hold' else AgitationPreparationInteractor()
                 intents.append(planner.resolve_intent(pending))
@@ -182,8 +183,8 @@ def test_processing_inside_context_reaches_intent_validation(tmp_path, body, exp
 
     plan = TransferMatrixFixture().compile(BASE + 'with sep(sample=s,program=centrifuge_program(drive=500g)) {' + body + '}', tmp_path)
     state = init_state(plan)
-    effects = IntentCollector({'plan': plan, 'scope_id': 'test-scope', 'confirmed': [], 'schema': 3}, state, None)
-    result = run(plan, SemanticReplayDriver(effects), state)
+    effects = IntentCollector({'plan': plan, 'scope_id': 'test-scope', 'confirmed': [], 'schema': 3}, None)
+    result = run(plan, LanguageActionAdapter(effects), state)
     assert result.ok, result.diagnostics
     assert [type(intent).__name__ for intent in intents] == [expected]
 

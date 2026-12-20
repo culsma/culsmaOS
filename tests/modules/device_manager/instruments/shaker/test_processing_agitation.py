@@ -155,7 +155,7 @@ class TestAgitationProcessing:
         identity, pending = AgitationFixture().waiting_shake(app, plan)
         ops = app.client.lifecycle.operations
         def crash(*args, **kwargs): raise KeyboardInterrupt('after confirmed shake')
-        monkeypatch.setattr(ops.material if point == 'registration' else ops.state, 'reconcile' if point == 'registration' else 'mark_ready', crash)
+        monkeypatch.setattr(ops.material if point == 'registration' else ops.state, 'reconcile' if point == 'registration' else 'register_receipt', crash)
         try:
             with pytest.raises(KeyboardInterrupt): ops.dispatch_ready(identity)
             assert ops.evidence.find_evidence(pending.effect_id).outcome == 'completed'

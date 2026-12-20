@@ -98,12 +98,12 @@ class TestOfficialSimulator:
         app.client.start()
         run_id = app.client.submit_run(ProgramFixture.request())
         lifecycle = app.client.lifecycle
-        lifecycle.runs.advance_ready(run_id)
+        lifecycle.runs.prepare_ready_run(run_id)
 
         def crash(*args):
             raise KeyboardInterrupt("after registration")
 
-        monkeypatch.setattr(lifecycle.operations.state, "mark_ready", crash)
+        monkeypatch.setattr(lifecycle.operations.state, "register_receipt", crash)
         with pytest.raises(KeyboardInterrupt):
             lifecycle.operations.dispatch_ready(run_id)
         assert len(app.host.gateway.port.session.backend.receipts) == 1

@@ -50,14 +50,16 @@ class CulsmaOSClient:
     def get_run(self, run_id):
         return self.tasks.get(run_id)
 
-    def advance_run(self, run_id):
-        return self.lifecycle.advance_once(run_id)
+    def schedule_once(self, run_id):
+        return self.lifecycle.schedule_once(run_id)
+
+    advance_run = schedule_once  # Compatibility with existing Python clients.
 
     def run_until_settled(self, run_id):
         return self.lifecycle.run_until_settled(run_id)
 
     def result(self, run_id):
-        return self.report.result(run_id)
+        return self.report.build(self.get_run(run_id))
 
     def pause_run(self, run_id):
         return self.lifecycle.pause_run(run_id)

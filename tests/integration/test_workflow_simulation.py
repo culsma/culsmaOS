@@ -12,7 +12,7 @@ from culsma_os.console.models import ConsoleSettings
 from culsma_os.console.providers import ConsoleApplicationFactory
 from culsma_os.lifecycle_manager.models import ResidentHostSettings
 from culsma_os.program_manager.adapters.resident import ResidentClientAdapter
-from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
+from culsma_os.lifecycle_manager.run.language import LanguageExecution
 from tests.support.console.http import ConsoleHTTPHarness
 from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
 
@@ -120,7 +120,7 @@ def test_settings_control_real_console_start_and_record_synthetic_readout(tmp_pa
         try:
             checkpoint = inspector.tasks.get(run_id).checkpoint
             with pytest.raises(ValueError, match="HOST_RESOLUTION_MODE_MISMATCH"):
-                HostedRuntimeInteractor(execution_mode="physical").advance(checkpoint)
+                LanguageExecution(execution_mode="physical").prepare_next_action(checkpoint)
         finally:
             inspector.close()
     finally:

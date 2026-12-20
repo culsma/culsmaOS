@@ -53,7 +53,7 @@ class TestMultichannelPlateOS:
             run_id,pending=WholePlateFixture().pending(app,plan)
             operations=app.client.lifecycle.operations
             from culsma_os.transfer_engine.models import TransferRequest
-            prepared=operations.transfer.prepare_group(TransferRequest(run_id,pending,app.client.execution.allocations(run_id)))
+            prepared=operations.transfer.prepare_group(TransferRequest(run_id,pending,app.client.execution.get_allocations(run_id)))
             projections=operations.groups.projection.prepare(pending,prepared.description['waves'])
             assert projections[-1].after==pending.members[-1].prepared.material_result.material_state
             assert [p.effect_id for p in projections[:8]]==[pending.members[i].effect_id for i in range(0,96,12)]
@@ -105,7 +105,7 @@ class TestMultichannelPlateOS:
         material=app.client.lifecycle.operations.material
         if crash_point=='resume':
             def crash(*args):raise KeyboardInterrupt('before semantic resume')
-            monkeypatch.setattr(app.client.lifecycle.operations.state,'mark_ready',crash)
+            monkeypatch.setattr(app.client.lifecycle.operations.state,'register_receipt',crash)
         elif crash_point=='last-wave-registration':
             original=material.reconcile_projected_wave;calls=[]
             def crash(*args):

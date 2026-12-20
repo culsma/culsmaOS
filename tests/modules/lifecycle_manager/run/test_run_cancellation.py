@@ -57,7 +57,7 @@ def test_cancel_unknown_releases_both_os_reservations_without_inventing_result(t
         assert observed['devices'][0]['consumables']['tips']['known_consumed'] == 0
         assert observed['devices'][0]['consumables']['tips']['unconfirmed_reserved'] == 1
         next_run = app.client.submit_run(ProgramFixture.request())
-        lifecycle.runs.advance_ready(next_run)
+        lifecycle.runs.prepare_ready_run(next_run)
         assert lifecycle.reservations.get(next_run).status == 'active'
     finally:
         app.close()

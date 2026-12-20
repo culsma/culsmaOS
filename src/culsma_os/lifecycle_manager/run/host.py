@@ -1,47 +1,51 @@
-from ..models import SemanticHostPort
+from .context import SemanticHostPort
 from copy import deepcopy
 
 
-class ExecutionHostInteractor:
+class RunHost:
 
     def __init__(self, tasks, host: SemanticHostPort, state, codec=None, material=None):
         self.tasks = tasks
         self.host = host
         self.state = state
         self.material = material
-        from .codec import RuntimeCheckpointCodecInteractor
-        self.codec = codec or RuntimeCheckpointCodecInteractor()
+        from .checkpoint import RunCheckpoint
+        self.codec = codec or RunCheckpoint()
 
-    def advance(self, run_id):
+    def prepare_dispatch(self, run_id):
         record = self.tasks.get(run_id)
         if record.status != "ready":
             return record
         if self.tasks.setup is not None:
             self.tasks.setup.require_dispatch(run_id)
-        checkpoint = self.host.advance(record.checkpoint)
-        data, _ = self.host.restore(checkpoint)
+        checkpoint = self.host.prepare_next_action(record.checkpoint)
+        data = self.host.decode_checkpoint(checkpoint)
         if data["pending"]:
             return self.state.mark_waiting(run_id, checkpoint)
-        outcome = "succeeded" if self.host.result(checkpoint).ok else "failed"
+        outcome = "succeeded" if self.host.build_result(data).ok else "failed"
         if outcome == 'succeeded' and self.material is not None and data['confirmed']:
             last = data['confirmed'][-1].resolution
-            from ..models import GroupEffectResolution
+            from culsma_os.program_manager.models import GroupEffectResolution
             if isinstance(last, GroupEffectResolution):
                 last = last.members[-1]
             self.material.adopt_declared_state(run_id, last.mode, run_id + ':final-declarations',
                 last.proposed_state_fingerprint, data['state'].artifacts.get('material_state', {'containers': {}}))
         return self.state.begin_finalization(run_id, checkpoint, outcome)
 
-    def pending(self, run_id):
-        return self.host.pending(self.tasks.get(run_id).checkpoint)
+    def get_pending_action(self, run_id):
+        return self.host.get_pending_action(self.tasks.get(run_id).checkpoint)
 
-    def result(self, run_id):
-        return self.host.result(self.tasks.get(run_id).checkpoint)
+    def get_result(self, run_id):
+        return self.host.get_result(self.tasks.get(run_id).checkpoint)
 
-    def allocations(self, run_id):
+    def get_confirmed_ids(self, run_id):
+        data = self.host.decode_checkpoint(self.tasks.get(run_id).checkpoint)
+        return frozenset(record.effect_id for record in data["confirmed"])
+
+    def get_allocations(self, run_id):
         """Return allocation definitions; pending material state determines existence."""
         from culsma.pipeline.plan_nodes import PlanStepTree
-        data, _ = self.host.restore(self.tasks.get(run_id).checkpoint)
+        data = self.host.decode_checkpoint(self.tasks.get(run_id).checkpoint)
         return tuple(
             deepcopy(step)
             for protocol in data["plan"].plans
@@ -49,40 +53,14 @@ class ExecutionHostInteractor:
             if step.op == "AllocContainer"
         )
 
-
-    def preflight_report(self, run_id):
-        return deepcopy(self.host.restore(self.tasks.get(run_id).checkpoint)[0].get("preflight"))
-
-    def workflow_simulation_report(self, run_id):
-        data, _ = self.host.restore(self.tasks.get(run_id).checkpoint)
-        workflow = data.get("workflow_simulation")
-        if workflow is None:
-            return None
-        observations = data["state"].artifacts.get("data_objects", {})
-        completed = {row.get("step_id") for row in observations.values()
-                     if isinstance(row, dict) and row.get("driver_payload", {}).get("synthetic") is True}
-        return {"revision": workflow["revision"], "driver": workflow["driver"], "steps": [
-            ({**route, "status": "completed"} if step_id in completed else
-             {**{key: value for key, value in route.items() if key != "result"}, "status": "planned"})
-            for step_id, route in workflow["routes"].items()]}
-
-    def status(self, run_id):
+    def get_status(self, run_id):
         return self.tasks.get(run_id).status
 
-    def plan(self, run_id):
-        return deepcopy(self.host.restore(self.tasks.get(run_id).checkpoint)[0]["plan"])
-
-    def progress_source(self, run_id):
-        data, _ = self.host.restore(self.tasks.get(run_id).checkpoint)
-        return data['plan'], data['initial_state'].artifacts.get('program_statements', {})
-
-
     def project_batch(self, run_id):
-        from .batch import BatchProjectionInteractor
-        return BatchProjectionInteractor(self.host).prepare(self.tasks.get(run_id).checkpoint)
+        from .projection import RunProjection
+        return RunProjection(self.host).project_remaining_actions(self.tasks.get(run_id).checkpoint)
 
-
-    def batch_initial_material(self, members):
+    def build_initial_material(self, members):
         """Workspace reservation only; never registers projected future material."""
         containers, plates = {}, {}
         for member in members:
@@ -99,14 +77,13 @@ class ExecutionHostInteractor:
         return {'units': self.codec.dumps(units), 'units_fingerprint': self.codec.fingerprint(units)}
 
     def restore_batch(self, manifest):
-        from ..models import PendingEffect, PendingEffectGroup
+        from culsma_os.program_manager.models import PendingEffect, PendingEffectGroup
         units = self.codec.loads(manifest['units'])
         if (not isinstance(units, tuple) or not units
                 or any(not isinstance(unit, (PendingEffect, PendingEffectGroup)) for unit in units)
                 or self.codec.fingerprint(units) != manifest['units_fingerprint']):
             raise ValueError('BATCH_REPLAY_MISMATCH')
         return units
-
 
     def verify_batch_snapshot(self, run_id, manifest, units):
         from hashlib import sha256

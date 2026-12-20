@@ -1,11 +1,11 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
-from culsma_os.program_manager.interactors.setup import RunSetupInteractor
+from culsma_os.lifecycle_manager.run.setup import RunSetup
 from culsma_os.program_manager.interactors.resident import ResidentWorkerInteractor
 
 
 def test_request_exception_is_reported_and_next_request_processed():
-    setup = object.__new__(RunSetupInteractor)
+    setup = object.__new__(RunSetup)
     setup.snapshot = SimpleNamespace(setup_required=True)
     setup.repository = Mock()
     setup.repository.pending_requests.return_value = [

@@ -31,17 +31,15 @@ def test_program_step_uses_actual_saved_plan_and_does_not_guess_unknown_steps():
 
 def test_compiled_source_is_frozen_and_read_after_checkpoint_restore(tmp_path):
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-    from culsma_os.program_manager.interactors.semantics import HostedRuntimeInteractor
-    from culsma_os.program_manager.interactors.execution import ExecutionHostInteractor
+    from culsma_os.lifecycle_manager.run.language import LanguageExecution
     source = tmp_path / 'test.culs'
     source.write_text('let s=tube(label="Source",capacity=2000uL,load=[content(kind=formulation,type=buffer,code="PBS"):100uL]);\n'
                       'let d=tube(label="Destination",capacity=2000uL);\nd << [s:20uL];\nreturn d;')
     compiled = CompilationInteractor().compile([source])
-    host = HostedRuntimeInteractor()
+    host = LanguageExecution()
     checkpoint = host.create(compiled.plan, compiled.state, 'r')
     source.write_text('changed live file')
-    execution = ExecutionHostInteractor(SimpleNamespace(get=lambda run: SimpleNamespace(checkpoint=checkpoint)), host, None)
-    plan, statements = execution.progress_source('r')
+    plan, statements = host.get_progress_source(checkpoint)
     step = next(s for _, s in RunProgressSource.collect_program_steps(plan) if s.op == 'Mutation' and s.span.line == 3)
     attached = RunProgressSource.resolve_active_statements({'current_steps': [{'step_id': step.step_id}]}, plan, statements)
     assert attached['program_steps'][0]['statement'] == 'd << [s:20uL];'
