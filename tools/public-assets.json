@@ -167,13 +167,13 @@
       "path": "tests/modules/console/goldens/labware-editor-1440.png",
       "kind": "golden",
       "source": "Reviewed legacy browser reference baseline (not product UI); source: tests/support/console/labware_browser.mjs",
-      "sha256": "776bc760652e69540e5c5c092623e36b6031efbdb12dcaf93b21641c9e25ac3b"
+      "sha256": "36cc0c522e2348b9e0b80309b0321b16794e0ab2b4728574d00e5edd4ed15a53"
     },
     {
       "path": "tests/modules/console/goldens/labware-editor-390.png",
       "kind": "golden",
       "source": "Reviewed legacy browser reference baseline (not product UI); source: tests/support/console/labware_browser.mjs",
-      "sha256": "035cf957319e228d8a00890893fbc65ba890b1d59571880ca86117c803efa664"
+      "sha256": "e92aa7234807a35921be80922f0ce26db8e388021e7f686f16cb42d5c43872c5"
     },
     {
       "path": "tests/modules/console/goldens/layout-import-1280.png",
@@ -203,13 +203,13 @@
       "path": "tests/modules/console/goldens/occupied-labware-1440.png",
       "kind": "golden",
       "source": "Reviewed legacy browser reference baseline (not product UI); source: tests/support/console/labware_browser.mjs",
-      "sha256": "3f9973f04b8a39fd4abe3f72c995c4358dec4b784a53c9772997042b1880b8c4"
+      "sha256": "080c8abad80e94839e254017cafb60a0860631171405dc95938b77d59859ed22"
     },
     {
       "path": "tests/modules/console/goldens/occupied-labware-390.png",
       "kind": "golden",
       "source": "Reviewed legacy browser reference baseline (not product UI); source: tests/support/console/labware_browser.mjs",
-      "sha256": "83fbf31820d854a981cd6c358538992921f88adbc1e44d0c611ae757d57e701f"
+      "sha256": "172a97c1442ecee543ad5a7b8826b68ec28bc8320df1185e3f9112023e68c30b"
     },
     {
       "path": "tests/modules/console/goldens/overview-layout-1280-right.png",
@@ -239,7 +239,7 @@
       "path": "tests/modules/console/goldens/run-setup-1280.png",
       "kind": "golden",
       "source": "Reviewed legacy browser reference baseline (not product UI); source: tests/support/console/setup_browser.mjs",
-      "sha256": "c6b4cd907beac30147548f6316b807e01761b705256feeab0ca764ac4ef011f7"
+      "sha256": "0f7b7f7c2001e8f08df37bbbf8026f3b6bc24c777460495ecaa9556464b5c587"
     },
     {
       "path": "tests/modules/console/goldens/view-reveal-1280.png",
