@@ -42,7 +42,10 @@ def run():
             assert result.returncode==0,'Native operations E2E failed; see run-artifacts/native-operations/flutter-e2e.log'
             runs=shared.client.execute({'action':'runs'})['runs']
             assert len(runs)==1 and runs[0]['status']=='completed',runs
-            assert len(shared.backend.calls)==2
+            # The default compiler combines both statements in one dispatch.
+            assert len(shared.backend.calls) == 1
+            members = shared.backend.calls[0][0].report['member_step_ids']
+            assert len(members) == len(set(members)) == 2, members
             print('Native E2E passed: diagram remove/place, one save each, loading plan, explicit confirmation and result. Real OS/HTTP; isolated device double, no instrument.',flush=True)
 
 if __name__=='__main__':run()

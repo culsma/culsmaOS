@@ -57,7 +57,12 @@ class InstrumentProfileDesignTests(unittest.TestCase):
                     for alias in node.names:
                         self.assertIn(alias.name, path_allowed, str(path))
                 elif isinstance(node, ast.ImportFrom) and not node.level:
-                    self.assertTrue(node.module in path_allowed or node.module.startswith('culsma_os.device_manager.instruments.'), str(path))
+                    if node.module == 'culsma_os.resource_manager.models':
+                        # Only pipetting groups need the public plan contract to sum member requirements.
+                        self.assertEqual(path.relative_to(root).as_posix(), 'pipetting/interactors.py')
+                        self.assertEqual([alias.name for alias in node.names], ['ConsumableContract'])
+                    else:
+                        self.assertTrue(node.module in path_allowed or node.module.startswith('culsma_os.device_manager.instruments.'), f'{path}: {node.module}')
                 if isinstance(node, ast.ImportFrom):
                     self.assertNotIn('CallerContext', [a.name for a in node.names])
 

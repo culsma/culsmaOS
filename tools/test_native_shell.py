@@ -16,6 +16,21 @@ sys.path.insert(0,str(ROOT))
 from tests.support.integration.shared_setup import SharedSetupHarness
 from culsma_os.console.providers import ConsoleApplicationFactory
 from tests.support.integration.hamilton import HamiltonOperationTestBackend
+from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
+
+
+class OperationDeviceFactory(HamiltonOSDeviceFactory):
+    """Expose one receipt per operation so run controls have a boundary to act on."""
+
+    def build_selected(self, context, selection):
+        port, snapshot, positions, capacities, mapper = super().build_selected(context, selection)
+        port.method_compiler = None
+        return port, snapshot, positions, capacities, mapper
+
+
+class NativeShellHarness(SharedSetupHarness):
+    def build_device_factory(self):
+        return OperationDeviceFactory(backend_factory=self.backend)
 
 
 class NativeShellGateBackend(HamiltonOperationTestBackend):
@@ -38,7 +53,7 @@ def run():
     flutter_command=[flutter] if Path(flutter).name=='flutter' else [flutter,'flutter']
     output=ROOT/'run-artifacts/native-shell';output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='culsma-native-shell-') as directory:
-        shared=SharedSetupHarness(Path(directory),submit=False,programs=True)
+        shared=NativeShellHarness(Path(directory),submit=False,programs=True)
         shared.backend=NativeShellGateBackend()
         configuration=json.loads(shared.context.config_path.read_text())
         configuration['execution']['tips']['available_positions']=[str(i) for i in range(1,9)]
@@ -91,6 +106,7 @@ def execute_native(shared,flutter_command,output):
             runs=shared.client.execute({'action':'runs'})['runs']
             assert len(runs)==2 and sorted(row['status'] for row in runs)==['cancelled','completed'],runs
             assert len(shared.backend.calls)==3
+            assert shared.backend.gates == 2
             with sqlite3.connect(shared.context.database_path) as db:
                 commands=db.execute('SELECT action,status FROM os_run_commands').fetchall()
             assert sorted(commands)==[('cancel','applied'),('pause','applied'),('resume','applied')],commands

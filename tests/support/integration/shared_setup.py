@@ -39,10 +39,13 @@ class SharedSetupHarness(ResidentHarness):
             self.program_root.mkdir()
             (self.program_root/self.source.name).write_text(self.source.read_text())
 
+    def build_device_factory(self):
+        from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
+        return HamiltonOSDeviceFactory(backend_factory=self.backend)
+
     def serve(self):
         try:
-            from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
-            self.host=OSApplicationFactory({'hamilton-agent':HamiltonOSDeviceFactory(backend_factory=self.backend)}).build_resident_host(self.settings)
+            self.host=OSApplicationFactory({'hamilton-agent':self.build_device_factory()}).build_resident_host(self.settings)
             self.host.serve()
         except BaseException as error:
             self.errors.append(error)

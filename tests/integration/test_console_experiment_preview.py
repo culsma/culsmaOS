@@ -13,6 +13,17 @@ def preview(shared):
     return body['data']
 
 
+def wait_for_plan(shared, run):
+    # The worker may publish awaiting_setup before it saves the loading plan.
+    shared.wait(lambda: shared.status(run)['status'] == 'awaiting_setup')
+
+    def read_plan():
+        plan = shared.client.execute({'action': 'setup-show', 'run_id': run})
+        return None if plan.get('status') == 'not_generated' else plan
+
+    return shared.wait(read_plan)
+
+
 def test_preview_matches_final_loading_without_admission_or_reservation(tmp_path):
     with SharedSetupHarness(tmp_path, submit=False, programs=True) as shared:
         before = shared.context.config_path.read_bytes()
@@ -34,8 +45,7 @@ def test_preview_matches_final_loading_without_admission_or_reservation(tmp_path
         code, _, response = shared.http.request('POST','/api/v1/programs',shared.headers,payload)
         assert code == 200, response
         run = response['data']['run']['run_id']
-        shared.wait(lambda:shared.status(run)['status']=='awaiting_setup')
-        final = shared.client.execute({'action':'setup-show','run_id':run})
+        final = wait_for_plan(shared, run)
         assert final['preflight']['supply_estimates'] == estimates
         for key in ('bindings','loadout','supplies','layout'):
             assert final[key] == view['preparation']['plan'][key]
@@ -102,8 +112,7 @@ def test_preview_and_final_plan_use_only_program_scoped_bindings(tmp_path, profi
              'request_id':'preserve-sites','configuration_fingerprint':view['preparation']['configuration_fingerprint']})
         assert code == 200, response
         run = response['data']['run']['run_id']
-        shared.wait(lambda:shared.status(run)['status']=='awaiting_setup')
-        assert shared.client.execute({'action':'setup-show','run_id':run})['bindings'] == expected
+        assert wait_for_plan(shared, run)['bindings'] == expected
         assert not shared.backend.calls
 
 
