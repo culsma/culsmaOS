@@ -12,17 +12,18 @@ example are in the [README](../README.md#installation).
 | `diagrams/` | Compact public architecture overview |
 | `docs/reference/` | Current architecture ownership and supported capability scope |
 | `tests/acceptance/manifests/`, `tests/architecture/module-map.json` | Executable acceptance and source-component checks |
-| `tools/distribution/manifest.json` | Exact dependency artifacts used by build and verification tools |
+| `tools/distribution/release.json` | Current candidate versions, component commits and wheel hashes |
+| `tools/distribution/manifest.json` | Historical 0.2.0 preview artifacts |
 
 Detailed design diagrams and diagram consistency checks are maintained in a separate
 internal workspace. Public acceptance is self-contained and checks source boundaries.
 
 ## Local development
 
-After installing the public release as described in the README:
+Use the candidate wheel directory from the README in a fresh environment.
 
 ```sh
-python -m pip install --requirement requirements/release-downloads.txt \
+python -m pip install --find-links "$WHEELS" --requirement requirements/release-downloads.txt \
   --constraint requirements/preview-constraints.txt -e '.[simulator,dev]'
 python -m pytest -q
 ```
@@ -86,18 +87,37 @@ configuration does not authorize moving hardware or resetting recorded positions
 
 ## Build checks
 
+Use Python 3.11 and the tools in `requirements/build.txt`. Build each component
+from its recorded commit using `SOURCE_DATE_EPOCH=1767225600 PYTHONHASHSEED=0 python -m build --no-isolation`.
+Place one wheel per component in `$WHEELS`. The current
+[release pins](../tools/distribution/release.json) cover the language and drivers.
+Record the OS commit and the hash printed for the OS wheel with the build output.
+The OS source tree cannot contain its own final commit or wheel hash.
+
 ```sh
 python -m pip install -r requirements/build.txt
+python tools/check_release.py
 python tools/check_public_tree.py
 python -m pytest tests/architecture/test_distribution.py \
+  tests/architecture/test_release.py \
   tests/architecture/test_preview_artifacts.py \
   tests/architecture/test_dependency_bundle.py \
   tests/architecture/test_public_text.py -q
-python -m build --no-isolation
+SOURCE_DATE_EPOCH=1767225600 PYTHONHASHSEED=0 python -m build --no-isolation
 python tools/check_distribution.py --directory dist
+cp dist/culsma_os-*.whl "$WHEELS/"
+python tools/check_release.py --wheels "$WHEELS"
 ```
 
+For Windows, pass the verified language wheel to `-LanguageSource` and the
+Hamilton wheel to `-HamiltonWheel`. Supply the Windows source manifest including
+the matching QA archive. On Mac, install the simulator and MCP requirements
+in separate directories using the two hash-locked files under `tools/desktop`
+and pass the Hamilton wheel to `--hamilton-wheel` for the optional add-on.
+
 Build and verify artifacts locally before uploading a release.
+
+### Historical preview
 
 The 0.2.0 distribution uses the published Culsma 1.0.10 wheel unchanged. Download
 it from the upstream release or PyPI and verify the manifest SHA-256. Build only

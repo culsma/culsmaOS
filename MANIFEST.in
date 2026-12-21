@@ -27,3 +27,4 @@ prune src/culsma_os/console/native
 include frontend/console/assets/fonts/RobotoMono-OFL.txt frontend/console/macos/Podfile
 
 recursive-include tools/desktop *.swift
+include tools/desktop/*-requirements.txt

@@ -13,7 +13,10 @@ import zipfile
 
 class DistributionAudit:
     required_inputs = ('assets/culsma-logo.png', 'assets/culsma-os-wordmark.png', 'pyproject.toml', 'requirements/preview-constraints.txt',
-                       'tools/distribution/manifest.json',
+                       'tools/distribution/manifest.json', 'tools/distribution/release.json',
+                       'tools/check_release.py', 'requirements/release-downloads.txt',
+                       'tools/desktop/dependencies-lock.json', 'tools/desktop/simulator-requirements.txt',
+                       'tools/desktop/mcp-requirements.txt', 'frontend/console/pubspec.yaml',
                        'tests/acceptance/manifests/protocols.json',
                        'tests/acceptance/manifests/resident.json',
                        'tests/architecture/module-map.json', 'tests/conftest.py',

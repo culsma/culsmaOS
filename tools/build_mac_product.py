@@ -15,8 +15,10 @@ from zipfile import ZipFile
 
 
 try:
+    from tools.check_release import check_release
     from tools.driver_wheels import hamilton_pin, verify_hamilton
 except ModuleNotFoundError:  # Running the build script directly from tools/.
+    from check_release import check_release
     from driver_wheels import hamilton_pin, verify_hamilton
 
 
@@ -123,7 +125,8 @@ class MacProductBuilder:
     def build(self, runtime_archive, licenses_archive, packages, native, output, hamilton_wheel=None, source_commit=None):
         if sys.platform!='darwin' or os.uname().machine!='arm64':raise ValueError('MAC_ARM64_BUILD_REQUIRED')
         root=Path(__file__).resolve().parents[1]
-        version=tomllib.loads((root/'pyproject.toml').read_text())['project']['version']
+        release = check_release(root)
+        version = release['os_version']
         lock=json.loads((root/'tools/desktop/python-runtime.json').read_text())
         if self.digest(runtime_archive)!=lock['sha256'] or self.digest(licenses_archive)!=lock['licenses']['sha256']:
             raise ValueError('PYTHON_ARCHIVE_HASH_MISMATCH')
@@ -198,7 +201,8 @@ class MacProductBuilder:
         shutil.copy2(resources/'AppIcon.icns',native_resources/'AppIcon.icns')
         info={'CFBundleExecutable':'culsmaOS','CFBundleIdentifier':'dev.culsma.os',
             'CFBundleName':'CulsmaOS','CFBundleDisplayName':'CulsmaOS',
-            'CFBundlePackageType':'APPL','CFBundleShortVersionString':version.split('rc')[0],'CFBundleVersion':'1',
+            'CFBundlePackageType':'APPL','CFBundleShortVersionString':version.split('rc')[0],
+            'CFBundleVersion':str(release['desktop_build']),
             'CulsmaProductVersion':version,'CFBundleIconFile':'AppIcon.icns',
             'LSMinimumSystemVersion':'15.0','LSUIElement':True,'NSHighResolutionCapable':True}
         (contents/'Info.plist').write_bytes(plistlib.dumps(info))

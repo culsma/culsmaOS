@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.2.4rc7 — Local candidate, unpublished
+## 0.2.4rc8 — Local candidate
+
+- Pair with Culsma 1.0.13rc1, Hamilton 0.1.4rc2 and Opentrons simulator 0.1.1rc4. Check package versions, desktop pins and wheel hashes against the current release manifest.
+- Report each unsupported requirement in preparation with the source location, device, mode and reason. Preview workstation supplies and account for returned tips.
+- Separate language checkpoints from OS run control. Use a layout-compatible offline regression fixture while retaining the original benchmark.
+- Ship native review changes through a complete desktop build. Installed-product, Windows and remote upgrade acceptance are still pending.
+
+## 0.2.4rc7 — Internal pre-release
 
 - Use the system layout for automatic and explicit placement, program previews and preflight. Ignore retired Hamilton device bindings while preserving program-specific workspace profiles.
 - Use Hamilton 0.1.4rc1 and Opentrons simulator 0.1.1rc3 from the local wheel set. Verify desktop builds against the selected driver artifacts.

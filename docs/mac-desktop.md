@@ -1,4 +1,4 @@
-# CulsmaOS 0.2.4rc5 for Mac
+# CulsmaOS 0.2.4rc8 for Mac
 
 Apple Silicon Mac, macOS 15 or later. This application runs the official
 Opentrons simulator locally. It does not connect to physical instruments.
@@ -7,7 +7,7 @@ or separate Python installation are needed.
 
 ## Install and try
 
-1. Download the `.dmg` from the [Mac pre-release](https://github.com/culsma/culsmaOS/releases/tag/internal-0.2.4rc5).
+1. Use the matching `culsmaOS-0.2.4rc8-macOS-arm64.dmg` from the internal build.
 2. Open it and drag **CulsmaOS.app** into **Applications**. Eject the disk image.
 3. Open **CulsmaOS**. The app is ad-hoc signed, not Apple notarized.
    If macOS blocks it, review **System Settings → Privacy & Security → Open Anyway**.
@@ -37,7 +37,7 @@ are preserved.
 
 ## Hamilton local simulation
 
-The app includes Hamilton 0.1.3rc6, complete local workstation defaults, E2/E4
+Builds with the Hamilton add-on include Hamilton 0.1.4rc2, local workstation defaults, E2/E4
 plate mappings, thermal holding, magnetic separation and eight independent simulated
 channels. Compatible group transfers use multiple channels. The driver handles
 individual handoffs when the installed local modules require them. Select `hamilton-local`
@@ -72,7 +72,7 @@ The expected result is 560 µL in stock, 10–80 µL in the eight sample wells, 
 logical well names need not equal the physical positions chosen for execution.
 
 The local configuration declares channels 1–8 for the model. This does not
-change or certify a physical workstation. The app includes Culsma 1.0.12rc1.
+change or certify a physical workstation. The app includes Culsma 1.0.13rc1.
 
 ## Connect an external AI
 

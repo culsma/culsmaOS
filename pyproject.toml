@@ -3,18 +3,18 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "culsma-os"
-version = "0.2.4rc7"
+version = "0.2.4rc8"
 description = "Evidence-aware laboratory execution host with a resident program queue"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 requires-python = ">=3.11,<3.13"
-dependencies = ["culsma>=1.0.13.dev0,<1.1", "packaging>=24,<27"]
+dependencies = ["culsma>=1.0.13rc1,<1.1", "packaging>=24,<27"]
 [project.optional-dependencies]
 # Install the MCP bridge in its own environment; vendor simulators pin conflicting dependencies.
 mcp = ["mcp==2.3.0"]
-simulator = ["culsma-opentrons-simulator==0.1.1rc3"]
-hamilton = ["culsma-driver-hamilton==0.1.4rc1"]
+simulator = ["culsma-opentrons-simulator==0.1.1rc4"]
+hamilton = ["culsma-driver-hamilton==0.1.4rc2"]
 dev = ["pytest>=8,<9", "coverage==7.10.7", "pytest-cov==7.0.0"]
 [project.scripts]
 culsma-os = "culsma_os.cli:CulsmaOSCLI.main"
@@ -52,4 +52,4 @@ show_contexts = true
 
 [tool.culsma.local-wheels]
 # Unpublished candidate. Build with SOURCE_DATE_EPOCH=1767225600 PYTHONHASHSEED=0.
-culsma-driver-hamilton = "690823c1b01e0aa96d1bc21c50d5aa33f3b5eabed2fd2625fb7c9037c4f489b3"
+culsma-driver-hamilton = "bce76e48e27561d2c9ba55a2f7e3b93ed161b17804c3cacc24df3a454f5a28fc"

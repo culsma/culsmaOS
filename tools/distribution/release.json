@@ -1,0 +1,25 @@
+{
+  "os_version": "0.2.4rc8",
+  "desktop_build": 11,
+  "mcp_version": "2.3.0",
+  "components": {
+    "culsma": {
+      "version": "1.0.13rc1",
+      "repository": "culsma/culsma",
+      "commit": "4abc1360c47888b812aa50fe64b63cf6c80397e0",
+      "sha256": "6c6ce33af465f59055af340a756dc6530c315763c9fc3f54284266f5c3facd75"
+    },
+    "culsma-driver-hamilton": {
+      "version": "0.1.4rc2",
+      "repository": "culsma/culsma-driver-hamilton",
+      "commit": "783ddf8cf6a5824a8202a2ea5843bb3042941edd",
+      "sha256": "bce76e48e27561d2c9ba55a2f7e3b93ed161b17804c3cacc24df3a454f5a28fc"
+    },
+    "culsma-opentrons-simulator": {
+      "version": "0.1.1rc4",
+      "repository": "culsma/culsma-driver-opentrons",
+      "commit": "f66a05bf40d7ab80ba1179bc4bc2638f6e3dbf12",
+      "sha256": "8f259ab48f2bc52e716c795a53bace25f7e12a38da50529bf11feebe39de605c"
+    }
+  }
+}

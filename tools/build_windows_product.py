@@ -12,8 +12,10 @@ import zipfile
 
 
 try:
+    from tools.check_release import check_release, check_windows_sources
     from tools.driver_wheels import hamilton_pin, verify_hamilton
 except ModuleNotFoundError:  # Running the build script directly from tools/.
+    from check_release import check_release, check_windows_sources
     from driver_wheels import hamilton_pin, verify_hamilton
 
 
@@ -46,6 +48,10 @@ class WindowsProductBuilder:
             raise ValueError('OUTPUT_MUST_BE_NEW')
         if not (native/'culsma_console.exe').is_file():
             raise ValueError('NATIVE_BUILD_REQUIRED')
+        sources = json.loads(source_manifest.read_text(encoding='utf-8-sig'))
+        wheel_files = self.product_wheels(wheels)
+        driver_release = self.verify_hamilton_wheel(wheels)
+        check_windows_sources(check_release(root), sources, wheels)
         product = output/'CulsmaOS'
         product.mkdir(parents=True)
         unpack = output/'unpack';unpack.mkdir()
@@ -54,8 +60,6 @@ class WindowsProductBuilder:
         shutil.move(unpack/'python', product/'runtime')
         unpack.rmdir()
         python = product/'runtime/python.exe'
-        wheel_files = self.product_wheels(wheels)
-        driver_release = self.verify_hamilton_wheel(wheels)
         wheel_requirements = [
             str(path) + '[mcp]' if path.name.startswith('culsma_os-') else str(path)
             for path in wheel_files
@@ -87,7 +91,7 @@ class WindowsProductBuilder:
         inventory = {'platform':'windows-x64', 'minimum_windows':'Windows 10 1809',
             'release_status':'internal validation build; unsigned', 'default_driver':'hamilton-local',
             'physical_execution_enabled':False, 'python':expected,
-            'sources':json.loads(source_manifest.read_text(encoding='utf-8-sig')),
+            'sources':sources,
             'packages':sorted(packages, key=lambda item:item['name'].lower()),
             'hamilton_release':driver_release,
             'input_wheels':{p.name:sha256(p.read_bytes()).hexdigest() for p in wheel_files},

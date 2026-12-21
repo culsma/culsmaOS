@@ -13,7 +13,7 @@ class TestDistribution:
         project=tomllib.loads((ROOT/'pyproject.toml').read_text())['project']
         contract=json.loads((ROOT/'tools/distribution/manifest.json').read_text())
         core,simulator=contract['sources']['core'],contract['sources']['simulator']
-        assert project['dependencies'] == ['culsma>=1.0.13.dev0,<1.1', 'packaging>=24,<27']
+        assert project['dependencies'] == ['culsma>=1.0.13rc1,<1.1', 'packaging>=24,<27']
         # The immutable 0.2.0 preview manifest remains provenance, not today's package pin.
         simulator_pin, = [line for line in (ROOT/'requirements/release-downloads.txt').read_text().splitlines()
                           if line.startswith(('culsma-opentrons-simulator @ ', 'culsma-opentrons-simulator=='))]
@@ -53,7 +53,7 @@ class TestDistributionAudit:
         import zipfile
         directory=tmp_path/'dist';directory.mkdir()
         contract=json.loads((ROOT/'tools/distribution/manifest.json').read_text())
-        requirement = 'culsma==1.0.8' if problem == 'dependency' else 'culsma<1.1,>=1.0.13.dev0'
+        requirement = 'culsma==1.0.8' if problem == 'dependency' else 'culsma<1.1,>=1.0.13rc1'
         console='culsma' if problem=='console' else 'culsma-os'
         entries=f'[console_scripts]\n{console} = culsma_os.cli:CulsmaOSCLI.main\n'
         if problem=='vendor-handoff':

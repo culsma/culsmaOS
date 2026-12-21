@@ -1,6 +1,13 @@
 # Python component updates
 
-Available in Windows `internal-0.2.4rc4-windows2` and Mac `internal-0.2.4rc5`; requires a
+The 0.2.4rc8 candidate changes the native review screen. Plan a full desktop
+upgrade on both platforms. Record the selected generation and running packages
+before upgrading. A previous selection can still override the bundled wheels
+after an upgrade. Check the effective versions and the new resident after restart.
+Preserve station data separately before testing rollback.
+
+The update channel was introduced in Windows `internal-0.2.4rc4-windows2` and
+Mac `internal-0.2.4rc5`. It requires a
 product build containing `updates_bootstrap.py`.
 Previously installed Apps need one normal installer upgrade to acquire this loader.
 Thereafter Hamilton/Opentrons driver wheels, Culsma and OS Python code can be updated

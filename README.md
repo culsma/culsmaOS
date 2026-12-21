@@ -13,7 +13,7 @@ outcomes remain explicit and block further execution of the affected run.
 
 [Install](#installation) · [Run an example](#quick-start) · [Example protocols](#example-protocols) · [Architecture](#architecture)
 
-**CulsmaOS 0.2.3** · macOS desktop · Python 3.11–3.12 CLI · [Apache-2.0](LICENSE) · [Archived 0.1.1 DOI](https://doi.org/10.5281/zenodo.23467661)
+**CulsmaOS 0.2.4rc8 candidate** · macOS desktop · Python 3.11–3.12 CLI · [Apache-2.0](LICENSE) · [Archived 0.1.1 DOI](https://doi.org/10.5281/zenodo.23467661)
 
 ## Architecture
 
@@ -56,9 +56,13 @@ application on the host computer.
 
 ## Installation
 
+This branch targets the **0.2.4rc8 local candidate**. Use the
+[candidate instructions](#local-candidate) with its matching wheels.
+The 0.2.3 downloads and commands below belong to the 0.2.3 tag.
+
 ### Mac desktop app
 
-Download [CulsmaOS 0.2.3 for Apple Silicon](https://github.com/culsma/culsmaOS/releases/download/0.2.3/culsmaOS-0.2.3-macOS-arm64.dmg), drag **CulsmaOS.app** into **Applications**, and open it. Requires macOS 15 or later. The app includes its runtime, the official Opentrons simulator and an isolated MCP bridge. Open **Files → Experiments → Transfer → transfer.culs** to try the bundled example. See the [installation and MCP guide](docs/mac-desktop.md) for first launch, ad-hoc signing and upgrades.
+Download [CulsmaOS 0.2.3 for Apple Silicon](https://github.com/culsma/culsmaOS/releases/download/0.2.3/culsmaOS-0.2.3-macOS-arm64.dmg), drag **CulsmaOS.app** into **Applications**, and open it. Requires macOS 15 or later. The app includes its runtime, the official Opentrons simulator and an isolated MCP bridge. Open **Files → Experiments → Transfer → transfer.culs** to try the bundled example. See the [0.2.3 installation and MCP guide](https://github.com/culsma/culsmaOS/blob/0.2.3/docs/mac-preview.md) for first launch and upgrades.
 
 ### Command-line installation (0.2.3)
 
@@ -97,17 +101,36 @@ Use `python3.12` in place of `python3.11` if needed. Run the examples below from
 this checkout with the virtual environment activated. No physical robot is
 required.
 
-### Local layout candidate
+### Local candidate
 
-For this checkout, supply the matching, unpublished driver wheels alongside the
-OS wheel. For example, with the three wheels in `$WHEELS`, install the desired
-profile in a dedicated environment with
-`python -m pip install --find-links "$WHEELS" 'culsma-os[simulator]==0.2.4rc7'`
-or select the `hamilton` extra. The candidate uses simulator 0.1.1rc3 and
-Hamilton 0.1.4rc1. Pass the Hamilton wheel to the Windows builder with
-`-HamiltonWheel` or to the Mac builder with `--hamilton-wheel`. Both builders
-check its filename and SHA-256 digest. The public 0.2.3 instructions above
-apply to the tagged checkout.
+Use Python 3.11 or 3.12 in a fresh environment. Set `WHEELS` to the directory
+containing the four wheels for the [current release](tools/distribution/release.json).
+From this checkout, verify the set and install the simulator profile.
+
+```sh
+python tools/check_release.py --wheels "$WHEELS"
+python -m pip install -c requirements/preview-constraints.txt \
+  "$WHEELS/culsma-1.0.13rc1-py3-none-any.whl" \
+  "$WHEELS/culsma_opentrons_simulator-0.1.1rc4-py3-none-any.whl" \
+  "$WHEELS/culsma_os-0.2.4rc8-py3-none-any.whl[simulator]"
+python -m pip check
+culsma-os --help
+```
+
+For Hamilton, use a separate environment.
+
+```sh
+python -m pip install "$WHEELS/culsma-1.0.13rc1-py3-none-any.whl" \
+  "$WHEELS/culsma_driver_hamilton-0.1.4rc2-py3-none-any.whl" \
+  "$WHEELS/culsma_os-0.2.4rc8-py3-none-any.whl[hamilton]"
+python -m pip check
+```
+
+The matching drivers are Opentrons simulator 0.1.1rc4 and Hamilton 0.1.4rc2.
+Install the MCP bridge separately from the simulator. The new review UI
+requires a complete desktop upgrade. See the [Mac candidate guide](docs/mac-desktop.md),
+[build checks](docs/development.md#build-checks)
+and [component updates](docs/software-updates.md).
 
 ## Quick start
 
@@ -254,7 +277,7 @@ method and recorded result; simulator acceptance does not qualify every device.
 - [Architecture and implementation map](../culsma-design/architecture/automation/os-implementation.md)
 - [Development and acceptance](docs/development.md) · [Test organization](tests/README.md)
 - [Station console (development checkout)](docs/development.md#station-console-development-checkout)
-- [Release notes](CHANGELOG.md) · [Compatible dependency versions](tools/distribution/manifest.json)
+- [Release notes](CHANGELOG.md) · [Current release pins](tools/distribution/release.json)
 
 ## How to cite
 
