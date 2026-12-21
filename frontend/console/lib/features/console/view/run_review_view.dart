@@ -124,6 +124,11 @@ class NativeRunReviewView extends StatelessWidget {
                       [
                         if (issue['span'] is Map)
                           'Protocol line ${issue['span']['line']}',
+                        if (issue['device_id'] != null)
+                          [
+                            issue['device_id'],
+                            issue['execution_mode'],
+                          ].whereType<String>().join(' · '),
                         issue['action']?.toString() ?? '',
                       ].join('\n'),
                     ),

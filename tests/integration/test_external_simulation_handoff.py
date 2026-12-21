@@ -205,6 +205,11 @@ def test_benchmark_requires_explicit_symbolic_models(tmp_path):
         failed = app.client.run_until_settled(run_id)
         assert failed.status == "failed"
         assert "TRANSFER_CONSTRAINT_UNSUPPORTED" in str(failed)
+        checkpoint = app.client.get_run(run_id).checkpoint
+        report = app.client.execution.host.decode_checkpoint(checkpoint)["preflight"]
+        blockers = {item["requirement"]: item["status"] for row in report["diagnostics"]
+                    for item in row.get("transfer_limitations", ())}
+        assert blockers == {"spread": "unmet", "aseptic": "partial"}
         assert not app.host.gateway.port.session.backend.protocol.commands()
     finally:
         app.close()

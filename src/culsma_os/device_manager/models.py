@@ -1,5 +1,6 @@
 from culsma_os.driver_framework.execution_mode import ExecutionMode
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Protocol
 
 
@@ -15,6 +16,34 @@ class ExecutionFeedbackCapabilities:
                 or any(not isinstance(unit, str) or unit not in allowed for unit in self.completion_units)
                 or len(set(self.completion_units)) != len(self.completion_units)):
             raise ValueError("FEEDBACK_CAPABILITIES_INVALID")
+
+
+class LimitationStatus(StrEnum):
+    PARTIAL = 'partial'
+    UNMET = 'unmet'
+    UNAVAILABLE = 'unavailable'
+    UNDECLARED = 'undeclared'
+
+
+@dataclass(frozen=True)
+class TransferLimitation:
+    """Evidence about a missing capability, never permission to execute."""
+    requirement: str
+    status: LimitationStatus
+    reason: str
+
+    def __post_init__(self):
+        if (not isinstance(self.status, LimitationStatus)
+                or any(not isinstance(s, str) or not s.strip() for s in (self.requirement, self.reason))):
+            raise ValueError('DEVICE_TRANSFER_LIMITATION_INVALID')
+
+
+class TransferConstraintError(ValueError):
+    code = 'TRANSFER_CONSTRAINT_UNSUPPORTED'
+
+    def __init__(self, limitations: tuple[TransferLimitation, ...]):
+        self.limitations = limitations
+        super().__init__(self.code)
 
 
 @dataclass(frozen=True)
@@ -42,6 +71,7 @@ class DeviceConfigurationSnapshot:
     # centrifuge's ability to establish them during separation.
     transfer_environment_conditions: dict = field(default_factory=dict)
     consumable_positions: dict[str, list[str]] = field(default_factory=dict)
+    transfer_limitations: tuple[TransferLimitation, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, 'mode', ExecutionMode(self.mode))
@@ -65,6 +95,10 @@ class DeviceConfigurationSnapshot:
         if (not isinstance(values, tuple) or any(type(v) is not str or not v.strip() for v in values)
                 or len(set(values)) != len(values)):
             raise ValueError("DEVICE_TRANSFER_REQUIREMENTS_INVALID")
+        limits = self.transfer_limitations
+        if (not isinstance(limits, tuple) or not all(isinstance(item, TransferLimitation) for item in limits)
+                or len({item.requirement for item in limits}) != len(limits)):
+            raise ValueError('DEVICE_TRANSFER_LIMITATION_INVALID')
         values = self.transfer_selection_capabilities
         if (not isinstance(values, tuple) or any(not isinstance(v, str) or not v.strip() for v in values)
                 or len(set(values)) != len(values)):

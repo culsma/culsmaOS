@@ -1,6 +1,7 @@
 """Check a proposed loading against the registered device before creating a run."""
 
 
+from culsma_os.device_manager.models import LimitationStatus, TransferConstraintError
 from culsma_os.driver_framework.models import DeviceConfigurationReadPort
 
 
@@ -54,6 +55,13 @@ class PreparationIssueInteractor:
         'DRIVER_TRANSFER_SELECTION_UNSUPPORTED': ('The driver does not provide the requested separated-fraction transfer.', 'Choose a driver method that supports the requested fraction, including pellet recovery when needed.'),
     }
 
+    limitation_labels = {
+        LimitationStatus.PARTIAL: 'Only partially supported',
+        LimitationStatus.UNMET: 'Requirement not met',
+        LimitationStatus.UNAVAILABLE: 'Method unavailable',
+        LimitationStatus.UNDECLARED: 'Support not declared',
+    }
+
     def describe(self, diagnostics):
         result = []
         for diagnostic in diagnostics:
@@ -62,7 +70,15 @@ class PreparationIssueInteractor:
             explanation, action = self.explanations.get(code, (
                 message if ': ' in message else 'A required execution condition could not be validated.',
                 'Review the indicated protocol step and its workstation configuration.'))
-            result.append({'code': code or diagnostic.get('code'), 'summary': explanation,
-                           'action': action, 'node_id': diagnostic.get('node_id'),
-                           'span': diagnostic.get('span'), 'detail': message})
+            issue = {'code': code or diagnostic.get('code'), 'summary': explanation,
+                     'action': action, 'node_id': diagnostic.get('node_id'),
+                     'span': diagnostic.get('span'), 'detail': message}
+            if code == TransferConstraintError.code and diagnostic.get('transfer_limitations'):
+                for item in diagnostic['transfer_limitations']:
+                    label = self.limitation_labels.get(item['status'], 'Transfer blocked')
+                    result.append({**issue, **item, 'device_id': diagnostic['device_id'],
+                                   'execution_mode': diagnostic['execution_mode'],
+                                   'summary': f"{item['requirement']} — {label}. {item['reason']}"})
+            else:
+                result.append(issue)
         return result

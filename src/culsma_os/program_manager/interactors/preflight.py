@@ -4,6 +4,7 @@ from culsma.common.diagnostics import Diagnostic
 from culsma.driver.interface import DriverResult, ExecutionStatus, GroupDriverResult
 from culsma.pipeline.plan_nodes import PlanStepTree
 from culsma.runtime.executor import run
+from culsma_os.device_manager.models import TransferConstraintError, TransferLimitation
 from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
 from ..models import OperationPreflightPort, ConditionPreflightPort
 from .actions import ActionMapping
@@ -138,7 +139,7 @@ class ProgramPreflightInteractor:
             "supply_estimates": inventory.supplies.estimates(water),
             "transfer_checks": effects.transfer_checks,
             "centrifuge_balance_estimates": effects.centrifuge_balance_estimates,
-            "diagnostics": [d.to_dict() for d in diagnostics],
+            "diagnostics": effects.diagnostic_records(diagnostics),
             "deferred_checks": ["vendor preparation and unadvertised parameter bounds", "live readiness",
                                 *sorted(inventory.deferred), "physical outcomes and non-projected paths"],
         }
@@ -168,6 +169,7 @@ class PreflightEffectInteractor(ActionMapping):
         super().__init__(data, None)
         self.preflight = preflight
         self.diagnostics = []
+        self.transfer_limitations: dict[int, tuple[TransferLimitation, ...]] = {}
         from culsma_os.device_manager.instruments.centrifuge.preparation.state import CounterbalanceLedger
         resources = (data.get('workspace') or {}).get('counterbalance')
         self.counterbalance_ledger = CounterbalanceLedger(resources) if resources else None
@@ -179,6 +181,17 @@ class PreflightEffectInteractor(ActionMapping):
         self.transfer_checks = []
         self.centrifuge_balance_estimates = []
         self.retained_conditions = ()
+
+    def diagnostic_records(self, diagnostics):
+        """Enrich only the report. Checkpoints retain standard language diagnostics."""
+        records = [d.to_dict() for d in diagnostics]
+        for index, limitations in self.transfer_limitations.items():
+            records[index].update(device_id=self.preflight.snapshot.device_id,
+                                  execution_mode=str(self.preflight.snapshot.mode),
+                                  transfer_limitations=[
+                                      {'requirement': item.requirement, 'status': item.status.value,
+                                       'reason': item.reason} for item in limitations])
+        return records
 
     def already_completed(self, unit):
         if self.cursor >= len(self.completed):
@@ -228,6 +241,15 @@ class PreflightEffectInteractor(ActionMapping):
             if self.preflight.conditions is not None and self.motion_projection is not None:
                 self.retained_conditions, self.motion_projection = self.preflight.conditions.after_effect(
                     pending, allocations, self.retained_conditions, self.motion_projection)
+        except TransferConstraintError as error:
+            step = pending.prepared.runtime_step
+            device = self.preflight.snapshot
+            reasons = ' '.join(f'{item.requirement} ({item.status.value}): {item.reason}'
+                               for item in error.limitations)
+            self.transfer_limitations[len(self.diagnostics)] = error.limitations
+            self.diagnostics.append(Diagnostic(
+                'PREFLIGHT_OPERATION_REJECTED', f'{error.code}: {device.device_id} ({device.mode}) — {reasons}',
+                step.span, node_id=step.step_id))
         except (ValueError, NotImplementedError) as error:
             step = pending.prepared.runtime_step
             code = getattr(error, 'code', None)

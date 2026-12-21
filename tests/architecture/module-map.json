@@ -802,6 +802,10 @@
           "path": "src/culsma_os/device_manager/repository.py"
         },
         {
+          "component": "TransferLimitation",
+          "path": "src/culsma_os/device_manager/models.py"
+        },
+        {
           "component": "DeviceConfigurationSnapshot",
           "path": "src/culsma_os/device_manager/models.py"
         },

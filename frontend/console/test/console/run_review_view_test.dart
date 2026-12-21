@@ -147,6 +147,15 @@ void main() {
             'action': 'Configure a compatible module.',
             'span': 'protocol.culs:12',
           },
+          {
+            'summary':
+                'aseptic — Only partially supported. Sterility is unverified.',
+            'action':
+                'Review the transfer constraints and choose a compatible method or device.',
+            'device_id': 'preview-device',
+            'execution_mode': 'simulation',
+            'span': {'line': 17},
+          },
         ],
         'diagnostics': [
           {
@@ -170,6 +179,16 @@ void main() {
       );
       expect(
         find.textContaining('Configure a compatible module.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'aseptic — Only partially supported. Sterility is unverified.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Protocol line 17\npreview-device · simulation'),
         findsOneWidget,
       );
       expect(find.text('Run simulation'), findsNothing);

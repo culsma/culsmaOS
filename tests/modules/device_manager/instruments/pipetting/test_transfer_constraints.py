@@ -11,6 +11,30 @@ from culsma_os.program_manager.models import RunRequest
 from tests.support.integration.pcr_benchmark import PCRFixture
 
 
+def test_constraint_blockers_keep_request_order_and_do_not_change_admission():
+    from culsma_os.device_manager.instruments.pipetting.interactors import PipettingCapabilityInteractor
+    from culsma_os.device_manager.models import LimitationStatus, TransferConstraintError, TransferLimitation
+
+    check = PipettingCapabilityInteractor()
+    partial = TransferLimitation('aseptic', LimitationStatus.PARTIAL, 'Partial method only.')
+    snapshot = DeviceConfigurationSnapshot('test', 'simulation', 'r1', (),
+        transfer_requirements=('low_carryover',), transfer_limitations=(partial,))
+    restored = SqliteDeviceRepository.decode_snapshot(json.dumps(asdict(snapshot)))
+    assert restored == snapshot and restored.transfer_limitations[0].status is LimitationStatus.PARTIAL
+    with pytest.raises(TransferConstraintError) as caught:
+        check.require_supported(('gentle', 'low_carryover', 'aseptic', 'gentle'), restored)
+    assert str(caught.value) == 'TRANSFER_CONSTRAINT_UNSUPPORTED'
+    first, second = caught.value.limitations
+    assert (first.requirement, first.status) == ('gentle', LimitationStatus.UNDECLARED)
+    assert second == partial
+    check.require_supported(('low_carryover',), restored)
+    legacy = asdict(snapshot)
+    legacy.pop('transfer_limitations')
+    with pytest.raises(TransferConstraintError) as caught:
+        check.require_supported(('aseptic',), SqliteDeviceRepository.decode_snapshot(json.dumps(legacy)))
+    assert caught.value.limitations[0].status is LimitationStatus.UNDECLARED
+
+
 class TestTransferConstraints:
     @pytest.mark.parametrize('typed',[False,True])
     def test_requirements_survive_typed_resolution(self,typed):
@@ -33,6 +57,14 @@ class TestTransferConstraints:
         try:
             result=app.execute(plan,init_state(plan))
             assert not result.ok and result.user_result['os']['preflight']['status']=='rejected'
+            diagnostic = result.user_result['os']['preflight']['diagnostics'][0]
+            assert diagnostic['code'] == 'PREFLIGHT_OPERATION_REJECTED'
+            assert diagnostic['node_id'] and diagnostic['span']['line']
+            assert diagnostic['device_id'] and diagnostic['execution_mode'] == 'simulation'
+            assert diagnostic['transfer_limitations'] == [
+                {'requirement': 'high_precision', 'status': 'unavailable',
+                 'reason': 'No precision method is configured for this pipette.'}]
+            assert 'high_precision' in diagnostic['message'] and 'low_carryover' not in diagnostic['message']
             assert 'TRANSFER_CONSTRAINT_UNSUPPORTED' in ' '.join(d.message for d in result.diagnostics)
             assert not app.host.gateway.port.session.backend.protocol.commands()
         finally:app.close()
@@ -131,6 +163,9 @@ def test_partial_method_is_not_advertised_as_supported(tmp_path):
     try:
         result = app.execute(plan, init_state(plan))
         assert not result.ok
+        blocker, = result.user_result['os']['preflight']['diagnostics'][0]['transfer_limitations']
+        assert blocker['requirement'] == 'aseptic' and blocker['status'] == 'partial'
+        assert 'Sterility is unverified' in blocker['reason']
         assert 'TRANSFER_CONSTRAINT_UNSUPPORTED' in ' '.join(d.message for d in result.diagnostics)
         assert not app.host.gateway.port.session.backend.protocol.commands()
     finally:

@@ -107,6 +107,35 @@ def test_preview_and_final_plan_use_only_program_scoped_bindings(tmp_path, profi
         assert not shared.backend.calls
 
 
+def test_preview_reports_each_blocked_requirement_at_the_authored_step(tmp_path):
+    shared = SharedSetupHarness(tmp_path, submit=False, programs=True)
+    source = shared.program_root/'transfer.culs'
+    original = source.read_text()
+    source.write_text(original.replace('[alias:50uL];', '[alias:50uL] with constraint(aseptic, gentle);'))
+    with shared:
+        before = shared.context.config_path.read_bytes()
+        view = preview(shared)
+        assert view['valid'] and view['preparation']['status'] == 'blocked', view['preparation']
+        check = view['preparation']['device_check']
+        diagnostic, = check['diagnostics']
+        assert diagnostic['code'] == 'PREFLIGHT_OPERATION_REJECTED'
+        assert diagnostic['message'].startswith('TRANSFER_CONSTRAINT_UNSUPPORTED:')
+        assert diagnostic['span']['line'] == 6
+        assert [(i['requirement'], i['status']) for i in check['issues']] == [
+            ('aseptic', 'partial'), ('gentle', 'undeclared')]
+        for item, issue in zip(diagnostic['transfer_limitations'], check['issues'], strict=True):
+            assert issue['node_id'] == diagnostic['node_id'] and issue['span'] == diagnostic['span']
+            assert issue['code'] == 'TRANSFER_CONSTRAINT_UNSUPPORTED'
+            assert issue['device_id'] == 'shared-console-test' and issue['execution_mode'] == 'simulation'
+            assert item['requirement'] in issue['summary'] and item['reason'] in issue['summary']
+            assert item['reason'] in diagnostic['message']
+        assert 'Only partially supported' in check['issues'][0]['summary']
+        assert 'sterile conditions' in check['issues'][0]['reason']
+        assert 'Support not declared' in check['issues'][1]['summary']
+        assert not shared.client.execute({'action':'runs'})['runs'] and not shared.backend.calls
+        assert shared.context.config_path.read_bytes() == before
+
+
 def test_preview_explains_missing_processing_before_admission(tmp_path):
     shared = SharedSetupHarness(tmp_path, submit=False, programs=True)
     source = shared.program_root/'transfer.culs'

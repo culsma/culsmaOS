@@ -94,6 +94,14 @@ def test_catalogue_and_configuration_revision_must_match(tmp_path):
     assert result['issues'][0]['code'] == 'SETUP_DEVICE_SNAPSHOT_UNAVAILABLE'
 
 
+def test_transfer_error_from_legacy_snapshot_retains_the_original_explanation():
+    issue, = PreparationIssueInteractor().describe([
+        {'code': 'PREFLIGHT_OPERATION_REJECTED', 'message': 'TRANSFER_CONSTRAINT_UNSUPPORTED'}])
+    assert issue['code'] == 'TRANSFER_CONSTRAINT_UNSUPPORTED'
+    assert issue['summary'] == 'The current pipetting path cannot honor a transfer requirement.'
+    assert 'requirement' not in issue and 'device_id' not in issue
+
+
 def test_unknown_diagnostics_remain_visible_without_invented_repair():
     issue = PreparationIssueInteractor().describe([{'code':'PREFLIGHT_OPERATION_REJECTED', 'message':'FUTURE_DRIVER_CODE', 'node_id':'entry.s8'}])[0]
     assert issue['code'] == issue['detail'] == 'FUTURE_DRIVER_CODE'

@@ -1,4 +1,5 @@
 """Prepare a pipetting profile selection; never dispatch a transfer."""
+from culsma_os.device_manager.models import LimitationStatus, TransferConstraintError, TransferLimitation
 from culsma_os.resource_manager.models import ConsumableContract
 from ..interactors import ModuleProfileResolutionInteractor
 from ..models import MethodResolutionRequest, ResolvedModuleMethod, ModuleProfileError
@@ -16,8 +17,13 @@ class PipettingProfileInteractor(ModuleProfileResolutionInteractor):
 
 class PipettingCapabilityInteractor:
     def require_supported(self, requirements, device):
-        if any(r not in device.transfer_requirements for r in requirements):
-            raise ValueError('TRANSFER_CONSTRAINT_UNSUPPORTED')
+        missing = dict.fromkeys(r for r in requirements if r not in device.transfer_requirements)
+        if missing:
+            known = {item.requirement: item for item in getattr(device, 'transfer_limitations', ())}
+            raise TransferConstraintError(tuple(
+                known.get(name) or TransferLimitation(name, LimitationStatus.UNDECLARED,
+                    'The driver does not declare support for this requirement in the current configuration.')
+                for name in missing))
 
     def validate_intent(self, intent, device):
         device.require_transfer()

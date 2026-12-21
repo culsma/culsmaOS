@@ -2,7 +2,7 @@ from culsma_os.storage import DatabaseConnection
 import json
 from dataclasses import asdict
 from typing import Protocol
-from .models import DeviceConfigurationSnapshot, ExecutionFeedbackCapabilities
+from .models import DeviceConfigurationSnapshot, ExecutionFeedbackCapabilities, LimitationStatus, TransferLimitation
 
 
 class DeviceRepository(Protocol):
@@ -50,6 +50,9 @@ class SqliteDeviceRepository:
         data["labware_geometries"] = {name: tuple(shape) for name, shape in data.get("labware_geometries", {}).items()}
         data["transfer_selection_capabilities"] = tuple(data.get("transfer_selection_capabilities", ()))
         data["transfer_requirements"] = tuple(data.get("transfer_requirements", ()))
+        data["transfer_limitations"] = tuple(
+            TransferLimitation(row["requirement"], LimitationStatus(row["status"]), row["reason"])
+            for row in data.get("transfer_limitations", ()))
         if data.get("instrument_drivers") is not None:
             data["instrument_drivers"] = {kind: tuple(operations)
                                           for kind, operations in data["instrument_drivers"].items()}
