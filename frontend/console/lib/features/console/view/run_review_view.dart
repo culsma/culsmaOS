@@ -31,10 +31,10 @@ class NativeRunReviewView extends StatelessWidget {
                 c.startingSimulation
                     ? 'Starting the simulation…'
                     : c.checkingRun
-                        ? 'Checking the experiment…'
-                        : checked
-                            ? 'Ready to confirm'
-                            : 'Check needs attention',
+                    ? 'Checking the experiment…'
+                    : checked
+                    ? 'Ready to confirm'
+                    : 'Check needs attention',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
@@ -156,8 +156,8 @@ class NativeRunReviewView extends StatelessWidget {
                     subtitle: Text(
                       internal.isEmpty
                           ? (check?['status'] == 'passed'
-                              ? 'Configured device checks passed for the projected program path.'
-                              : 'Checking the selected workstation capabilities; no device action has been run.')
+                                ? 'Configured device checks passed for the projected program path.'
+                                : 'Checking the selected workstation capabilities; no device action has been run.')
                           : 'The workstation runs the device actions. Internal simulation supplies ${internal.length} synthetic readout(s).',
                     ),
                   ),
@@ -167,6 +167,7 @@ class NativeRunReviewView extends StatelessWidget {
                   ),
                   plan: plan,
                   review: c.review,
+                  check: check,
                 ),
                 if (c.inspection?['source'] is String)
                   ExpansionTile(

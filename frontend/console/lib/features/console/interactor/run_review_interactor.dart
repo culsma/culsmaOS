@@ -60,8 +60,41 @@ class NativeRunReviewInteractor {
       containerInstruction(vessel),
   ].join('\n');
 
+  List<SupplyEstimate> supplyEstimates(Map? check) {
+    if (check?['status'] != 'passed' ||
+        check?['projected_path_complete'] != true)
+      return const [];
+    final rows = check?['supply_estimates'];
+    if (rows is! List) return const [];
+    return rows
+        .map(SupplyEstimate.fromRecord)
+        .whereType<SupplyEstimate>()
+        .toList();
+  }
+
+  String supplyLabel(SupplyEstimate item) => switch (item.kind) {
+    SupplyKind.pipetteTip => 'Tips · ${item.resourceId}',
+    SupplyKind.counterbalanceWater =>
+      'Counterbalance water · ${item.resourceId} / ${item.well}',
+  };
+
+  String supplyAmount(SupplyEstimate item, num? value, {bool stock = false}) {
+    if (value == null) return 'Unknown';
+    final amount = item.kind == SupplyKind.pipetteTip
+        ? value.toString()
+        : volume(value);
+    return stock && item.basis == StockBasis.upperBound ? '≤ $amount' : amount;
+  }
+
   /// Driver labels describe models; semantic names describe what to load.
-  List<Map<String, dynamic>> loadingItems(Map plan) {
+  List<Map<String, dynamic>> loadingItems(
+    Map plan, {
+    List<SupplyEstimate> estimates = const [],
+  }) {
+    final pickups = {
+      for (final item in estimates)
+        if (item.kind == SupplyKind.pipetteTip) item.resourceId: item.required,
+    };
     final result = <Map<String, dynamic>>[];
     for (final item in plan['loadout'] as List? ?? []) {
       final vessels = item['containers'] as List? ?? [];
@@ -97,6 +130,8 @@ class NativeRunReviewInteractor {
     for (final supply in plan['supplies'] as List? ?? []) {
       result.add({
         ...Map<String, dynamic>.from(supply),
+        if (supply['kind'] == 'tips' && pickups.containsKey(supply['id']))
+          'required': pickups[supply['id']],
         'kind': supply['display']?['kind'] ?? supply['kind'] ?? 'container',
         'title':
             supply['display']?['label'] ??

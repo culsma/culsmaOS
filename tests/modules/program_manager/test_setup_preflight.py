@@ -50,6 +50,10 @@ def test_fresh_station_preview_projects_real_transfer_without_creating_persisten
     assert result['status'] == 'passed', result
     assert result['checked_effects'] == 2
     assert result['consumables']['tips']['required'] == 2
+    rack, = result['supply_estimates']
+    assert rack == {'resource_id': 'tips', 'kind': 'pipette_tip', 'unit': 'piece', 'well': None,
+                    'basis': 'upper_bound', **result['consumables']['tips']}
+    assert 'confirmed availability of tips' in result['deferred_checks']
     assert result['projected_path_complete']
     assert RunCheckpoint().dumps(compiled.state) == state
     assert {p:p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()} == before

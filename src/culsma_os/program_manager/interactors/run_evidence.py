@@ -19,7 +19,7 @@ class RunEvidenceInteractor:
                     'mode': attempt.mode, 'context': attempt.context,
                     'evidence_status': ('mismatched' if attempt.effect_id in journal.mismatched_effect_ids
                                         else 'recorded' if receipt else 'missing'),
-                    'evidence': asdict(receipt) if receipt else None,
+                    'evidence': receipt.to_record() if receipt else None,
                     'registration': self.material.inspect_registration(attempt.effect_id, completion_id),
                 })
             logical = [{**asdict(item),

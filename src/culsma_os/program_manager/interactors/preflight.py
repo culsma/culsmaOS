@@ -7,6 +7,8 @@ from culsma.runtime.executor import run
 from culsma_os.driver_framework.adapters.semantic import LanguageActionAdapter
 from ..models import OperationPreflightPort, ConditionPreflightPort
 from .actions import ActionMapping
+from culsma_os.resource_manager.interactors import SupplyProjection
+from culsma_os.resource_manager.models import ConsumableContract, StockBasis
 from .workflow_simulation import WorkflowSimulationInteractor
 
 
@@ -15,9 +17,23 @@ class ConsumableProjection:
     def __init__(self, assessor, stock):
         self.assessor = assessor
         self.stock = deepcopy(stock)
-        self.balance = {}
+        self.supplies = SupplyProjection()
         self.projector = None
         self.deferred = set()
+        self.shared_resources = {}
+
+    def begin_group(self, planner, members):
+        # Only the issuing driver can prove sharing inside this dispatch unit.
+        shared = getattr(self.assessor, 'shared_resources', None)
+        if not callable(shared) or not planner or any(
+                (m.prepared.runtime_step.gate or {}).get('runtime_conditions') for m in members):
+            return
+        try:
+            intents = tuple(planner.resolve_execution(m).intent for m in members)
+        except (ValueError, NotImplementedError):
+            return  # Normal per-member validation supplies the diagnostic.
+        if all(i is not None for i in intents):
+            self.shared_resources = shared(intents)
 
     def break_sequence(self):
         stop = getattr(self.projector, 'break_sequence', None)
@@ -32,22 +48,18 @@ class ConsumableProjection:
         if self.projector is None:
             self.projector = factory(deepcopy(self.stock))
         checks, requirements = self.projector.project_transfer(intent, bindings, expectations)
+        projected = ConsumableContract.projected(requirements)
+        shared = self.shared_resources.get(intent.step_id, ()) if self.shared_resources else ()
         errors = []
-        for name, count in requirements.items():
-            if type(count) is not int or count < 0:
-                raise ValueError(f'OS_RESOURCE_REQUIREMENTS_INVALID: Invalid projected consumption for {name}')
-            row = self.stock.get(name, {})
-            available = row.get('available_from_records')
-            if available is None:
-                # An upper bound can prove shortage, never readiness.
+        for requirement in projected:
+            name = requirement.resource_id
+            if name in shared:
+                continue
+            item = self.supplies.add_pickups(requirement, self.stock.get(name, {}))
+            if item.basis in (StockBasis.UPPER_BOUND, StockBasis.UNKNOWN):
                 self.deferred.add(f'confirmed availability of {name}')
-                available = row.get('remaining_upper_bound')
-            item = self.balance.setdefault(name, {'initial': available, 'required': 0, 'remaining': available})
-            item['required'] += count
-            if available is not None:
-                item['remaining'] = available - item['required']
-                if item['remaining'] < 0:
-                    errors.append(f"{name} requires {item['required']} in total, at most {available} available")
+            if item.remaining is not None and item.remaining < 0:
+                errors.append(f"{name} requires {item.required} in total, at most {item.initial} available")
         if errors:
             raise ValueError('OS_CONSUMABLES_INSUFFICIENT: ' + ', '.join(errors))
         return checks
@@ -106,6 +118,15 @@ class ProgramPreflightInteractor:
         diagnostics = [*effects.diagnostics, *(d for d in result.diagnostics if d.severity == "error")]
         if not result.ok and not any(d.severity == "error" for d in diagnostics):
             diagnostics.append(Diagnostic("PREFLIGHT_PROJECTION_INCOMPLETE", "Model projection did not finish", plan.span))
+        # A restart skips completed steps. The original source load is not a new baseline.
+        water = None
+        if counterbalance and completed:
+            inventory.deferred.add('counterbalance water after restart')
+        elif counterbalance and not diagnostics:
+            source = counterbalance['water_source']
+            fills = (amount for check in effects.centrifuge_balance_estimates
+                     for amount in check.get('planned_fill_uL', {}).values())
+            water = inventory.supplies.water(source['labware'], source['well'], source['volume_uL'], fills)
         report = {
             "schema": "culsma_preflight_v1",
             "status": "rejected" if diagnostics else "passed",
@@ -113,7 +134,8 @@ class ProgramPreflightInteractor:
             "projected_path_complete": result.ok,
             "checked_effects": effects.checked_effects,
             "system_id": (current or {}).get('system_id'),
-            "consumables": inventory.balance,
+            "consumables": inventory.supplies.counts(),
+            "supply_estimates": inventory.supplies.estimates(water),
             "transfer_checks": effects.transfer_checks,
             "centrifuge_balance_estimates": effects.centrifuge_balance_estimates,
             "diagnostics": [d.to_dict() for d in diagnostics],
@@ -229,7 +251,13 @@ class PreflightEffectInteractor(ActionMapping):
     def execute_group(self, request):
         pending = self.prepare_group_effect(request)
         if not self.already_completed(pending):
-            for member in pending.members:
-                self.validate(member)
+            if self.inventory:
+                self.inventory.begin_group(self.preflight.planners.get('Mutation'), pending.members)
+            try:
+                for member in pending.members:
+                    self.validate(member)
+            finally:
+                if self.inventory:
+                    self.inventory.shared_resources = {}
         return GroupDriverResult(request.member_ids,
             tuple(DriverResult.from_status(ExecutionStatus.PROJECTED, "PREFLIGHT_PROJECTED", {"projection_only": True}) for member in pending.members))

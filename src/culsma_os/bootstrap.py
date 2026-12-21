@@ -37,7 +37,7 @@ from culsma_os.scheduler.access.storage.occupancy import SqliteOccupancyReposito
 from culsma_os.scheduler.access.storage.reservations import SqliteRunReservationRepository
 from culsma_os.scheduler.access.occupancy import ResourceOccupancy
 from culsma_os.scheduler.access.reservations import RunReservations
-from culsma_os.system.state.consumables import LoadedConsumables, ConsumableUsage, SupplyLoadState
+from culsma_os.system.state.consumables import LoadedConsumables, ConsumableLedger, SupplyLoadState
 from .resource_manager.interactors import InventoryUsageInteractor
 from .program_manager.interactors.safety import RunSafetyInteractor
 from .event_journal.repositories.evidence import SqliteEvidenceRepository
@@ -143,7 +143,7 @@ class OSApplicationFactory:
         resources = InventoryUsageInteractor(inventory)
         from functools import partial
         self.migrate_state(store, environment)
-        usage = ConsumableUsage(resources, station_repository, source=snapshot.mode + ':local-journal-v1',
+        usage = ConsumableLedger(resources, station_repository, source=snapshot.mode + ':local-journal-v1',
                                 transaction=partial(DatabaseConnection.transaction, environment))
         evidence = EvidenceInteractor(
             SqliteEvidenceRepository(environment, requires_posting=receipts.requires_posting),

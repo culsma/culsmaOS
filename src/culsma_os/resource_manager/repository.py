@@ -2,6 +2,7 @@ from culsma_os.storage import DatabaseConnection
 import json
 from typing import Protocol
 from .repositories.current_stock import SqliteCurrentStock
+from .models import ConsumableContract, ConsumableHistory, ConsumableUsage
 
 class SqliteInventoryUsageRepository:
     """Inventory evidence ledger; legacy table names remain readable in place.
@@ -17,6 +18,7 @@ class SqliteInventoryUsageRepository:
             connection.execute("CREATE TABLE IF NOT EXISTS os_station_usage(evidence_id TEXT PRIMARY KEY,device_id TEXT NOT NULL,consumption TEXT NOT NULL)")
             if 'mode' not in {row[1] for row in connection.execute('PRAGMA table_info(os_station_usage)')}:
                 connection.execute("ALTER TABLE os_station_usage ADD COLUMN mode TEXT NOT NULL DEFAULT 'simulation'")
+            connection.execute('CREATE TABLE IF NOT EXISTS os_tip_returns(evidence_id TEXT PRIMARY KEY, positions TEXT NOT NULL)')
             connection.execute('CREATE TABLE IF NOT EXISTS os_station_usage_positions(evidence_id TEXT PRIMARY KEY, positions TEXT NOT NULL)')
 
             if 'environment' not in {row[1] for row in connection.execute('PRAGMA table_info(os_station_usage)')}:
@@ -29,16 +31,34 @@ class SqliteInventoryUsageRepository:
                 environment,device_id,coalesce(json_extract(record,'$.mode'),'simulation'),sequence)""")
         self.stock = SqliteCurrentStock(connection)
 
-    def matches_usage(self, evidence_id, device_id, consumption, mode, positions):
+    def matches_consumables(self, evidence_id, device_id, mode, items: tuple[ConsumableUsage, ...]):
+        ConsumableContract.checked(items, ConsumableUsage)
+        return self.matches_usage(evidence_id, device_id, ConsumableContract.quantities(items), mode,
+                                  ConsumableContract.positions(items), ConsumableContract.returns(items))
+
+    def record_consumables(self, evidence_id, device_id, mode, items: tuple[ConsumableUsage, ...]):
+        ConsumableContract.checked(items, ConsumableUsage)
+        self._record_usage(evidence_id, device_id, ConsumableContract.quantities(items), mode,
+                           ConsumableContract.positions(items), ConsumableContract.returns(items))
+
+    def matches_usage(self, evidence_id, device_id, consumption, mode, positions, returned=None):
         """A missing or inconsistent row must pass through the normal guarded write."""
         row = self.connection.execute(
-            'SELECT u.device_id,u.consumption,u.mode,p.positions FROM os_station_usage u '
+            'SELECT u.device_id,u.consumption,u.mode,p.positions,t.positions FROM os_station_usage u '
+            'LEFT JOIN os_tip_returns t USING(evidence_id) '
             'LEFT JOIN os_station_usage_positions p USING(evidence_id) WHERE u.environment=? AND u.evidence_id=?',
             (self.environment, evidence_id)).fetchone()
         return row == (device_id, json.dumps(consumption, sort_keys=True), mode,
-                       json.dumps(positions, sort_keys=True) if positions else None)
+                       json.dumps(positions, sort_keys=True) if positions else None,
+                       json.dumps(returned, sort_keys=True) if returned else None)
 
-    def record_usage(self, evidence_id, device_id, consumption, mode='simulation', positions=None):
+    def record_usage(self, evidence_id, device_id, consumption, mode='simulation', positions=None, returned=None):
+        """Compatibility entry for callers with separate v1 fields."""
+        items = ConsumableContract.from_maps(consumption, {} if positions is None else positions,
+                                             {} if returned is None else returned)
+        self.record_consumables(evidence_id, device_id, mode, items)
+
+    def _record_usage(self, evidence_id, device_id, consumption, mode, positions, returned):
         """Persist quantity and identity together, including idempotent evidence replay."""
         if mode not in ('simulation', 'physical'):
             raise ValueError('STATION_USAGE_MODE_UNSUPPORTED')
@@ -49,14 +69,20 @@ class SqliteInventoryUsageRepository:
             if row and row != (device_id, encoded, mode, self.environment):
                 raise ValueError("STATION_USAGE_CONFLICT")
             old = self.connection.execute('SELECT positions FROM os_station_usage_positions WHERE evidence_id=?', (evidence_id,)).fetchone()
+            returns = self.connection.execute('SELECT positions FROM os_tip_returns WHERE evidence_id=?', (evidence_id,)).fetchone()
+            encoded_returns = json.dumps(returned, sort_keys=True) if returned else None
+            if (returns and returns[0] != encoded_returns) or (old and not returns and returned):
+                raise ValueError('STATION_TIP_RETURNS_CONFLICT')
             if old is not None and old[0] != encoded_positions:
                 raise ValueError('STATION_USAGE_POSITIONS_CONFLICT')
             self.connection.execute("INSERT OR IGNORE INTO os_station_usage(evidence_id,device_id,consumption,mode,environment) VALUES(?,?,?,?,?)", (evidence_id, device_id, encoded, mode, self.environment))
             if encoded_positions is not None:
                 self.connection.execute('INSERT OR IGNORE INTO os_station_usage_positions VALUES(?,?)', (evidence_id, encoded_positions))
 
+            if returned and not returns:
+                self.connection.execute('INSERT INTO os_tip_returns VALUES(?,?)', (evidence_id, encoded_returns))
             if row is None:
-                self.stock.consume(evidence_id, device_id, mode, consumption, positions or {})
+                self.stock.consume(evidence_id, device_id, mode, consumption, positions or {}, returned)
             elif old is None and positions:
                 for resource in positions:
                     self.stock.rebuild_positions(device_id, mode, resource)
@@ -71,10 +97,12 @@ class SqliteInventoryUsageRepository:
                 totals[resource] = totals.get(resource, 0) + amount
         return totals
 
-    def position_history(self, device_id, mode):
-        return [{'consumption': json.loads(counts), 'positions': json.loads(positions) if positions else {}}
-                for counts, positions in self.connection.execute(
-                    'SELECT u.consumption,p.positions FROM os_station_usage u LEFT JOIN os_station_usage_positions p '
+    def position_history(self, device_id, mode) -> list[ConsumableHistory]:
+        return [ConsumableContract.history(ConsumableContract.from_maps(
+                    json.loads(counts), json.loads(positions) if positions else {}, json.loads(returns) if returns else {}))
+                for counts, positions, returns in self.connection.execute(
+                    'SELECT u.consumption,p.positions,t.positions FROM os_station_usage u '
+                    'LEFT JOIN os_tip_returns t USING(evidence_id) LEFT JOIN os_station_usage_positions p '
                     'ON p.evidence_id=u.evidence_id WHERE u.environment=? AND u.device_id=? AND u.mode=? ORDER BY u.rowid', (self.environment, device_id, mode))]
 
     def close(self):

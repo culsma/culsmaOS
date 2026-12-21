@@ -8,10 +8,12 @@ import 'labware_symbol.dart';
 class NativePreparationLayout extends StatefulWidget {
   final Map plan;
   final NativeRunReviewInteractor review;
+  final Map? check;
   const NativePreparationLayout({
     super.key,
     required this.plan,
     required this.review,
+    this.check,
   });
   @override
   State<NativePreparationLayout> createState() =>
@@ -40,7 +42,10 @@ class NativePreparationLayoutState extends State<NativePreparationLayout> {
 
   @override
   Widget build(BuildContext context) {
-    final items = widget.review.loadingItems(widget.plan);
+    final estimates = widget.review.supplyEstimates(
+      widget.check ?? widget.plan['preflight'] as Map?,
+    );
+    final items = widget.review.loadingItems(widget.plan, estimates: estimates);
     final deck = RecordedDeck.fromLayout({
       'status': 'available',
       'layout': widget.plan['layout'],
@@ -48,6 +53,7 @@ class NativePreparationLayoutState extends State<NativePreparationLayout> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (estimates.isNotEmpty) _SupplySummary(estimates, widget.review),
         const Text(
           'Where to load',
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
@@ -174,7 +180,8 @@ class NativePreparationLayoutState extends State<NativePreparationLayout> {
                                 ),
                               if (item['fixture'] == true)
                                 Text(item['instructions']?.toString() ?? ''),
-                              if (item['supply'] != true && item['fixture'] != true) ...[
+                              if (item['supply'] != true &&
+                                  item['fixture'] != true) ...[
                                 const SizedBox(height: 6),
                                 Text(item['model_label']),
                                 for (final vessel
@@ -187,7 +194,7 @@ class NativePreparationLayoutState extends State<NativePreparationLayout> {
                                       ),
                                     ),
                                   ),
-                              ] else ...[
+                              ] else if (item['supply'] == true) ...[
                                 const SizedBox(height: 6),
                                 Text(
                                   '${(item['positions'] as List? ?? []).length} configured tip positions',
@@ -195,7 +202,7 @@ class NativePreparationLayoutState extends State<NativePreparationLayout> {
                                 Text(
                                   item['required'] == null
                                       ? 'Required quantity and remaining stock are checked before execution.'
-                                      : '${item['required']} required; remaining stock is checked before execution.',
+                                      : '${item['required']} tips required. Remaining stock is checked before execution.',
                                 ),
                               ],
                               ExpansionTile(
@@ -225,6 +232,82 @@ class NativePreparationLayoutState extends State<NativePreparationLayout> {
           },
         ),
       ],
+    );
+  }
+}
+
+class _SupplySummary extends StatelessWidget {
+  final List<SupplyEstimate> estimates;
+  final NativeRunReviewInteractor review;
+
+  const _SupplySummary(this.estimates, this.review);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Widget cell(String value, {bool label = false, bool emphasis = false}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        child: Text(
+          value,
+          textAlign: label ? TextAlign.start : TextAlign.end,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: emphasis ? colors.primary : colors.onSurface,
+            fontWeight: emphasis ? FontWeight.w600 : null,
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      key: const Key('supply-estimates'),
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Estimated supply use', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          const Text(
+            'Based on stock records and declared loads. This preview does not change stock.',
+          ),
+          const SizedBox(height: 10),
+          Table(
+            columnWidths: const {0: FlexColumnWidth(2)},
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            border: TableBorder(
+              horizontalInside: BorderSide(color: colors.outlineVariant),
+            ),
+            children: [
+              TableRow(
+                decoration: BoxDecoration(color: colors.surfaceContainerHigh),
+                children: [
+                  cell('Supply', label: true),
+                  cell('Initial'),
+                  cell('Required', emphasis: true),
+                  cell('Remaining'),
+                ],
+              ),
+              for (final row in estimates)
+                TableRow(
+                  children: [
+                    cell(review.supplyLabel(row), label: true),
+                    cell(review.supplyAmount(row, row.initial, stock: true)),
+                    cell(
+                      review.supplyAmount(row, row.required),
+                      emphasis: true,
+                    ),
+                    cell(review.supplyAmount(row, row.remaining, stock: true)),
+                  ],
+                ),
+            ],
+          ),
+          if (estimates.any((item) => item.basis == StockBasis.upperBound))
+            const Text(
+              '≤ marks an upper bound. Confirm the available stock before use.',
+            ),
+        ],
+      ),
     );
   }
 }

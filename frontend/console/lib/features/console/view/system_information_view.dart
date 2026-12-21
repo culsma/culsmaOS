@@ -370,6 +370,11 @@ class NativeConsumableTable extends StatelessWidget {
         const Text(
           'Simulation history across experiments. Current loading and tip quantities are shown in each experiment loading plan; history does not reduce a new simulation load.',
         ),
+      for (final row in (device['consumables'] as Map? ?? {}).entries)
+        if ((row.value['returned_tip_positions'] as List? ?? []).isNotEmpty)
+          Text(
+            "${row.key} · Used tips returned to rack (unavailable) · ${row.value['returned_tip_positions'].join(', ')}",
+          ),
       NativeInfoTable(
         columns:
             device['mode'] == 'simulation' &&

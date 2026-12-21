@@ -1,3 +1,55 @@
+from decimal import Decimal
+
+from .models import ConsumableContract, ConsumableRequirement, StockBasis, SupplyEstimate, SupplyKind
+
+
+class SupplyProjection:
+    """Private to one preview. Never writes to stock or confirms a pickup or fill."""
+
+    def __init__(self):
+        self.racks: dict[str, SupplyEstimate] = {}
+
+    def add_pickups(self, requirement: ConsumableRequirement, stock: dict) -> SupplyEstimate:
+        name = requirement.resource_id
+        prior = self.racks.get(name)
+        if prior is not None:
+            basis, initial = prior.basis, prior.initial
+        elif stock.get('available_from_records') is not None:
+            basis, initial = StockBasis.RECORDED, stock['available_from_records']
+        elif stock.get('remaining_upper_bound') is not None:
+            basis, initial = StockBasis.UPPER_BOUND, stock['remaining_upper_bound']
+        else:
+            basis, initial = StockBasis.UNKNOWN, None
+        total = (prior.required if prior is not None else 0) + requirement.quantity
+        item = SupplyEstimate(SupplyKind.PIPETTE_TIP, name, basis, initial, total)
+        self.racks[name] = item
+        return item
+
+    @staticmethod
+    def water(labware, well, initial, fills) -> SupplyEstimate:
+        """Only new fills from this source are demand. Exclude water already on the plate."""
+        def volume(value):
+            if type(value) not in (int, float, Decimal):
+                raise ValueError('SUPPLY_VOLUME_INVALID')
+            amount = Decimal(str(value))
+            if not amount.is_finite() or amount < 0:
+                raise ValueError('SUPPLY_VOLUME_INVALID')
+            return amount
+
+        return SupplyEstimate(SupplyKind.COUNTERBALANCE_WATER, labware, StockBasis.DECLARED,
+                              volume(initial), sum((volume(v) for v in fills), Decimal(0)), well)
+
+    def counts(self):
+        """Keep the original v1 integer map for existing clients."""
+        return {name: item.quantities() for name, item in self.racks.items()}
+
+    def estimates(self, water: SupplyEstimate | None = None):
+        rows = [item.to_record() for item in self.racks.values()]
+        if water is not None:
+            rows.append(water.to_record())
+        return rows
+
+
 class InventoryUsageInteractor:
     def __init__(self, repository):
         self.repository = repository
@@ -9,24 +61,15 @@ class InventoryUsageInteractor:
         self.repository.stock.finish_import(device_id, source)
 
     def recorded(self, evidence, device_id):
-        return self.repository.matches_usage(evidence.evidence_id, device_id, evidence.consumed_resources,
-                                             evidence.mode, evidence.payload.get('consumable_positions'))
+        return self.repository.matches_consumables(evidence.evidence_id, device_id, evidence.mode,
+                                                   ConsumableContract.from_receipt(evidence))
 
     def record(self, evidence, device_id):
         if evidence.mode not in ("simulation", "physical"):
             raise ValueError("STATION_USAGE_MODE_UNSUPPORTED")
-        if any(not isinstance(k, str) or type(v) is not int or v < 0 for k, v in evidence.consumed_resources.items()):
-            raise ValueError("STATION_USAGE_INVALID")
-        if evidence.consumed_resources:
-            positions = evidence.payload.get('consumable_positions', {})
-            if (not isinstance(positions, dict) or any(
-                    key not in evidence.consumed_resources or not isinstance(values, list)
-                    or len(values) != evidence.consumed_resources[key]
-                    or any(not isinstance(p, str) or not p for p in values)
-                    or len(set(values)) != len(values) for key, values in positions.items())):
-                raise ValueError('STATION_USAGE_POSITIONS_INVALID')
-            self.repository.record_usage(evidence.evidence_id, device_id, evidence.consumed_resources,
-                                         mode=evidence.mode, positions=positions)
+        items = ConsumableContract.from_receipt(evidence)
+        if items:
+            self.repository.record_consumables(evidence.evidence_id, device_id, evidence.mode, items)
 
     def position_history(self, device_id, mode):
         return self.repository.position_history(device_id, mode)
@@ -72,10 +115,7 @@ class InventoryAccounting:
         return current
 
     def require(self, capacities, consumed, requirements):
-        if not isinstance(requirements, dict):
-            raise ValueError('OS_RESOURCE_REQUIREMENTS_INVALID')
-        for resource, amount in requirements.items():
-            if not isinstance(resource, str) or type(amount) is not int or amount < 0:
-                raise ValueError('OS_RESOURCE_REQUIREMENTS_INVALID')
-            if resource not in capacities or consumed.get(resource, 0) + amount > capacities[resource]:
+        for item in ConsumableContract.projected(requirements):
+            resource = item.resource_id
+            if resource not in capacities or consumed.get(resource, 0) + item.quantity > capacities[resource]:
                 raise ValueError('OS_CONSUMABLES_INSUFFICIENT')

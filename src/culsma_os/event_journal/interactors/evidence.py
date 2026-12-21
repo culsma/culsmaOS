@@ -1,6 +1,7 @@
 from dataclasses import asdict
-from ..models import ExecutionEvidence, AttemptRecord
+from ..models import ExecutionEvidence, AttemptRecord, ReceiptOutcome
 from ..repositories.evidence import EvidenceRepository
+from culsma_os.resource_manager.models import ConsumableContract, ConsumableHistory
 
 
 class EvidenceInteractor:
@@ -79,9 +80,8 @@ class EvidenceInteractor:
                 == attempt.context["configuration_revision"]
             )
         )
-        outcome = receipt.outcome if matching else "unknown"
-        if outcome not in {"completed", "rejected", "unknown"}:
-            raise ValueError("EVIDENCE_OUTCOME_INVALID")
+        outcome = receipt.outcome if matching else ReceiptOutcome.UNKNOWN
+        items = getattr(receipt, 'consumables', None)
         return ExecutionEvidence(
             f"{attempt.attempt_id}:receipt",
             attempt.run_id,
@@ -90,7 +90,8 @@ class EvidenceInteractor:
             attempt.mode,
             outcome,
             receipt.payload,
-            receipt.consumed_resources,
+            consumed_resources=receipt.consumed_resources if items is None else None,
+            consumables=items,
         )
 
     def ingest(self, evidence):
@@ -108,8 +109,8 @@ class EvidenceInteractor:
         for attempt in attempts:
             evidence = self.find_evidence(attempt.effect_id)
             if evidence and attempt.matches_evidence(evidence):
-                for resource, count in evidence.consumed_resources.items():
-                    totals[resource] = totals.get(resource, 0) + count
+                for item in evidence.consumables:
+                    totals[item.resource_id] = totals.get(item.resource_id, 0) + item.quantity
         for attempt in attempts:
             stop = self.find_stop(attempt.attempt_id)
             if stop:
@@ -132,15 +133,15 @@ class EvidenceInteractor:
         for evidence in local:
             if evidence.mode != mode:
                 continue
-            for resource, count in evidence.consumed_resources.items():
-                totals[resource] = totals.get(resource, 0) + count
+            for item in evidence.consumables:
+                totals[item.resource_id] = totals.get(item.resource_id, 0) + item.quantity
         if self.usage:
             shared = self.usage.known(device_id, (*tuple(e.evidence_id for e in local), *stop_ids), mode=mode)
             for resource, amount in shared.items():
                 totals[resource] = totals.get(resource, 0) + amount
         return totals
 
-    def consumable_position_history(self, device_id, mode, run_id=None):
+    def consumable_position_history(self, device_id, mode, run_id=None) -> list[ConsumableHistory]:
         if self.usage and run_id is None:
             return self.usage.position_history(device_id, mode)
         history = []
@@ -151,12 +152,11 @@ class EvidenceInteractor:
                 continue
             receipt = self.find_evidence(attempt.effect_id)
             if receipt is not None:
-                history.append({'consumption': receipt.consumed_resources,
-                                'positions': receipt.payload.get('consumable_positions', {})})
+                history.append(ConsumableContract.history(receipt.consumables))
             stop = self.find_stop(attempt.attempt_id)
             if stop is not None:
-                history.append({'consumption': stop['reserved_consumption'],
-                                'positions': stop.get('reserved_positions', {})})
+                history.append(ConsumableHistory(consumption=stop['reserved_consumption'],
+                                                 positions=stop.get('reserved_positions', {})))
         return history
 
     def find_attempt_by_id(self, attempt_id):
@@ -165,11 +165,11 @@ class EvidenceInteractor:
     def complete_group(self, attempt):
         identities = attempt.context.get("member_effect_ids", [])
         members = tuple(self.repository.find_evidence(identity) for identity in identities)
-        if not members or any(e is None or e.outcome != "completed" or e.mode != attempt.mode or e.run_id != attempt.run_id for e in members):
+        if not members or any(e is None or e.outcome != ReceiptOutcome.COMPLETED or e.mode != attempt.mode or e.run_id != attempt.run_id for e in members):
             raise ValueError("GROUP_EVIDENCE_INCOMPLETE")
         return self.ingest(ExecutionEvidence(
             f"{attempt.attempt_id}:group-receipt", attempt.run_id, attempt.effect_id,
-            attempt.attempt_id, attempt.mode, "completed",
+            attempt.attempt_id, attempt.mode, ReceiptOutcome.COMPLETED,
             {"member_evidence_ids": [e.evidence_id for e in members], "aggregate": True}, {},
         ))
 
@@ -183,12 +183,12 @@ class EvidenceInteractor:
         if (not description.get("collective") or shared is None or len(step_ids) != len(identities)
                 or not identities or shared.run_id != attempt.run_id or shared.mode != attempt.mode):
             raise ValueError("COLLECTIVE_EVIDENCE_INCOMPLETE")
-        if shared.outcome == "completed" and shared.payload.get("member_step_ids") != step_ids:
+        if shared.outcome == ReceiptOutcome.COMPLETED and shared.payload.get("member_step_ids") != step_ids:
             raise ValueError("COLLECTIVE_EVIDENCE_COVERAGE_INVALID")
         outcomes = shared.payload.get('member_outcomes')
         if outcomes is not None and (not isinstance(outcomes,dict) or set(outcomes)!=set(step_ids)
-                or any(v not in ('completed','rejected','unknown') for v in outcomes.values())
-                or shared.outcome=='completed' and any(v!='completed' for v in outcomes.values())):
+                or any(v not in tuple(ReceiptOutcome) for v in outcomes.values())
+                or shared.outcome == ReceiptOutcome.COMPLETED and any(v != ReceiptOutcome.COMPLETED for v in outcomes.values())):
             raise ValueError('COLLECTIVE_MEMBER_OUTCOME_INVALID')
         facts = []
         for identity, step_id in zip(identities, step_ids):
@@ -252,7 +252,7 @@ class EvidenceInteractor:
                     or attestation.get('attempt_id') != parent.attempt_id):
                 raise ValueError('BATCH_MEMBER_EVIDENCE_INCOMPLETE')
         if (not same or not parent.matches_evidence(root)
-                or root.mode not in ('simulation', 'physical') or (root.outcome != 'completed' and attestation is None)
+                or root.mode not in ('simulation', 'physical') or (root.outcome != ReceiptOutcome.COMPLETED and attestation is None)
                 or descriptor not in saved):
             raise ValueError('BATCH_MEMBER_EVIDENCE_INCOMPLETE')
         stage_id = descriptor.get('stage_effect_id')
@@ -260,7 +260,7 @@ class EvidenceInteractor:
             stage = self.find_evidence(stage_id)
             submitted = self.find_attempt(stage_id)
             if (submitted is None or not submitted.matches_evidence(stage) or stage.run_id != parent.run_id or stage.mode != parent.mode
-                    or stage.outcome != 'completed' or stage.evidence_id not in root.payload.get('stage_receipts', ())
+                    or stage.outcome != ReceiptOutcome.COMPLETED or stage.evidence_id not in root.payload.get('stage_receipts', ())
                     or submitted.context['description'].get('batch_parent') != parent.effect_id
                     or descriptor['step_id'] not in submitted.context['description']['member_step_ids']):
                 raise ValueError('BATCH_STAGE_RECEIPT_MISMATCH')
@@ -288,6 +288,6 @@ class EvidenceInteractor:
                        'shared_evidence_id': root.evidence_id, 'confirmation': deepcopy(attestation)}
         self.repository.record_intent(child)
         evidence = ExecutionEvidence(child_id+':receipt', parent.run_id, identity, child_id,
-                                     parent.mode, 'completed', payload, {})
+                                     parent.mode, ReceiptOutcome.COMPLETED, payload, {})
         self.ingest(evidence)
         return child, evidence

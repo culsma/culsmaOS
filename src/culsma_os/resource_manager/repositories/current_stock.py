@@ -41,11 +41,13 @@ class SqliteCurrentStock:
             for record, in db.execute(
                     'SELECT record FROM os_supply_loads WHERE environment=? ORDER BY sequence', (environment,)):
                 self.load(json.loads(record))
-            for identity, device, mode, counts, positions in db.execute(
-                    'SELECT u.evidence_id,u.device_id,u.mode,u.consumption,p.positions FROM os_station_usage u '
+            for identity, device, mode, counts, positions, returns in db.execute(
+                    'SELECT u.evidence_id,u.device_id,u.mode,u.consumption,p.positions,t.positions FROM os_station_usage u '
+                    'LEFT JOIN os_tip_returns t USING(evidence_id) '
                     'LEFT JOIN os_station_usage_positions p USING(evidence_id) WHERE u.environment=? ORDER BY u.rowid',
                     (environment,)):
-                self.consume(identity, device, mode, json.loads(counts), json.loads(positions) if positions else {})
+                self.consume(identity, device, mode, json.loads(counts), json.loads(positions) if positions else {},
+                             json.loads(returns) if returns else {})
         finally:
             self.environment = selected
 
@@ -102,16 +104,19 @@ class SqliteCurrentStock:
         if record['status'] == 'applied':
             key = record['device_id'], record.get('mode', 'simulation'), record['resource_id']
             state = self.read(*key)
+            state.pop("returned_tip_positions", None)
             state.update(load=record, blocked=[], prior_pending=dict(record.get('prior_pending', {})))
             self.save(*key, state)
 
-    def consume(self, identity, device, mode, counts, positions):
+    def consume(self, identity, device, mode, counts, positions, returned=None):
         for resource, amount in counts.items():
             state = self.read(device, mode, resource)
             # Ignore all positions covered by the operator's baseline, including late postings.
             prior = state.get('prior_pending', {}).pop(identity, None)
             if prior is None and state['consumed'] >= 0 and len(positions.get(resource, ())) == amount:
                 state['blocked'].extend(positions.get(resource, ()))
+                if returned and resource in returned:
+                    state.setdefault('returned_tip_positions', []).extend(returned[resource])
             state['total'] += amount
             if identity.endswith(':stop'):
                 state['reserved'] += amount
@@ -121,10 +126,11 @@ class SqliteCurrentStock:
         """Backfill an old count-only receipt without charging its quantity again."""
         state = self.read(device, mode, resource)
         pending = state['consumed']
-        blocked = []
+        blocked, returned = [], []
         covered = (state['load'] or {}).get('prior_pending', {})
-        for identity, counts, positions in self.connection.execute(
-                'SELECT u.evidence_id,u.consumption,p.positions FROM os_station_usage u LEFT JOIN os_station_usage_positions p '
+        for identity, counts, positions, returns in self.connection.execute(
+                'SELECT u.evidence_id,u.consumption,p.positions,t.positions FROM os_station_usage u '
+                'LEFT JOIN os_tip_returns t USING(evidence_id) LEFT JOIN os_station_usage_positions p '
                 'USING(evidence_id) WHERE u.environment=? AND u.device_id=? AND u.mode=? ORDER BY u.rowid DESC', (self.environment, device, mode)):
             if pending <= 0:
                 break
@@ -133,8 +139,14 @@ class SqliteCurrentStock:
             amount = json.loads(counts).get(resource, 0)
             if amount and amount <= pending and positions:
                 blocked.extend(reversed(json.loads(positions).get(resource, [])))
+                if returns:
+                    returned.extend(reversed(json.loads(returns).get(resource, [])))
             pending -= amount
         state['blocked'] = blocked[::-1]
+        if returned:
+            state['returned_tip_positions'] = returned[::-1]
+        else:
+            state.pop('returned_tip_positions', None)
         self.save(device, mode, resource, state)
 
     def current(self, device, mode):

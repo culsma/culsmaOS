@@ -1,9 +1,11 @@
+from culsma_os.resource_manager.models import ConsumableContract
 from culsma_os.diagnostics.models import OperationKind
 from culsma_os.diagnostics.reporting import DiagnosticReporter
 from .models import (
     DeviceExecutionPort,
     PreparedDevicePlan,
     DeviceReceiptMapper,
+    ReceiptOutcome,
 )
 from culsma_os.device_manager.models import DeviceAccessPort
 from contextlib import contextmanager
@@ -250,15 +252,17 @@ class DriverGatewayInteractor:
                 selected = tuple(by_step[i] for i in spec["member_step_ids"])
                 if spec.get("semantic_ordinals") != [ordinal[i] for i in spec["member_step_ids"]]:
                     raise ValueError("COLLECTIVE_WAVE_ORDINAL_INVALID")
-                for resource, count in spec.get("resource_requirements", {}).items():
-                    if not isinstance(resource, str) or type(count) is not int or count < 0:
-                        raise ValueError("COLLECTIVE_WAVE_RESOURCES_INVALID")
-                    requirements[resource] = requirements.get(resource, 0) + count
+                try:
+                    items = ConsumableContract.requirements(spec)
+                except ValueError as error:
+                    raise ValueError("COLLECTIVE_WAVE_RESOURCES_INVALID") from error
+                for item in items:
+                    requirements[item.resource_id] = requirements.get(item.resource_id, 0) + item.quantity
                 waves.append(PreparedDeviceWave(f"{effect_id}/wave/{index}",
                     TransferGroupIntent(spec["step_id"], tuple(m.intent for m in selected)), context, selected,
                     self.feedback.freeze({**spec, "collective": True, "member_effect_ids": [m.effect_id for m in selected]},
                         context, "wave", tuple(m.intent.step_id for m in selected)), wave_plan))
-            if requirements != description["resource_requirements"]:
+            if requirements != ConsumableContract.quantities(ConsumableContract.requirements(description)):
                 raise ValueError("COLLECTIVE_WAVE_RESOURCES_INVALID")
             description = {**description, "waves": [{**w.description, "effect_id": w.effect_id} for w in waves]}
         return PreparedTransferGroup(effect_id, TransferGroupIntent(step_id, intents), context, members,
@@ -356,32 +360,31 @@ class NormalizedReceiptInteractor:
         from .models import DeviceReceipt
 
         value = payload if isinstance(payload, dict) else {}
-        consumption = value.get("consumed_resources", {})
-        valid_consumption = isinstance(consumption, dict) and all(
-            isinstance(k, str) and type(v) is int and v >= 0
-            for k, v in consumption.items()
-        )
+        details = deepcopy(value.get("payload", value))
+        if not isinstance(details, dict):
+            details = {}
+        feedback = ConsumableContract.normalize(value, details)
+        details = feedback.details
         matches = (
             value.get("mode") == plan.context.mode
             and value.get("configuration_revision")
             == plan.context.configuration_revision
             and value.get("step_id") == plan.intent.step_id
             and isinstance(value.get("payload"), dict)
-            and valid_consumption
+            and feedback.valid
             and ("execution_status" not in value
                  or not isinstance(value.get("payload"), dict)
                  or "execution_status" not in value["payload"]
                  or value["execution_status"] == value["payload"]["execution_status"])
         )
-        outcome = value.get("outcome") if matches else "unknown"
-        if outcome not in ("completed", "rejected", "unknown"):
-            outcome = "unknown"
-        details = deepcopy(value.get("payload", value))
-        if not isinstance(details, dict):
-            details = {}
+        try:
+            reported = ReceiptOutcome(value.get("outcome"))
+        except ValueError:
+            reported = None
+        outcome = reported if matches and reported is not None else ReceiptOutcome.UNKNOWN
         if "execution_status" in value:
             details["execution_status"] = deepcopy(value["execution_status"])
-        elif value.get("outcome") not in ("completed", "rejected", "unknown"):
+        elif reported is None:
             details["execution_status"] = deepcopy(value.get("outcome", "unknown"))
         if matches:
             try:
@@ -396,16 +399,16 @@ class NormalizedReceiptInteractor:
                             if fault['context'].get('device',plan.context.device_id) != plan.context.device_id:
                                 raise ValueError('DEVICE_FAULT_IDENTITY_INVALID')
                             fault['context']['device'] = plan.context.device_id
-                    if outcome == 'completed':
-                        outcome = 'unknown'
+                    if outcome is ReceiptOutcome.COMPLETED:
+                        outcome = ReceiptOutcome.UNKNOWN
                     details['faults'] = list(faults)
             except Exception:
-                outcome = 'unknown'
+                outcome = ReceiptOutcome.UNKNOWN
                 details['fault_contract_error'] = 'DEVICE_FAULT_INVALID'
                 details.pop('faults', None)
         elif not matches:
             details.pop('faults', None)
-        if (not matches or value.get("outcome") != "unknown" or "fault_contract_error" in details):
+        if (not matches or reported is not ReceiptOutcome.UNKNOWN or "fault_contract_error" in details):
             details.pop("restart_candidate", None)
         # Enrich only validated evidence after resolving identity and outcome.
         issues = self.reporter.enrich(details.get('faults', ()), OperationKind.DEVICE_EXECUTE)
@@ -417,7 +420,7 @@ class NormalizedReceiptInteractor:
             plan.intent.step_id,
             plan.context.configuration_revision,
             details,
-            deepcopy(consumption) if valid_consumption else {},
+            consumables=feedback.items,
         )
 
 

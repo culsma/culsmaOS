@@ -33,8 +33,8 @@ class EvidenceInspectionInteractor:
                     reserved[name] = reserved.get(name, 0) + amount
             if receipt is not None and receipt.mode == mode:
                 identities.append(receipt.evidence_id)
-                for name, amount in receipt.consumed_resources.items():
-                    consumption[name] = consumption.get(name, 0) + amount
+                for item in receipt.consumables:
+                    consumption[item.resource_id] = consumption.get(item.resource_id, 0) + item.quantity
         return DeviceEvidenceObservation(tuple(operations), consumption, tuple(identities),
             'recorded' if self.repository.available() else 'unavailable', reserved)
 

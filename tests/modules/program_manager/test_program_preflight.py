@@ -17,12 +17,14 @@ from tests.support.transfer_engine.transfer_matrix import TransferMatrixFixture
 
 
 @pytest.mark.integration
-def test_preflight_sums_both_effects_without_charging_the_system(tmp_path, monkeypatch):
+@pytest.mark.parametrize('typed', [False, True])
+def test_preflight_sums_both_effects_without_charging_the_system(tmp_path, monkeypatch, typed):
+    from culsma_os.driver_framework.models import ConsumableRequirement
     from tests.support.workspace_manager.manual_update import ManualStockFactory
 
     class TwoPerEffect:
         def project_transfer(self, intent, bindings, expectations):
-            return (), {'tips': 2}
+            return (), ((ConsumableRequirement('tips', 2),) if typed else {'tips': 2})
 
     class Fixture(ManualStockFactory):
         def build(self, context):

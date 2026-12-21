@@ -1,6 +1,7 @@
 """Ordered device rounds belonging to one protocol effect."""
 from dataclasses import dataclass
 
+from culsma_os.resource_manager.models import ConsumableContract
 from culsma_os.driver_framework.models import PlanContext
 
 
@@ -21,7 +22,7 @@ class PreparedProcessingRounds:
         steps = [m.intent.step_id for m in members]
         if len(set(ids)) != len(ids) or len(set(steps)) != len(steps) or effect_id in ids:
             raise ValueError('PROCESSING_ROUND_IDENTITIES_INVALID')
-        if any(m.description.get('resource_requirements') for m in members):
+        if any(ConsumableContract.from_plan(m) for m in members):
             raise ValueError('PROCESSING_ROUND_CONSUMABLES_UNSUPPORTED')
         return cls(effect_id, intent, members[0].context, members, {
             'operation_kind': intent.capability, 'processing_rounds': True, 'resource_requirements': {},

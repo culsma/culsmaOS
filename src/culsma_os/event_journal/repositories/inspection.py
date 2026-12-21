@@ -50,7 +50,7 @@ class SqliteEvidenceInspectionRepository:
         query = 'SELECT record FROM os_evidence'
         if run_id is not None:
             query += " WHERE effect_id IN (SELECT effect_id FROM os_attempts WHERE json_extract(record,'$.run_id')=?)"
-        return tuple(ExecutionEvidence(**json.loads(row[0])) for row in self.snapshot.rows(
+        return tuple(ExecutionEvidence.from_record(json.loads(row[0])) for row in self.snapshot.rows(
             "os_evidence", query + ' ORDER BY evidence_id', () if run_id is None else (run_id,)))
 
 

@@ -1,8 +1,9 @@
 from culsma_os.resource_manager.interactors import InventoryAccounting
+from culsma_os.resource_manager.models import ConsumableContract
 from .ownership import StateScope
 
 
-class ConsumableUsage:
+class ConsumableLedger:
     """Serialize stock writes with workstation dispatch and loading changes."""
 
     def __init__(self, inventory, occupancy, source=None, *, transaction=None):
@@ -32,6 +33,7 @@ class ConsumableUsage:
             return requirements, planned
         boundary = len(candidate['returned_step_ids']) + len(candidate['interrupted_step_ids'])
         counts, positions = dict(requirements), dict(planned)
+        actual = {item.resource_id: item for item in ConsumableContract.from_receipt(receipt)}
         for resource, count in requirements.items():
             # Missing or contradictory ownership keeps this resource's original maximum.
             ids = owners.get(resource)
@@ -40,8 +42,9 @@ class ConsumableUsage:
                     or ids != sorted(ids, key=order.get)):
                 continue
             started = sum(order[step] < boundary for step in ids)
-            used = receipt.consumed_resources.get(resource, 0)
-            observed = receipt.payload.get('consumable_positions', {}).get(resource, [])
+            pickup = actual.get(resource)
+            used = pickup.quantity if pickup else 0
+            observed = (pickup.positions or ()) if pickup else ()
             if used > started or (observed and resource not in planned):
                 continue
             if resource in planned:
@@ -57,8 +60,9 @@ class ConsumableUsage:
     @classmethod
     def stop_reservation(cls, attempt, proof, receipt):
         description = attempt.context.get('description', {})
-        requirements = description.get('resource_requirements', {})
-        planned = description.get('resource_positions', {})
+        items = ConsumableContract.requirements(description)
+        requirements = ConsumableContract.quantities(items)
+        planned = ConsumableContract.positions(items)
         if 'child_evidence_ids' in proof and (description.get('processing_rounds')
                                              or 'dispatch_stages' in description):
             requirements = {}  # Only the dispatched children physically consumed supplies.
@@ -69,7 +73,7 @@ class ConsumableUsage:
                      if receipt is None or receipt.outcome == 'unknown' else {})
         if any(type(count) is not int or count < 0 for count in remaining.values()):
             raise ValueError('ATTEMPT_STOP_CONSUMPTION_INVALID')
-        confirmed = receipt.payload.get('consumable_positions', {}) if receipt is not None else {}
+        confirmed = ConsumableContract.positions(ConsumableContract.from_receipt(receipt)) if receipt else {}
         positions = {}
         for resource, count in remaining.items():
             available = [p for p in planned.get(resource, []) if p not in confirmed.get(resource, [])]
@@ -97,6 +101,10 @@ class ConsumableUsage:
 
     def position_history(self, device_id, mode):
         return self.inventory.position_history(device_id, mode)
+
+
+# Compatibility for existing workstation callers. The usage value lives in resource_manager.models.
+ConsumableUsage = ConsumableLedger
 
 
 class LoadedConsumables:

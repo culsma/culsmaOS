@@ -116,3 +116,31 @@ def test_partial_pool_never_infers_loaded_positions_from_installation_choices():
     assert row['blocked'] == ['3'] and row['remaining'] == 1
     assert row['available'] is None
     repo.close()
+
+
+def test_returns_are_evidence_scoped_and_replayable(tmp_path):
+    path = tmp_path / 'ledger.db'
+    repo = SqliteInventoryUsageRepository(sqlite3.connect(path))
+    usage = InventoryUsageInteractor(repo)
+    fact = SimpleNamespace(evidence_id='id', mode='simulation', consumed_resources={'rack': 1},
+                           payload={'consumable_positions': {'rack': ['B5']}})
+    for invalid in ({'other': ['B5']}, {'rack': ['B6']}, {'rack': ['B5', 'B5']}, {'rack': 'B5'}):
+        fact.payload['returned_tip_positions'] = invalid
+        with pytest.raises(ValueError, match='RETURNS_INVALID'):
+            usage.record(fact, 'robot')
+        assert usage.known('robot') == {}
+    fact.payload['returned_tip_positions'] = {'rack': ['B5']}
+    usage.record(fact, 'robot')
+    with repo.connection:
+        repo.connection.execute('DELETE FROM os_stock_initialized')
+    repo.close()
+    repo = SqliteInventoryUsageRepository(sqlite3.connect(path))
+    usage = InventoryUsageInteractor(repo)
+    assert repo.stock.current('robot', 'simulation')['rack']['returned_tip_positions'] == ['B5']
+    assert repo.stock.current('robot', 'physical') == {}
+    del fact.payload['returned_tip_positions']
+    assert not usage.recorded(fact, 'robot')
+    with pytest.raises(ValueError, match='RETURNS_CONFLICT'):
+        usage.record(fact, 'robot')
+    assert usage.known('robot') == {'rack': 1}
+    repo.close()

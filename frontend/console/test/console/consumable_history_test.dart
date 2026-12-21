@@ -62,6 +62,7 @@ void main() {
             'configured_capacity': 12,
             'current_load_consumed': 120,
             'available_from_records': 0,
+            if (scope == 'station') 'returned_tip_positions': ['B5'],
           },
         },
       };
@@ -69,6 +70,10 @@ void main() {
         MaterialApp(
           home: Scaffold(body: NativeConsumableTable(device: device)),
         ),
+      );
+      expect(
+        find.textContaining('Used tips returned to rack (unavailable) · B5'),
+        scope == 'station' ? findsOneWidget : findsNothing,
       );
       expect(
         find.text('120'),

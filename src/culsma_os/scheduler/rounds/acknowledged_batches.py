@@ -3,6 +3,7 @@ from collections import Counter
 from dataclasses import replace
 from uuid import uuid4
 
+from culsma_os.resource_manager.models import ConsumableContract
 from culsma_os.device_manager.instruments import execution_models as instruments
 from culsma_os.device_manager.instruments.pipetting import models as pipetting
 from culsma_os.driver_framework.models import BatchOperation, ExecutionBatchIntent, MaterialExpectation, PlanContext, PreparedDevicePlan
@@ -59,7 +60,7 @@ class AcknowledgedBatchStages:
         stage_for_effect = {}
         for index, operations in enumerate(stages, 1):
             stage = cls.prepare_device_batch_for_stage(gateway, effect_id, intent.step_id, index, operations, context)
-            requirements.update(stage.description.get('resource_requirements', {}))
+            requirements.update(ConsumableContract.quantities(ConsumableContract.from_plan(stage)))
             stage_for_effect.update((op.effect_id, stage.effect_id) for op in operations)
         for member in members:
             member['stage_effect_id'] = stage_for_effect[member['effect_id']]

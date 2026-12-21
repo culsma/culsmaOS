@@ -2,6 +2,7 @@
 from collections import Counter
 from dataclasses import dataclass, replace
 
+from culsma_os.resource_manager.models import ConsumableContract
 from culsma_os.driver_framework.models import PlanContext
 from .execution import PreparedProcessingRounds
 
@@ -31,7 +32,7 @@ class PreparedCounterbalanceRounds(PreparedProcessingRounds):
         requirements = Counter()
         for action in actions:
             prepared = cls.prepare_round_action(gateway, action, context)
-            requirements.update(prepared.description.get('resource_requirements', {}))
+            requirements.update(ConsumableContract.quantities(ConsumableContract.from_plan(prepared)))
         return cls(parent, spin, context, (), {
             'processing_rounds': True, 'operation_kind': 'centrifuge',
             'member_effect_ids': [action.effect_id for action in actions],

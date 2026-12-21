@@ -29,6 +29,7 @@ class SystemDatabaseMigration:
     }
     identities = {
         'os_motion_registrations': 'effect_id,record',
+        'os_tip_returns': 'evidence_id,positions',
         'os_station_usage_positions': 'evidence_id,positions',
     }
 

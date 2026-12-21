@@ -20,6 +20,9 @@ def test_preview_matches_final_loading_without_admission_or_reservation(tmp_path
         view = preview(shared)
         assert view['valid'] and view['preparation']['status'] == 'available'
         assert view['preparation']['physical_observation'] is False
+        estimates = view['preparation']['device_check']['supply_estimates']
+        assert len(estimates) == 1 and estimates[0]['required'] == 2
+        assert estimates[0]['resource_id'] == view['preparation']['plan']['supplies'][0]['id']
         assert view['preparation']['execution_options'] == {'simulation':True, 'hardware':False}
         assert not shared.client.execute({'action':'runs'})['runs']
         after = shared.client.execute({'action':'device-status'})
@@ -33,6 +36,7 @@ def test_preview_matches_final_loading_without_admission_or_reservation(tmp_path
         run = response['data']['run']['run_id']
         shared.wait(lambda:shared.status(run)['status']=='awaiting_setup')
         final = shared.client.execute({'action':'setup-show','run_id':run})
+        assert final['preflight']['supply_estimates'] == estimates
         for key in ('bindings','loadout','supplies','layout'):
             assert final[key] == view['preparation']['plan'][key]
         assert not shared.backend.calls

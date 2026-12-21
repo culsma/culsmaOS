@@ -123,3 +123,63 @@ class TestOfficialSimulator:
         finally:
             restarted.close()
 
+
+
+def test_grouped_mix_counts_one_tip_in_os(tmp_path):
+    pipette = 'p20_multi_gen2'
+    from culsma.runtime.state import init_state
+    from tests.support.transfer_engine.plate96 import PlateFixture, BUFFER
+    fixture = PlateFixture()
+    source = f'''let stock=tube(label="Stock",capacity=2000uL,load=[{BUFFER}:200uL]);
+                 let cycles=group([stock,stock,stock,stock,stock]);
+                 cycles << [stock:20uL];'''
+    plan = fixture.compile(source, tmp_path)
+    def configure(raw):
+        raw['tiprack']['load_name'] = 'opentrons_96_tiprack_20ul'
+    context = fixture.context(tmp_path, plan, pipette, config_mutation=configure)
+    app = OSApplicationFactory().build(context)
+    try:
+        result = app.execute(plan, init_state(plan))
+        assert result.ok, [d.to_dict() for d in result.diagnostics]
+        backend = app.host.gateway.port.session.backend
+        assert result.user_result['os']['preflight']['consumables']['tips']['required'] == 1
+        estimate, = result.user_result['os']['preflight']['supply_estimates']
+        assert (estimate['unit'], estimate['initial'], estimate['required'], estimate['remaining']) == ('piece', 96, 1, 95)
+        assert len(backend.receipts) == 1
+        assert len(backend.receipts[0].operation.commands) == 5
+        assert backend.available_tips() == 95
+        assert app.client.lifecycle.evidence.known_consumption('opentrons') == {'tips': 1}
+    finally:
+        app.close()
+
+
+def test_single_channel_return_preserves_logical_noop_and_ledger(tmp_path):
+    from culsma.runtime.state import init_state
+    from tests.support.transfer_engine.plate96 import PlateFixture, BUFFER
+    fixture = PlateFixture()
+    source = f'''let stock=tube(label="Stock",capacity=2000uL,load=[{BUFFER}:200uL]);
+                 let target=tube(capacity=2000uL);
+                 stock << [stock:20uL];
+                 target << [stock:20uL];'''
+    plan = fixture.compile(source, tmp_path)
+
+    def configure(raw):
+        raw['transfer_policy']['tip_disposal'] = 'return_to_origin'
+
+    context = fixture.context(tmp_path, plan, 'p20_single_gen2', config_mutation=configure)
+    app = OSApplicationFactory().build(context)
+    try:
+        result = app.execute(plan, init_state(plan))
+        assert result.ok, [d.to_dict() for d in result.diagnostics]
+        assert result.user_result['os']['preflight']['consumables']['tips']['required'] == 1
+        from culsma_os.driver_framework.models import ConsumableUsage
+        journal = app.client.lifecycle.evidence
+        facts = [journal.find_evidence(a.effect_id) for a in journal.attempts_for_device('opentrons')]
+        assert [item for fact in facts if fact for item in fact.consumables] == [
+            ConsumableUsage('tips', 1, ('A1',), ('A1',))]
+        history = journal.consumable_position_history('opentrons', 'simulation')
+        assert history == [{'consumption': {'tips': 1}, 'positions': {'tips': ['A1']},
+                            'returned_tip_positions': {'tips': ['A1']}}]
+        assert app.system.state.get()['consumables']['tips']['returned_tip_positions'] == ['A1']
+    finally:
+        app.close()

@@ -1,4 +1,5 @@
 """Prepare a pipetting profile selection; never dispatch a transfer."""
+from culsma_os.resource_manager.models import ConsumableContract
 from ..interactors import ModuleProfileResolutionInteractor
 from ..models import MethodResolutionRequest, ResolvedModuleMethod, ModuleProfileError
 
@@ -56,10 +57,13 @@ class PipettingExecutionPreparationInteractor(PipettingCapabilityInteractor):
                       for identity, intent in zip(member_ids, intents))
         requirements = {}
         for plan in plans:
-            values = plan.description.get('resource_requirements')
-            if not isinstance(values, dict) or any(not isinstance(k,str) or type(v) is not int or v<0 for k,v in values.items()):
+            if 'resource_requirements' not in plan.description and 'consumables' not in plan.description:
                 raise ValueError('TRANSFER_GROUP_RESOURCE_REQUIREMENTS_INVALID')
-            for resource, amount in values.items():
-                requirements[resource] = requirements.get(resource, 0) + amount
+            try:
+                items = ConsumableContract.from_plan(plan)
+            except ValueError as error:
+                raise ValueError('TRANSFER_GROUP_RESOURCE_REQUIREMENTS_INVALID') from error
+            for item in items:
+                requirements[item.resource_id] = requirements.get(item.resource_id, 0) + item.quantity
         return PreparedTransferGroup(effect_id, TransferGroupIntent(step_id, tuple(p.intent for p in plans)),
             context, plans, {'resource_requirements': requirements, 'member_effect_ids': [p.effect_id for p in plans]})

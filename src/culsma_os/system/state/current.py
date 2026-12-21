@@ -47,6 +47,7 @@ class CurrentSystemState:
                 'available_positions': stock.get('available_positions') if reason is None else None,
                 'available_count': stock['available_from_records'] if reason is None else None,
                 'used_count': stock['current_load_consumed'],
+                'returned_tip_positions': stock.get('returned_tip_positions', []),
                 'history': [r for r in loads if r['resource_id'] == resource]}
         destinations = caps.get('destinations', [])
         movable = caps.get('movable_labware', [])
@@ -74,8 +75,8 @@ class CurrentSystemState:
         confirmed, reserved = {}, {}
         for op in operations:
             if op.evidence:
-                for key, amount in op.evidence.consumed_resources.items():
-                    confirmed[key] = confirmed.get(key, 0) + amount
+                for item in op.evidence.consumables:
+                    confirmed[item.resource_id] = confirmed.get(item.resource_id, 0) + item.quantity
             if op.stop:
                 for key, amount in op.stop['reserved_consumption'].items():
                     reserved[key] = reserved.get(key, 0) + amount
@@ -247,6 +248,8 @@ class CurrentSystemState:
                 'current_load_id':load['request_id'] if load else 'initial','current_load_consumed':active,
                 'remaining_upper_bound':remaining,
                 'available_from_records':None if unknown else remaining,'status':'unknown' if unknown else 'recorded'}
+            if row.get('returned_tip_positions'):
+                result[name]['returned_tip_positions'] = list(row['returned_tip_positions'])
             if not unknown and name not in pending and row.get('available') is not None and (
                     load or row.get('initial') == device.consumable_positions.get(name)):
                 result[name]['available_positions'] = list(row['available'])

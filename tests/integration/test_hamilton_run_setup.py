@@ -358,3 +358,34 @@ def test_small_water_position_receipts_survive_restart_and_new_run_store(fixture
         finally:
             app.close()
     assert observed == [{'tips':['65']},{'tips':['66']}]
+
+
+def test_planned_return_does_not_create_return_evidence(fixture):
+    compiled, context = fixture
+    config = json.loads(context.config_path.read_text())
+    config['execution']['pipetting']['tip_disposal'] = 'return_to_origin'
+    context.config_path.write_text(json.dumps(config))
+    backend = HamiltonOperationTestBackend()
+    app = SetupFixture.app(context, backend)
+    try:
+        run, plan = SetupFixture.submit(app, compiled)
+        assert plan['preflight']['status'] == 'passed'
+        app.client.begin_setup(run, plan['fingerprint'])
+        app.client.confirm_setup(run, plan['fingerprint'], True, 'simulation_fixture')
+        app.client.run_until_settled(run)
+        assert app.client.get_run(run).status == 'completed'
+        prepared, _ = backend.calls[0]
+        assert prepared.report['tip_disposal'] == 'return_to_origin'
+        assert prepared.tip_count == 2
+        from culsma_os.driver_framework.models import ConsumableUsage
+        evidence = app.client.lifecycle.evidence
+        facts = [evidence.find_evidence(a.effect_id) for a in evidence.attempts_for_device(config['device_id'])]
+        assert [item for fact in facts if fact for item in fact.consumables] == [
+            ConsumableUsage(rack, len(positions), tuple(positions))
+            for rack, positions in prepared.report['resource_positions'].items()]
+        history = evidence.consumable_position_history(config['device_id'], 'simulation')
+        assert len(history) == 1
+        assert history[0]['positions'] == prepared.report['resource_positions']
+        assert 'returned_tip_positions' not in history[0]
+    finally:
+        app.close()

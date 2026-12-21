@@ -721,3 +721,27 @@ def test_long_history_is_not_a_current_state_query(station, monkeypatch):
     assert state.update_receipt('load-0')['baseline'] == 0
     assert state.update_receipt('move-0')['request_id'] == 'move-0'
     assert s.connection.execute('SELECT count(*) FROM os_current_stock').fetchone() == (1,)
+
+
+def test_returned_tips_remain_used_until_replacement(station):
+    from culsma_os.resource_manager.interactors import InventoryUsageInteractor
+    s = station
+    usage = InventoryUsageInteractor(s.inventory)
+    s.inventory.stock.configure('robot', 'physical', {'tips': 3}, {'tips': ['1', '2', '3']})
+    receipt = SimpleNamespace(mode='physical', evidence_id='pick', consumed_resources={'tips': 2},
+        payload={'consumable_positions': {'tips': ['1', '2']}, 'returned_tip_positions': {'tips': ['2']}})
+    usage.record(receipt, 'robot')
+    usage.record(receipt, 'robot')
+    assert usage.recorded(receipt, 'robot')
+    stock = s.inspector.execute()['devices'][0]['consumables']['tips']
+    assert stock['available_positions'] == ['3']
+    assert stock['returned_tip_positions'] == ['2']
+    assert stock['current_load_consumed'] == 2
+    assert s.inspector.state.editor(s.snapshot, s.idle)['supplies']['tips']['returned_tip_positions'] == ['2']
+    s.entry.execute({'action': 'update', 'request_id': 'refill', 'resource_id': 'tips',
+                     'available_positions': ['1', '2', '3']}, 'operator')
+    usage.record(receipt, 'robot')
+    stock = s.inspector.execute()['devices'][0]['consumables']['tips']
+    assert not stock.get('returned_tip_positions')
+    assert stock['available_positions'] == ['1', '2', '3']
+    assert usage.position_history('robot', 'physical')[0]['returned_tip_positions'] == {'tips': ['2']}

@@ -1,5 +1,67 @@
 import 'dart:ui';
 
+enum SupplyKind { pipetteTip, counterbalanceWater }
+
+enum StockBasis { recorded, declared, upperBound, unknown }
+
+/// A read-only preflight row, never a measurement or a stock update.
+class SupplyEstimate {
+  final SupplyKind kind;
+  final StockBasis basis;
+  final String resourceId;
+  final String? well;
+  final num required;
+  final num? initial, remaining;
+
+  const SupplyEstimate._(
+    this.kind,
+    this.basis,
+    this.resourceId,
+    this.well,
+    this.initial,
+    this.required,
+    this.remaining,
+  );
+
+  static SupplyEstimate? fromRecord(Object? row) {
+    if (row is! Map) return null;
+    final kind = switch ((row['kind'], row['unit'])) {
+      ('pipette_tip', 'piece') => SupplyKind.pipetteTip,
+      ('counterbalance_water', 'uL') => SupplyKind.counterbalanceWater,
+      _ => null,
+    };
+    final basis = switch (row['basis']) {
+      'recorded' => StockBasis.recorded,
+      'declared' => StockBasis.declared,
+      'upper_bound' => StockBasis.upperBound,
+      'unknown' => StockBasis.unknown,
+      _ => null,
+    };
+    final id = row['resource_id'], well = row['well'];
+    final initial = row['initial'],
+        needed = row['required'],
+        left = row['remaining'];
+    if (kind == null || basis == null || id is! String || id.trim().isEmpty)
+      return null;
+    if (kind == SupplyKind.pipetteTip
+        ? well != null
+        : well is! String || well.trim().isEmpty)
+      return null;
+    bool valid(Object? n) =>
+        n is num &&
+        n.isFinite &&
+        n >= 0 &&
+        (kind != SupplyKind.pipetteTip || n is int);
+    if (!valid(needed)) return null;
+    if (basis == StockBasis.unknown
+        ? initial != null || left != null
+        : !valid(initial) || !valid(left)) {
+      return null;
+    }
+    return SupplyEstimate._(kind, basis, id, well, initial, needed, left);
+  }
+}
+
 class ConsoleWindowModel {
   final String id, view, title;
   final String? entityId;

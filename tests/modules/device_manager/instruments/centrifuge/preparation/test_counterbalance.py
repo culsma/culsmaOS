@@ -59,6 +59,10 @@ def test_confirm_loading_fill_before_spin_and_preserve_receipts(tmp_path, failed
         setup = app.client.setup_plan(run_id)
         assert setup['preflight']['status'] == 'passed', setup['preflight']
         assert setup['preflight']['centrifuge_balance_estimates'][0]['planned_fill_uL'] == {'A1': 160}
+        water, = [r for r in setup['preflight']['supply_estimates'] if r['kind'] == 'counterbalance_water']
+        assert water == {'kind': 'counterbalance_water', 'resource_id': 'aux-water', 'well': '1',
+                         'unit': 'uL', 'basis': 'declared', 'initial': 500, 'required': 160, 'remaining': 340}
+        assert 'aux-water' not in setup['preflight']['consumables']
         app.client.begin_setup(run_id, setup['fingerprint'])
         app.client.confirm_setup(run_id, setup['fingerprint'], True, 'simulation_fixture')
         if failed_stage is not None:
@@ -111,9 +115,22 @@ def test_stepwise_second_spin_uses_first_fill_receipt(tmp_path):
         result = app.client.run_until_settled(run_id)
         assert result.status == 'completed', result.error
         assert [spin.drive_value for spin in fixture.port.processing] == [1200, 800]
+        water, = [r for r in setup['preflight']['supply_estimates'] if r['kind'] == 'counterbalance_water']
+        assert (water['initial'], water['required'], water['remaining']) == (500, 180, 320)
         journal = app.client.lifecycle.operations.evidence
         ledger = CounterbalanceLedger.restore_confirmed_fills(setup['counterbalance'], run_id, journal)
         assert ledger.counter_wells == {'A1': 220} and ledger.remaining_water == 320
+
+        # A partial replay cannot use the original source load as fresh stock.
+        host = app.client.execution.host
+        data = host.decode_checkpoint(app.client.get_run(run_id).checkpoint)
+        report, errors = host.preflight.inspect(
+            data['plan'], data['initial_state'], data['scope_id'],
+            completed=[item.effect_id for item in data['confirmed'][:-1]],
+            counterbalance=data['workspace']['counterbalance'])
+        assert not errors, report
+        assert 'counterbalance water after restart' in report['deferred_checks']
+        assert all(row['kind'] != 'counterbalance_water' for row in report['supply_estimates'])
         assert journal.known_run_consumption('fake', run_id) == {'tips': 4}
     finally:
         app.close()

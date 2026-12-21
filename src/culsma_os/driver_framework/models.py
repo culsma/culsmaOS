@@ -1,4 +1,8 @@
 from .execution_mode import ExecutionMode
+from culsma_os.event_journal.models import ReceiptOutcome
+from culsma_os.resource_manager.models import (
+    ConsumablePlan, ConsumableReceipt, ConsumableRequirement, ConsumableUsage,
+)
 from dataclasses import dataclass
 from typing import Any, Protocol
 from culsma_os.device_manager.instruments.execution_models import ThermalHoldIntent, OrbitalShakeIntent, CentrifugeIntent, MagneticSeparationIntent, MagneticReleaseIntent
@@ -47,7 +51,8 @@ class PlanContext:
 class TransferConsumableProjectionPort(Protocol):
     """Private to one preflight. Returns checks and *additional* pickups by resource."""
     def project_transfer(self, intent: TransferIntent, bindings: tuple[SpaceBinding, ...],
-                         expectations: tuple[MaterialExpectation, ...]) -> tuple[list[dict], dict[str, int]]: ...
+                         expectations: tuple[MaterialExpectation, ...]
+                         ) -> tuple[list[dict], tuple[ConsumableRequirement, ...] | dict[str, int]]: ...
 
 
 class ConsumableProjectionFactoryPort(Protocol):
@@ -109,7 +114,7 @@ class ExecutionBatchIntent:
 
 
 @dataclass(frozen=True)
-class PreparedDevicePlan:
+class PreparedDevicePlan(ConsumablePlan):
     effect_id: str
     intent: LabwareMoveIntent | TransferIntent | ThermalHoldIntent | OrbitalShakeIntent | CentrifugeIntent | MagneticSeparationIntent | MagneticReleaseIntent | ExecutionBatchIntent
     context: PlanContext
@@ -188,17 +193,22 @@ class DeviceFaultMappingPort(Protocol):
     def preparation(self, error: Exception, operation_id: str) -> list[dict]: ...
 
 
-@dataclass(frozen=True)
-class DeviceReceipt:
-    outcome: str
+@dataclass(frozen=True, init=False)
+class DeviceReceipt(ConsumableReceipt):
+    outcome: ReceiptOutcome
     mode: ExecutionMode
     step_id: str
     configuration_revision: str
     payload: dict[str, Any]
-    consumed_resources: dict[str, int]
+    consumables: tuple[ConsumableUsage, ...]
 
-    def __post_init__(self):
-        object.__setattr__(self, 'mode', ExecutionMode(self.mode))
+    def __init__(self, outcome, mode, step_id, configuration_revision, payload, consumed_resources=None,
+                 *, consumables: tuple[ConsumableUsage, ...] | None = None):
+        object.__setattr__(self, 'outcome', ReceiptOutcome.parse(outcome))
+        object.__setattr__(self, 'mode', ExecutionMode(mode))
+        object.__setattr__(self, 'step_id', step_id)
+        object.__setattr__(self, 'configuration_revision', configuration_revision)
+        self._init_consumables(payload, consumed_resources, consumables)
 
     @property
     def faults(self) -> tuple[DeviceFault, ...]:
@@ -258,7 +268,7 @@ class DevicePreparationError(ValueError):
 
 
 @dataclass(frozen=True)
-class PreparedTransferGroup:
+class PreparedTransferGroup(ConsumablePlan):
     effect_id: str
     intent: TransferGroupIntent
     context: PlanContext
@@ -296,7 +306,7 @@ class CollectiveDeviceExecutionPort(DeviceExecutionPort, Protocol):
 
 
 @dataclass(frozen=True)
-class PreparedDeviceWave:
+class PreparedDeviceWave(ConsumablePlan):
     effect_id: str
     intent: TransferGroupIntent
     context: PlanContext

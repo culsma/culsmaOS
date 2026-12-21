@@ -2,7 +2,7 @@ from culsma_os.storage import DatabaseConnection
 from dataclasses import asdict
 import json
 from typing import Protocol
-from ..models import ExecutionEvidence, AttemptRecord, LogicalCompletion, AttemptObservation
+from ..models import ExecutionEvidence, AttemptRecord, LogicalCompletion, AttemptObservation, ReceiptOutcome
 
 
 class EvidenceRepository(Protocol):
@@ -73,10 +73,10 @@ class SqliteEvidenceRepository:
 
     def track(self, attempt, receipt, stop):
         """Keep unresolved actions and cross-store postings until explicitly acknowledged."""
-        fact = json.loads(receipt) if receipt else None
-        if fact and not attempt.matches_evidence(ExecutionEvidence(**fact)):
+        fact = ExecutionEvidence.from_record(json.loads(receipt)) if receipt else None
+        if fact and not attempt.matches_evidence(fact):
             receipt = fact = None
-        if (fact and not fact['consumed_resources'] and fact['outcome'] in ('completed', 'rejected')
+        if (fact and not fact.consumables and fact.outcome in (ReceiptOutcome.COMPLETED, ReceiptOutcome.REJECTED)
                 and not stop and not (self.requires_posting and self.requires_posting(attempt))):
             self.connection.execute('DELETE FROM os_open_attempts WHERE attempt_id=?', (attempt.attempt_id,))
             return
@@ -108,7 +108,7 @@ class SqliteEvidenceRepository:
                 attempt = self.find_attempt_by_id(attempt_id)
                 if attempt:
                     fact = self.find_evidence(attempt.effect_id)
-                    self.track(attempt, json.dumps(asdict(fact)) if fact else None, payload)
+                    self.track(attempt, json.dumps(fact.to_record()) if fact else None, payload)
 
     def find_stop(self, attempt_id):
         row = self.connection.execute('SELECT record FROM os_attempt_stops WHERE attempt_id=?', (attempt_id,)).fetchone()
@@ -142,14 +142,16 @@ class SqliteEvidenceRepository:
         attempt = self.find_attempt(evidence.effect_id)
         if attempt is None or not attempt.matches_evidence(evidence):
             raise ValueError("EVIDENCE_ATTEMPT_MISMATCH")
-        payload = json.dumps(asdict(evidence), sort_keys=True)
+        payload = json.dumps(evidence.to_record(), sort_keys=True)
         with DatabaseConnection.transaction(self.connection):
             old = self.connection.execute(
                 "SELECT record FROM os_evidence WHERE effect_id=?",
                 (evidence.effect_id,),
             ).fetchone()
             if old and old[0] != payload:
-                raise ValueError("EVIDENCE_CONFLICT")
+                previous = ExecutionEvidence.from_record(json.loads(old[0]))
+                if json.dumps(previous.to_record(), sort_keys=True) != payload:
+                    raise ValueError("EVIDENCE_CONFLICT")
             inserted = self.connection.execute(
                 "INSERT OR IGNORE INTO os_evidence VALUES(?,?,?)",
                 (evidence.evidence_id, evidence.effect_id, payload),
@@ -165,7 +167,7 @@ class SqliteEvidenceRepository:
         row = self.connection.execute(
             "SELECT record FROM os_evidence WHERE effect_id=?", (effect_id,)
         ).fetchone()
-        return ExecutionEvidence(**json.loads(row[0])) if row else None
+        return ExecutionEvidence.from_record(json.loads(row[0])) if row else None
 
     def for_device(self, device_id):
         rows = self.connection.execute(
@@ -173,7 +175,7 @@ class SqliteEvidenceRepository:
         )
         return tuple(
             (
-                ExecutionEvidence(**json.loads(e))
+                ExecutionEvidence.from_record(json.loads(e))
                 for e, a in rows
                 if json.loads(a)["context"]["device_id"] == device_id
             )

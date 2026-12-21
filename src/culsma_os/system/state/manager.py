@@ -191,7 +191,10 @@ class SystemStateManager:
         return self.positions.manual_placement(device_id) if self.positions is not None else None
 
     def require_consumables(self, plan):
-        self.consumables.require(plan.context.device_id, plan.description["resource_requirements"])
+        from culsma_os.resource_manager.models import ConsumableContract
+        if not ('resource_requirements' in plan.description or 'consumables' in plan.description):
+            raise ValueError('OS_RESOURCE_REQUIREMENTS_INVALID')
+        self.consumables.require(plan.context.device_id, ConsumableContract.from_plan(plan))
 
     def reconcile_consumption(self, attempt, receipt, stop):
         """Post missing usage before the execution owner releases the attempt."""

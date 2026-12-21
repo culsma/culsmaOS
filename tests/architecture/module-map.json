@@ -578,7 +578,7 @@
           "path": "src/culsma_os/system/operator_requests.py"
         },
         {
-          "component": "ConsumableUsage",
+          "component": "ConsumableLedger",
           "path": "src/culsma_os/system/state/consumables.py"
         },
         {
@@ -747,6 +747,26 @@
       "module": "ResourceManager",
       "directory": "src/culsma_os/resource_manager/",
       "components": [
+        {
+          "component": "SupplyEstimate",
+          "path": "src/culsma_os/resource_manager/models.py"
+        },
+        {
+          "component": "SupplyProjection",
+          "path": "src/culsma_os/resource_manager/interactors.py"
+        },
+        {
+          "component": "ConsumableRequirement",
+          "path": "src/culsma_os/resource_manager/models.py"
+        },
+        {
+          "component": "ConsumableUsage",
+          "path": "src/culsma_os/resource_manager/models.py"
+        },
+        {
+          "component": "ConsumableContract",
+          "path": "src/culsma_os/resource_manager/models.py"
+        },
         {
           "component": "InventoryUsageInteractor",
           "path": "src/culsma_os/resource_manager/interactors.py"
